@@ -2,6 +2,8 @@ from app.config import Settings
 
 
 def test_defaults_derive_paths_from_data_dir(monkeypatch, tmp_path):
+    monkeypatch.delenv("ATC_RECORDINGS_DIR", raising=False)
+    monkeypatch.delenv("ATC_DB_PATH", raising=False)
     monkeypatch.setenv("ATC_DATA_DIR", str(tmp_path))
     s = Settings(_env_file=None)
     assert s.resolved_recordings_dir == tmp_path / "recordings"

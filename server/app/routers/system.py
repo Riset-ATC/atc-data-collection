@@ -7,6 +7,7 @@ from fastapi import APIRouter
 
 from app import __version__
 from app.config import get_settings
+from app.db import schema_status
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -18,10 +19,12 @@ def _now_ms() -> float:
 
 @router.get("/health")
 def health() -> dict:
+    """`status` = API hidup; `database.status` = ok | needs_migration | error."""
     return {
         "status": "ok",
         "version": __version__,
         "server_time_utc": datetime.now(timezone.utc).isoformat(),
+        "database": schema_status(),
     }
 
 

@@ -1,0 +1,58 @@
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.db import make_engine
+
+SERVER_DIR = Path(__file__).resolve().parents[1]
+
+
+def alembic_config(db_path: Path) -> Config:
+    cfg = Config(str(SERVER_DIR / "alembic.ini"))
+    cfg.attributes["db_path"] = str(db_path)
+    cfg.attributes["configure_logger"] = False  # jangan ubah logging pytest
+    return cfg
+
+
+@pytest.fixture(autouse=True)
+def isolated_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Setiap test memakai direktori data sementara; data dev di `var/` tidak tersentuh."""
+    from app import db as app_db
+    from app.config import get_settings
+
+    # Diset eksplisit (bukan dihapus): nilai di file .env lokal tetap terbaca
+    # oleh pydantic-settings bila variabel environment-nya tidak ada.
+    data_dir = tmp_path / "atc-data"
+    monkeypatch.setenv("ATC_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("ATC_RECORDINGS_DIR", str(data_dir / "recordings"))
+    monkeypatch.setenv("ATC_DB_PATH", str(data_dir / "data" / "atc.sqlite3"))
+    get_settings.cache_clear()
+    app_db.reset_engine()
+    yield
+    app_db.reset_engine()
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def db_path(tmp_path: Path) -> Path:
+    return tmp_path / "data" / "atc.sqlite3"
+
+
+@pytest.fixture
+def migrated_engine(db_path: Path) -> Iterator[Engine]:
+    """Database baru yang dibuat HANYA lewat migrasi Alembic (bukan create_all)."""
+    command.upgrade(alembic_config(db_path), "head")
+    engine = make_engine(db_path)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def db(migrated_engine: Engine) -> Iterator[Session]:
+    with sessionmaker(bind=migrated_engine, expire_on_commit=False)() as session:
+        yield session

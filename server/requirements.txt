@@ -1,5 +1,8 @@
-# Dependensi runtime backend (C1). Versi dipin agar build dapat direproduksi.
+# Dependensi runtime backend. Versi dipin agar build dapat direproduksi.
 fastapi==0.163.0
 uvicorn[standard]==0.54.0
 pydantic==2.14.3
 pydantic-settings==2.16.3
+# Database (C3): SQLite + ORM + migrasi
+SQLAlchemy==2.1.8
+alembic==1.20.1

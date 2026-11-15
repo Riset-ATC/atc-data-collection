@@ -18,10 +18,18 @@ export async function apiGet<T>(path: string): Promise<T> {
   return (await res.json()) as T
 }
 
+export interface DatabaseStatus {
+  status: 'ok' | 'needs_migration' | 'error'
+  current?: string | null
+  head?: string | null
+  detail?: string
+}
+
 export interface Health {
   status: string
   version: string
   server_time_utc: string
+  database: DatabaseStatus
 }
 
 export interface UiConfig {

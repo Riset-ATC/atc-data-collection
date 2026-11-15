@@ -8,7 +8,7 @@ Dokumen acuan:
 - [`docs/implementation_plan_video_collection.md`](docs/implementation_plan_video_collection.md) — tahapan C1–C11
 - [`docs/testing_checklist_video_collection.md`](docs/testing_checklist_video_collection.md) — checklist pengujian
 
-> Status: **C2 — MediaMTX dev + kamera virtual + live view**. Belum ada database, login, atau kontrol rekaman dari UI.
+> Status: **C3 — database, model, migrasi**. Belum ada login atau kontrol rekaman dari UI.
 
 ## Struktur
 
@@ -67,8 +67,11 @@ python -m venv .venv
 # Windows:  .venv\Scripts\activate
 # Fedora:   source .venv/bin/activate
 pip install -r requirements-dev.txt
+alembic upgrade head          # buat/perbarui skema database (SQLite di var/data/)
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+
+Database **tidak** dimigrasikan otomatis oleh aplikasi. Setelah menarik perubahan yang berisi migrasi baru, jalankan lagi `alembic upgrade head`. Status skema terlihat di `/api/health` (`database.status`) dan di halaman admin. Setelah mengubah `app/models.py`, buat migrasi dengan `alembic revision --autogenerate -m "..."`, tinjau hasilnya, lalu pastikan `alembic check` bersih.
 
 - Cek: <http://127.0.0.1:8000/api/health>
 - Dokumentasi API: <http://127.0.0.1:8000/api/docs>

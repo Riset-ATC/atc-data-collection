@@ -31,3 +31,27 @@ def test_ui_config_exposes_stations_and_timezone():
     assert body["stations"]  # minimal satu meja terkonfigurasi
     assert all(isinstance(s, str) and s for s in body["stations"])
     assert body["display_tz"]
+
+
+def test_health_reports_database_schema_state(db_path, monkeypatch):
+    from alembic import command
+
+    from app import db as app_db
+    from app.config import get_settings
+    from tests.conftest import alembic_config
+
+    monkeypatch.setenv("ATC_DB_PATH", str(db_path))
+    get_settings.cache_clear()
+    app_db.reset_engine()
+    try:
+        before = client.get("/api/health").json()["database"]
+        assert before["status"] == "needs_migration"
+        assert before["current"] is None
+
+        command.upgrade(alembic_config(db_path), "head")
+        after = client.get("/api/health").json()["database"]
+        assert after["status"] == "ok"
+        assert after["current"] == after["head"]
+    finally:
+        app_db.reset_engine()
+        get_settings.cache_clear()

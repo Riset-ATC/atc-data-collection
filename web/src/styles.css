@@ -86,6 +86,10 @@ body {
   color: var(--rec);
 }
 
+.warn {
+  color: var(--warn);
+}
+
 .small {
   font-size: 0.85rem;
 }

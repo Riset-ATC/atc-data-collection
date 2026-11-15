@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import LiveView from '../../components/LiveView'
-import { apiGet, type Health, type UiConfig } from '../../lib/api'
+import { apiGet, type DatabaseStatus, type Health, type UiConfig } from '../../lib/api'
 import { estimateClock, type ClockSample } from '../../lib/time'
 
 function formatServerTime(epochMs: number, timeZone: string): string {
@@ -11,6 +11,18 @@ function formatServerTime(epochMs: number, timeZone: string): string {
     second: '2-digit',
     hour12: false,
   }).format(new Date(epochMs))
+}
+
+function DatabaseBadge({ db }: { db: DatabaseStatus }) {
+  if (db.status === 'ok') return <span className="ok">Siap (skema {db.current})</span>
+  if (db.status === 'needs_migration')
+    return (
+      <span className="warn">
+        Perlu migrasi — jalankan <code>alembic upgrade head</code> di folder server (
+        {db.current ?? 'kosong'} → {db.head})
+      </span>
+    )
+  return <span className="error">Error ({db.detail})</span>
 }
 
 // Halaman awal admin (C1–C2): status server, jam server, dan live view tiap meja.
@@ -70,6 +82,10 @@ export default function AdminHome() {
             <dd className="ok">{health.status === 'ok' ? 'Terhubung' : health.status}</dd>
             <dt>Versi API</dt>
             <dd>{health.version}</dd>
+            <dt>Database</dt>
+            <dd>
+              <DatabaseBadge db={health.database} />
+            </dd>
             <dt>Jam server ({tz})</dt>
             <dd className="mono">{clock ? formatServerTime(now + clock.offsetMs, tz) : '—'}</dd>
             <dt>Selisih jam laptop vs server</dt>
