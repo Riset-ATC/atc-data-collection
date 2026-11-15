@@ -1,0 +1,70 @@
+"""Konfigurasi aplikasi dari environment (lihat arsitektur §17.3).
+
+Nilai dibaca dari variabel environment atau file `.env` di akar repo.
+Default di sini ditujukan untuk pengembangan lokal; produksi (Fedora)
+wajib mengisi nilai lewat environment/systemd.
+"""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# server/app/config.py -> akar repo = parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DATA_DIR = REPO_ROOT / "var"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=REPO_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    environment: str = Field(default="development", alias="ATC_ENVIRONMENT")
+
+    # Direktori data & database (dipakai mulai C3).
+    data_dir: Path = Field(default=DEFAULT_DATA_DIR, alias="ATC_DATA_DIR")
+    recordings_dir: Path | None = Field(default=None, alias="ATC_RECORDINGS_DIR")
+    db_path: Path | None = Field(default=None, alias="ATC_DB_PATH")
+
+    # Rahasia untuk cookie/token (dipakai mulai C4). Tidak boleh di-commit.
+    secret_key: str | None = Field(default=None, alias="ATC_SECRET_KEY")
+
+    # Meja = nama path MediaMTX (dipakai mulai C2/C6).
+    stations_raw: str = Field(default="meja1,meja2", alias="ATC_STATIONS")
+    mediamtx_api_url: str = Field(default="http://127.0.0.1:9997", alias="MEDIAMTX_API_URL")
+
+    display_tz: str = Field(default="Asia/Jakarta", alias="ATC_DISPLAY_TZ")
+    min_free_disk_gb: float = Field(default=20.0, alias="ATC_MIN_FREE_DISK_GB")
+    default_session_min: int = Field(default=120, alias="ATC_DEFAULT_SESSION_MIN")
+
+    @field_validator("data_dir", "recordings_dir", "db_path", mode="after")
+    @classmethod
+    def _resolve_relative_to_repo(cls, value: Path | None) -> Path | None:
+        # Path relatif (mis. "./var" di .env) dihitung dari akar repo, bukan dari
+        # direktori kerja, agar hasilnya sama di mana pun uvicorn dijalankan.
+        if value is not None and not value.is_absolute():
+            return (REPO_ROOT / value).resolve()
+        return value
+
+    @property
+    def stations(self) -> list[str]:
+        return [s.strip() for s in self.stations_raw.split(",") if s.strip()]
+
+    @property
+    def resolved_recordings_dir(self) -> Path:
+        return self.recordings_dir or self.data_dir / "recordings"
+
+    @property
+    def resolved_db_path(self) -> Path:
+        return self.db_path or self.data_dir / "data" / "atc.sqlite3"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+

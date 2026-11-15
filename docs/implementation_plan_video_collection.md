@@ -16,10 +16,6 @@ Pipeline video saja: kamera USB di server → FFmpeg → MediaMTX → rekaman lo
 
 - Mulai C3, setiap C yang menyentuh backend menyertakan **test otomatis (`pytest`)** dan semuanya harus lulus sebagai syarat review.
 
-## Prasyarat sebelum C1 (diurus pemilik proyek)
-
-- Commit awal berisi `docs/`, repo remote, dan aturan branch (`main` + branch per C; `feature/audio` untuk modul audio).
-
 ## Uji perangkat keras paralel — H0 (dikerjakan pemilik proyek, kapan saja sebelum C9)
 
 Uji mandiri di Fedora dengan **dua Obsbot Tiny 2**, terpisah dari coding: checklist F1–F4 (format/resolusi/FPS yang tersedia, `/dev/v4l/by-path`, dua kamera bersamaan ±30 menit, mode 16:9 ~480p ≥ 20 FPS) dan F6 (AI tracking tanpa OBSBOT Center). Lebih cepat lebih baik: hasilnya menentukan perintah FFmpeg final di C9. Laporkan hasil (output `v4l2-ctl`, catatan FPS/error) sebelum C9 dimulai.
