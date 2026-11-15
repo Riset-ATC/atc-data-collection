@@ -22,3 +22,12 @@ def test_time_returns_ordered_server_timestamps():
     assert r.status_code == 200
     body = r.json()
     assert t0 <= body["t1"] <= body["t2"] <= t3
+
+
+def test_ui_config_exposes_stations_and_timezone():
+    r = client.get("/api/ui-config")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["stations"]  # minimal satu meja terkonfigurasi
+    assert all(isinstance(s, str) and s for s in body["stations"])
+    assert body["display_tz"]

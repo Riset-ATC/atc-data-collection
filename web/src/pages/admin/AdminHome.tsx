@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { apiGet, type Health } from '../../lib/api'
+import LiveView from '../../components/LiveView'
+import { apiGet, type Health, type UiConfig } from '../../lib/api'
 import { estimateClock, type ClockSample } from '../../lib/time'
 
-const DISPLAY_TZ = 'Asia/Jakarta' // akan diambil dari konfigurasi server (ATC_DISPLAY_TZ) di tahap berikutnya
-
-function formatServerTime(epochMs: number): string {
+function formatServerTime(epochMs: number, timeZone: string): string {
   return new Intl.DateTimeFormat('id-ID', {
-    timeZone: DISPLAY_TZ,
+    timeZone,
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -14,10 +13,11 @@ function formatServerTime(epochMs: number): string {
   }).format(new Date(epochMs))
 }
 
-// Halaman awal admin (C1): hanya memastikan frontend ↔ backend terhubung
-// dan menampilkan jam server. Monitor meja, sesi, dan login menyusul (C4–C8).
+// Halaman awal admin (C1–C2): status server, jam server, dan live view tiap meja.
+// Login, sesi, dan kontrol rekaman menyusul (C4–C8).
 export default function AdminHome() {
   const [health, setHealth] = useState<Health | null>(null)
+  const [uiConfig, setUiConfig] = useState<UiConfig | null>(null)
   const [clock, setClock] = useState<ClockSample | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -26,9 +26,14 @@ export default function AdminHome() {
     let cancelled = false
     async function load() {
       try {
-        const [h, c] = await Promise.all([apiGet<Health>('/api/health'), estimateClock()])
+        const [h, cfg, c] = await Promise.all([
+          apiGet<Health>('/api/health'),
+          apiGet<UiConfig>('/api/ui-config'),
+          estimateClock(),
+        ])
         if (!cancelled) {
           setHealth(h)
+          setUiConfig(cfg)
           setClock(c)
           setError(null)
         }
@@ -45,6 +50,8 @@ export default function AdminHome() {
       clearInterval(tick)
     }
   }, [])
+
+  const tz = uiConfig?.display_tz ?? 'Asia/Jakarta'
 
   return (
     <div className="page">
@@ -63,8 +70,8 @@ export default function AdminHome() {
             <dd className="ok">{health.status === 'ok' ? 'Terhubung' : health.status}</dd>
             <dt>Versi API</dt>
             <dd>{health.version}</dd>
-            <dt>Jam server ({DISPLAY_TZ})</dt>
-            <dd className="mono">{clock ? formatServerTime(now + clock.offsetMs) : '—'}</dd>
+            <dt>Jam server ({tz})</dt>
+            <dd className="mono">{clock ? formatServerTime(now + clock.offsetMs, tz) : '—'}</dd>
             <dt>Selisih jam laptop vs server</dt>
             <dd className="mono">
               {clock ? `${clock.offsetMs.toFixed(0)} ms (RTT ${clock.rttMs.toFixed(0)} ms)` : '—'}
@@ -73,7 +80,19 @@ export default function AdminHome() {
         )}
       </section>
 
-      <p className="muted">Monitor meja, sesi, dan login akan tersedia pada tahap berikutnya.</p>
+      {uiConfig && (
+        <section className="card">
+          <h2>Live view</h2>
+          <div className="liveview-grid">
+            {uiConfig.stations.map((station, i) => (
+              <LiveView key={station} path={station} title={`Meja ${i + 1} (${station})`} />
+            ))}
+          </div>
+          <p className="muted small">
+            Live view hanya untuk memantau. Putus-sambung di sini tidak memengaruhi rekaman di server.
+          </p>
+        </section>
+      )}
     </div>
   )
 }

@@ -24,6 +24,11 @@ export interface Health {
   server_time_utc: string
 }
 
+export interface UiConfig {
+  stations: string[]
+  display_tz: string
+}
+
 export interface ServerTime {
   t1: number
   t2: number

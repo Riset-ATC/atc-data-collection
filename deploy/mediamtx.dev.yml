@@ -1,0 +1,96 @@
+###############################################################################
+# MediaMTX v1.21.3 — konfigurasi PENGEMBANGAN (Windows, kamera virtual)
+#
+# Jalankan dari AKAR REPO (recordPath relatif terhadap direktori kerja):
+#   bin/mediamtx/v1.21.3/mediamtx.exe deploy/mediamtx.dev.yml
+#
+# Rujukan: docs/arsitektur_video_collection.md §6 (konfigurasi), §17.4 (mode dev).
+# Kunci yang tidak ditulis di sini memakai default bawaan v1.21.3.
+###############################################################################
+
+logLevel: info
+
+# ---- Protokol yang tidak dipakai: dimatikan --------------------------------
+rtmp: no
+hls: no
+srt: no
+# MoQ aktif secara default di v1.21.3 (membuka :8892/:8893 dan membuat
+# auto.key/auto.crt di direktori kerja) — tidak dipakai proyek ini.
+moq: no
+playback: no
+metrics: no
+pprof: no
+
+# ---- RTSP: hanya untuk FFmpeg lokal -> MediaMTX ----------------------------
+rtsp: yes
+rtspAddress: 127.0.0.1:8554
+rtspTransports: [tcp]
+
+# ---- Control API: hanya loopback (dipakai FastAPI mulai C6) -----------------
+api: yes
+apiAddress: 127.0.0.1:9997
+
+# ---- WebRTC (WHEP live view) ------------------------------------------------
+# Signaling HTTP hanya loopback; browser mengaksesnya lewat proxy Vite (/live).
+webrtc: yes
+webrtcAddress: 127.0.0.1:8889
+webrtcTrustedProxies: [127.0.0.1]
+# Listener UDP/ICE untuk media WebRTC. TIDAK bisa dibatasi ke 127.0.0.1:
+# browser (dan klien WebRTC lain) tidak menawarkan kandidat loopback, jadi
+# pasangan ICE hanya terbentuk lewat IP interface (terbukti saat uji C2).
+# Aman karena media hanya mengalir setelah signaling WHEP yang sah, dan
+# signaling itu sendiri hanya loopback (webrtcAddress di atas).
+# Windows dapat menampilkan prompt firewall untuk mediamtx.exe pada run pertama.
+webrtcLocalUDPAddress: :8189
+webrtcIPsFromInterfaces: yes
+
+# ---- Autentikasi ------------------------------------------------------------
+# C2: internal, hanya dari localhost. C6 menggantinya dengan authMethod: http
+# ke FastAPI (publish hanya lokal, read/WHEP dengan token admin).
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: publish
+      - action: read
+      - action: api
+
+# ---- Default semua path ------------------------------------------------------
+pathDefaults:
+  # Rekaman dimatikan; FastAPI menyalakannya per sesi lewat Control API (C7).
+  record: no
+  # recordPath default; per sesi akan di-PATCH ke <kode_peserta>/<session_id>/.
+  recordPath: ./var/recordings/_unassigned/%path/%Y-%m-%d_%H-%M-%S-%f
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 15m
+  # WAJIB: default v1.21.3 adalah 1d (hapus otomatis). 0s = tidak pernah hapus.
+  recordDeleteAfter: 0s
+  # Timestamp frame = waktu kedatangan di server (jam server = acuan tunggal).
+  useAbsoluteTimestamp: no
+  # Jangan izinkan publisher lain mengambil alih path meja.
+  overridePublisher: no
+
+# ---- Meja: kamera virtual ---------------------------------------------------
+# testsrc2 848x480@30 fps (16:9 ~480p) + overlay nama meja, jam lokal, nomor frame.
+# Overlay jam dipakai juga untuk uji akurasi timestamp (§7).
+# libx264 ultrafast + zerolatency => tanpa B-frame (wajib untuk WebRTC).
+paths:
+  meja1:
+    runOnInit: >-
+      ffmpeg -hide_banner -loglevel warning -re
+      -f lavfi -i testsrc2=size=848x480:rate=30
+      -vf "drawtext=text='$MTX_PATH  %{localtime}  f%{n}':x=20:y=h-th-20:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6"
+      -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 -b:v 1500k
+      -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH
+    runOnInitRestart: yes
+  meja2:
+    runOnInit: >-
+      ffmpeg -hide_banner -loglevel warning -re
+      -f lavfi -i testsrc2=size=848x480:rate=30
+      -vf "drawtext=text='$MTX_PATH  %{localtime}  f%{n}':x=20:y=h-th-20:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6"
+      -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 -b:v 1500k
+      -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH
+    runOnInitRestart: yes

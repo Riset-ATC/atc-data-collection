@@ -258,10 +258,22 @@ sequenceDiagram
 
 **[Fakta]** Control API MediaMTX v1.21.3 (`api/openapi.yaml`) memiliki `PATCH /v3/config/paths/patch/{name}`, `POST /v3/config/paths/add/{name}`, `POST /v3/config/paths/replace/{name}`, dan `DELETE /v3/config/paths/delete/{name}`. Objek Path memuat antara lain `available`, `availableTime`, `online`, `tracks2`, `readers`, `inboundBytes`, `inboundFramesInError`. Data ini bisa dipakai panel status admin.
 
-**[Usulan] — perlu diuji lebih dulu:** apakah PATCH `record`/`recordPath` pada path yang sedang aktif membuat MediaMTX me-restart path tersebut (dan FFmpeg-nya).
+**[Fakta — hasil spike C2]** Pengujian PATCH pada path yang sedang aktif (MediaMTX v1.21.3, Windows, kamera virtual 848×480@30, GOP 1 detik, 2026-11-15):
 
-- Jika ya, efeknya hanya jeda singkat di awal/akhir rekaman, yang tercatat di event log.
-- Jika perilakunya bermasalah, ada alternatif: `record: yes` permanen pada path khusus rekaman yang publisher-nya dinyalakan/dimatikan FastAPI per sesi, sementara path live view terpisah.
+| Hal yang diuji | Hasil |
+|---|---|
+| PATCH `record: true` + `recordPath` | Hanya *reload* konfigurasi. Path **tidak** restart: `availableTime` dan ID publisher tetap, PID FFmpeg tetap, pembaca RTSP tidak putus |
+| Pembaca WHEP saat PATCH `record: true` / `false` | Tidak terputus. Ada satu jeda tampilan ±200 ms saat `record: true`; rekaman tidak terpengaruh |
+| Awal file | Menunggu keyframe berikutnya: file mulai ±0,9 detik setelah PATCH (≤ 1 GOP). Frame pertama selalu keyframe |
+| PATCH `record: false` | File langsung tuntas dan bisa dibaca ffprobe |
+| Isi file | 30 fps, interval antar-frame konstan 33,3 ms, tanpa gap — termasuk saat live view tersambung/terputus |
+| Sesi berikutnya dengan `recordPath` baru | File baru di folder baru, tanpa restart stream |
+| Validasi `recordPath` | **Wajib mengandung `%path`**; tanpa itu API menolak (HTTP 400 `'recordPath' must contain %path`) |
+| Persistensi PATCH | **Tidak** ditulis ke file konfigurasi. Bila MediaMTX restart, `record` kembali ke nilai file (`no`). Implikasi untuk C7: sesi yang sedang `recording` harus di-PATCH ulang saat MediaMTX pulih (bagian dari rekonsiliasi) |
+| Nama file | Pecahan detik nama file sama untuk semua segmen satu stream (mis. `.439705`). Artinya waktu di nama file dihitung dari **timeline stream** (waktu mulai stream + PTS), bukan waktu PATCH. Harus dicek di uji timestamp G2 |
+| `GET /v3/paths/get/{name}` | Ada; memuat `tracks2[].codecProps` (mis. `width`, `height`, `profile`), `readers`, `inboundBytes` |
+
+Kesimpulan: **desain PATCH per sesi dipakai** (alternatif "path rekaman terpisah" tidak diperlukan).
 
 **Jadwal sesi dan PVT (disiapkan, bukan Fase 1):**
 
@@ -303,6 +315,12 @@ sequenceDiagram
 | `useAbsoluteTimestamp` | `false` | Timestamp frame diganti waktu saat ini (kedatangan) |
 | `overridePublisher` | `true` | Klien lain boleh mengambil alih publisher |
 | Hook | `runOnInit`, `runOnInitRestart`, `runOnAvailable/Unavailable`, `runOnOnline/Offline`, `runOnRecordSegmentCreate/Complete` | `runOnReady`/`runOnNotReady` **tidak ada** di versi ini |
+| `moq` | **`true`** | Protokol MoQ aktif secara default (`:8892` TCP/UDP, `:8893` UDP; membuat `auto.key`/`auto.crt` di direktori kerja). **Dimatikan** (tidak dipakai) |
+| `playback`, `metrics`, `pprof` | `false` | Dibiarkan mati |
+
+Catatan C2:
+- API menampilkan `recordDeleteAfter: 0s` sebagai `""` (durasi nol), sedangkan `24h` ditampilkan sebagai `1d`.
+- **Mode dev:** `webrtcLocalUDPAddress` tidak bisa dibatasi ke `127.0.0.1`, karena browser/klien WebRTC tidak menawarkan kandidat loopback sehingga ICE gagal (terbukti saat uji). Listener UDP 8189 dibuka di semua interface, sedangkan signaling WHEP tetap hanya loopback.
 
 **[Usulan]** draf `deploy/mediamtx.yml`:
 
@@ -310,6 +328,7 @@ sequenceDiagram
 rtmp: no
 hls: no
 srt: no
+moq: no                          # aktif secara default di v1.21.3
 
 rtsp: yes
 rtspAddress: 127.0.0.1:8554      # hanya FFmpeg lokal
@@ -408,7 +427,7 @@ paths:
 ```
 /srv/atc/
 ├── recordings/
-│   ├── P01/<session_id>/2026-11-20_08-00-00-123456.mp4
+│   ├── P01/<session_id>/meja1_2026-11-20_08-00-00-123456.mp4   # recordPath wajib memuat %path (§5)
 │   └── P02/<session_id>/...
 └── data/atc.sqlite3
 ```
@@ -743,7 +762,7 @@ stateDiagram-v2
 
 1. Validasi aturan di atas + cek disk + cek stream meja `available`.
 2. Catat event `start_requested`.
-3. PATCH `record: true` dan `recordPath` ke folder `<P0x>/<session_id>/`.
+3. PATCH `record: true` dan `recordPath` = `<ATC_RECORDINGS_DIR>/<P0x>/<session_id>/%path_%Y-%m-%d_%H-%M-%S-%f` (wajib memuat `%path`, §5).
 4. Status menjadi `recording`, `started_at` diisi waktu server.
 5. Hook `segment-create` pertama mencatat waktu file sebenarnya.
 

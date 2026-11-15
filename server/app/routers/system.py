@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter
 
 from app import __version__
+from app.config import get_settings
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -22,6 +23,13 @@ def health() -> dict:
         "version": __version__,
         "server_time_utc": datetime.now(timezone.utc).isoformat(),
     }
+
+
+@router.get("/ui-config")
+def ui_config() -> dict:
+    """Konfigurasi tampilan yang tidak rahasia untuk frontend."""
+    settings = get_settings()
+    return {"stations": settings.stations, "display_tz": settings.display_tz}
 
 
 @router.get("/time")
