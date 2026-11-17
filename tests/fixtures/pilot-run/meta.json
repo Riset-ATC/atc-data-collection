@@ -1,0 +1,8 @@
+{
+  "test_id": "T1",
+  "run_id": "fixture-r01",
+  "status": "ok",
+  "start_utc": "2026-11-15T01:02:00.000Z",
+  "end_utc": "2026-11-15T01:04:00.000Z",
+  "parameters": { "fps": 15, "segment_seconds": 300 }
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Dashboard Peneliti — Kuesioner KSS/SP-7</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <p class="eyebrow">PILOT PENELITIAN — DASHBOARD PENELITI</p>
+        <h1>Kuesioner KSS / SP-7</h1>
+      </div>
+      <nav id="nav" class="nav" aria-label="Halaman" hidden>
+        <a href="#/monitoring" data-page="monitoring">Monitoring</a>
+        <a href="#/subjek" data-page="subjek">Peserta</a>
+        <a href="#/tablet" data-page="tablet">Tablet</a>
+        <a href="#/sesi" data-page="sesi">Sesi</a>
+      </nav>
+      <div class="topbar-right">
+        <span id="server-mode" class="badge" hidden></span>
+        <span id="conn" class="badge">—</span>
+        <span id="clock" class="clock">—</span>
+        <button id="logout" class="btn btn-small" type="button" hidden>Keluar</button>
+      </div>
+    </header>
+
+    <section id="login" class="login card" hidden>
+      <h2>Masuk</h2>
+      <p class="muted">Masukkan <code>RESEARCHER_API_KEY</code>. Kunci disimpan hanya di tab ini (sessionStorage).</p>
+      <form id="login-form">
+        <input id="login-key" type="password" autocomplete="off" required minlength="24" aria-label="Kunci peneliti">
+        <button class="btn btn-primary" type="submit">Masuk</button>
+      </form>
+      <p id="login-error" class="error" role="alert"></p>
+    </section>
+
+    <main id="page" class="page" hidden></main>
+
+    <script src="/shared/common.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

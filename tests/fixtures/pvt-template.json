@@ -1,0 +1,29 @@
+{
+  "schema_version": "pvt-result.v1",
+  "source_system": "pvt-fixture@0.0.1",
+  "pvt_run_id": "{{RUN_ID}}",
+  "subject_id": "{{SUBJECT_ID}}",
+  "session_id": "{{SESSION_ID}}",
+  "phase": "{{PHASE}}",
+  "status": "COMPLETED",
+  "test_started_at_utc": "{{STARTED}}",
+  "test_ended_at_utc": "{{ENDED}}",
+  "duration_s": 180,
+  "validation_status": "UNVALIDATED",
+  "protocol": {
+    "name": "pvt-fixture",
+    "version": "0.0.1",
+    "duration_s": 180,
+    "isi_ms": { "min": 2000, "max": 10000, "distribution": "uniform" },
+    "lapse_threshold_ms": 500,
+    "false_start_threshold_ms": 100,
+    "timeout_ms": 30000
+  },
+  "device": { "user_agent": "fixture", "screen": "1280x800", "input": "touch" },
+  "summary": { "n_trials": 3, "n_valid": 2, "median_rt_ms": 312.4, "mean_rt_ms": 405.2, "lapses": 1, "false_starts": 1 },
+  "trials": [
+    { "index": 1, "stimulus_onset_ms": 2400.1, "response_ms": 2712.5, "rt_ms": 312.4, "outcome": "VALID" },
+    { "index": 2, "stimulus_onset_ms": 9100.0, "response_ms": 9598.0, "rt_ms": 498.0, "outcome": "VALID" },
+    { "index": 3, "stimulus_onset_ms": 15000.0, "response_ms": 14950.0, "rt_ms": null, "outcome": "FALSE_START" }
+  ]
+}

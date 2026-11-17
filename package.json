@@ -1,0 +1,20 @@
+{
+  "name": "atc-questionnaire-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pilot KSS/SP-7 questionnaire service (local). No PVT test module; PVT results are imported from a separate system.",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "start:test-mode": "node --env-file-if-exists=.env src/server.js --test-mode",
+    "test": "node --test --test-concurrency=1 tests/",
+    "e2e": "node scripts/e2e.js",
+    "pvt:import": "node --env-file-if-exists=.env scripts/import-pvt.js",
+    "recording:link": "node --env-file-if-exists=.env scripts/link-recording.js",
+    "ui": "node scripts/ui-test.js",
+    "db:snapshot": "node --env-file-if-exists=.env scripts/snapshot-db.js"
+  }
+}
