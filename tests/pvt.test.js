@@ -148,7 +148,7 @@ test('ekspor CSV hasil PVT dan trial', () => {
   pvt.importPvtResult(ctx, pre(ctx, s, s.A), { via: 'file_cli' });
   const csv = reporting.exportSessionCsv(ctx, s.sessionId, 'pvt_results');
   const [header, row] = csv.trim().split('\r\n');
-  assert.ok(header.startsWith('pvt_result_id,pvt_run_id,source_system,session_id,subject_id'));
+  assert.ok(header.startsWith('pvt_result_id,pvt_run_id,source_system,shift_id,session_id,subject_id'));
   assert.ok(row.includes(s.A.subjectId));
   const trials = reporting.exportSessionCsv(ctx, s.sessionId, 'pvt_trials').trim().split('\r\n');
   assert.equal(trials.length, 4);

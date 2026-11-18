@@ -3,7 +3,7 @@
 Memakai `node:test` bawaan Node, tanpa library tambahan. Jalankan dari `questionnaire/`:
 
 ```bash
-npm test      # node --test --test-concurrency=1 tests/   → 67 tes
+npm test      # node --test --test-concurrency=1 tests/   → 84 tes
 npm run e2e   # lihat ../scripts/README.md
 ```
 
@@ -22,6 +22,8 @@ Tes scheduler memakai **fake clock** (`../src/clock.js`) dan database `:memory:`
 | `session-duration.test.js` | DEC-23: default 60 menit, tutup otomatis tepat pada batas, slot pada batas tidak dibuat, grace setelah tutup otomatis, `next_due_at` kosong menjelang akhir, penutupan oleh peneliti, sesi lama tanpa batas, validasi durasi/shift, shift di ekspor |
 | `deletion.test.js` | DEC-24: hapus sesi (semua baris anak hilang, tanpa baris yatim, skor tidak tersisa di audit, tombstone), konfirmasi wajib, `ACTIVE` ditolak, token sesi terhapus tidak berlaku, hapus subjek (ditolak bila masih di sesi), otorisasi HTTP |
 | `tablets.test.js` | DEC-26: tambah/hapus tablet (jumlah bebas, nomor tidak dipakai ulang), taruh peserta + **tautan otomatis**, validasi, **Mulai membaca tablet** (kosong → ditolak dengan pesan), tablet melayani peserta, **tukar peserta antar tablet** lalu sesi berikutnya, **tablet kosong otomatis di akhir shift**, tablet `ACTIVE` terkunci, hapus tablet mencabut tautan, hapus subjek ditolak selagi di tablet, otorisasi HTTP |
+| `shifts.test.js` | DEC-27: buat shift (2 sesi), jadwal tidak memulai apa pun, **alur shift lengkap** (Mulai shift → sesi 1 dari tablet → sesi 2 manual setelah tukar → shift selesai & tablet kosong), tablet kosong/shift lain berjalan ditolak, Akhiri shift lebih awal, Hapus shift, info shift di Monitoring, HTTP |
+| `pvt-web.test.js` | DEC-27/29: protokol PVT-B, ambang klasifikasi (100/355 ms), ringkasan PVT-B (mean 1/RT, slowest/fastest 10%, performance score, timeout = lapse) di server, daftar shift dan ATC terdaftar, **PRE hanya sebelum shift dimulai / POST hanya setelah diakhiri**, simpan PRE/POST (flag, idempoten, COMPLETED ganda ditolak), validasi, hapus shift ikut menghapus PVT, **kode akses PVT** (banyak perangkat bersamaan, ganti kode mencabut semua perangkat, salah kode ditolak dan dibatasi, kedaluwarsa), token perangkat terisolasi dari rute lain, halaman PVT terpisah dari website peserta |
 | `fixtures/` | Data contoh (lihat `fixtures/README.md`) |
 
 ## Menulis tes baru

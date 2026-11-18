@@ -43,6 +43,8 @@ function loadConfig(env = process.env, argv = process.argv) {
     // DEC-25: tautan tablet (stasiun) berlaku lintas sesi, jadi lebih lama daripada tautan per orang.
     stationTokenTtlMs: Number(env.STATION_TOKEN_TTL_HOURS || 168) * 3600 * 1000,
     testMode,
+    // DEC-27: durasi tes PVT selain 180 dtk HANYA di MODE UJI (protokol diberi label pvt-web-TEST).
+    pvtTestDurationS: parsePvtTestDuration(env.PVT_TEST_DURATION_SECONDS),
     tickMs: Number(env.TICK_MS || 1000),
     onlineWindowMs: 30 * 1000,
     webRoot: path.join(ROOT, 'web'),
@@ -53,6 +55,17 @@ function loadConfig(env = process.env, argv = process.argv) {
     autoLinkScanMs: 30 * 1000,             // seberapa sering scheduler memeriksa run baru untuk sesi yang baru ditutup
     autoLinkWindowMs: 6 * 3600 * 1000      // berapa lama setelah sesi ditutup tautan otomatis masih dicoba
   };
+}
+
+function parsePvtTestDuration(value) {
+  if (value === undefined || value === '') {
+    return null;
+  }
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 5 || n > 600) {
+    throw new Error('PVT_TEST_DURATION_SECONDS harus bilangan bulat 5..600');
+  }
+  return n;
 }
 
 function assertStartable(config) {

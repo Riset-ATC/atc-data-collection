@@ -41,6 +41,11 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; }
 .tablet-card.occupied { border-color: #2a5a44; }
 .tablet-card > .row:last-child, .tablet-card > .empty-note + * { margin-top: 10px; }
 .tablet-card > * + * { margin-top: 8px; }
+.pvt-chip { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; }
+.shift-card h3 { display: inline; }
+.pvt-access { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; }
+.pvt-access p { margin: 2px 0; }
+.pvt-code { font-size: 2.2rem; font-weight: 800; letter-spacing: 0.25em; font-family: ui-monospace, Consolas, monospace; color: var(--accent); }
 .empty-note { border: 1px dashed var(--warn); border-radius: 8px; padding: 10px 12px; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }

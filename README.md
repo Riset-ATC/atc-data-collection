@@ -48,7 +48,8 @@ questionnaire/
 │   └── services/         logika bisnis (sesi, scheduler, PVT, …)  → src/services/README.md
 ├── web/                  frontend statis tanpa build              → web/README.md
 │   ├── participant/      website peserta (HP/tablet)
-│   ├── researcher/       dashboard peneliti
+│   ├── researcher/       dashboard peneliti (Monitoring, Peserta, Tablet, Shift)
+│   ├── pvt/              sistem PVT (DEC-27): nama peserta, PVT sebelum/sesudah shift, simulasi
 │   └── shared/           kode dan label bersama
 ├── scripts/              CLI dan tes end-to-end                   → scripts/README.md
 ├── tests/                tes otomatis (fake clock)                → tests/README.md
@@ -129,21 +130,21 @@ Mengizinkan interval periode/reminder/grace dipercepat **per sesi**. Sesi sepert
 
 ## 5. Alur penggunaan singkat
 
-1. **Navbar atas** dashboard: **Monitoring** (halaman utama), **Peserta**, **Tablet**, **Sesi**.
+1. **Navbar atas** dashboard: **Monitoring** (halaman utama), **Peserta**, **Tablet**, **Shift**.
 2. **Peserta:** halaman Peserta → "Buat subject_id". `subject_id` dipakai lagi untuk operator yang sama di sesi lain. Simpan pemetaan nama ↔ `subject_id` **di luar sistem ini**.
 3. **Tablet** (alur: tablet kosong → tambahkan peserta → tautan otomatis):
    - halaman Tablet → **+ Tambah tablet**. Jumlahnya bebas (Tablet 1, Tablet 2, …), bisa ditambah dan dihapus;
    - pada tablet yang masih kosong, pilih peserta lalu **Tambahkan ke tablet**: **tautan tablet dibuat otomatis** (ditampilkan sekali). Buka tautan itu di tablet fisiknya, cukup sekali;
    - **Hapus peserta dari tablet** mengosongkannya lagi; **Buat ulang tautan** bila hilang (yang lama dicabut).
-4. **Sesi:** halaman Sesi → isi label, **Shift** (mis. `SHIFT-1`), **Sesi ke-** dari **N**, dan **Durasi** (default 60 menit) → **Buat sesi**. Peserta tidak dipilih di sini.
-5. **Mulai sesi:** sistem membaca semua tablet. **Bila ada tablet kosong, Mulai ditolak** dengan pesan "Tablet X belum ada pesertanya. Tambahkan peserta ke tablet terlebih dahulu"; bila semua terisi, sesi dimulai dan peserta sesi = isi tablet. Baseline KSS + SP-7 tersedia; jadwal 15 menit per peserta berjalan setelah baseline-nya tersimpan.
+4. **Shift:** halaman Shift → isi label, **jadwal mulai** (WIB, hanya penanda), dan **durasi tiap sesi** (default 60 menit) → **Buat shift**. Satu shift otomatis berisi **dua sesi**. Peserta tidak dipilih di sini.
+5. **Mulai shift:** tombol **Mulai shift (sesi 1)** membaca semua tablet. **Bila ada tablet kosong, ditolak** dengan pesan "Tablet X belum ada pesertanya…"; bila semua terisi, sesi 1 dimulai dengan peserta = isi tablet. Baseline KSS + SP-7 tersedia; jadwal 15 menit per peserta berjalan setelah baseline-nya tersimpan. Hanya satu shift yang boleh berjalan.
 6. **Peserta** mengisi di tablet masing-masing (tautan yang sama untuk semua sesi):
    - **Mulai Mengisi**: memilih satu jawaban per skala, lalu **Simpan jawaban**. Konfirmasi tersimpan datang dari server.
    - **Tunda karena tugas operasional**: menunda pengisian. Setelah 5 menit ditunda muncul **satu** pengingat halus; status tetap `DEFERRED` sampai peserta menekan "Saya siap mengisi sekarang" (atau slot 15 menit berikutnya tiba → `MISSED`).
    - **Pengingat**: banner halus pada due + 2, 4, 6 menit, dst. Tanpa popup dan tanpa suara.
 7. **Akhir sesi** (otomatis saat durasi habis, atau **Akhiri** lebih awal): yang belum dimulai menjadi `MISSED`; yang sedang diisi boleh disimpan ≤ 5 menit (`submitted_after_session_end`).
-8. **Operator bertukar tempat** (sesi berikutnya dalam shift): setelah sesi berakhir, halaman Tablet → **Tukar peserta antar tablet**, pastikan operator sudah bertukar, buat sesi berikutnya (**Sesi ke-** naik otomatis), lalu **Mulai**. Tablet yang sama langsung melayani orang yang baru, tanpa tautan baru.
-9. **Akhir shift:** bila sesi yang berakhir adalah sesi terakhir shift (**Sesi ke-** = **dari**), **semua tablet otomatis dikosongkan** dari peserta (tautan tablet tetap berlaku). Tambahkan peserta shift berikutnya ke tablet seperti langkah 3.
+8. **Sesi 2:** setelah sesi 1 berakhir, halaman Tablet → **Tukar peserta antar tablet**, pastikan operator sudah bertukar, lalu halaman Shift → **Mulai sesi 2**. Tablet yang sama langsung melayani orang yang baru, tanpa tautan baru.
+9. **Akhir shift:** otomatis saat sesi 2 berakhir, atau lebih awal dengan **Akhiri shift**. **Semua tablet dikosongkan** dari peserta (tautan tablet tetap berlaku).
 10. **Monitoring:** halaman utama menampilkan sesi yang sedang berjalan (atau pilih sesi lain), satu panel per tablet, status tablet online/offline, PVT, ekspor, rekaman video, dan audit.
 11. **Impor PVT** (bila ada): Monitoring → "Integrasi PVT", atau `npm run pvt:import -- <file>`.
 12. **Rekaman:** rekam dari aplikasi Electron seperti biasa. Run di `pilot/results/raw/` yang selesai dan > 50% waktunya di dalam sesi **ditautkan otomatis** setelah sesi ditutup; run lain dapat dipilih dengan tombol **Tautkan** di kartu "Rekaman video". Untuk run dari laptop lain: `npm run recording:link -- --session <S-…> --run-dir <folder run>`.
@@ -151,6 +152,16 @@ Mengizinkan interval periode/reminder/grace dipercepat **per sesi**. Sesi sepert
 14. **Hapus (opsional, permanen):** tombol **Hapus** pada peserta (halaman Peserta) dan sesi (halaman Sesi); konfirmasi dengan mengetik ID. Ekspor dulu bila datanya masih diperlukan (DEC-24).
 
 Waktu disimpan sebagai **UTC ISO 8601** dan ditampilkan dalam **WIB** di UI.
+
+### PVT (DEC-27)
+
+1. Dashboard → halaman **Tablet** → kartu **Akses PVT** → **Buat kode PVT**. Di perangkat APA PUN (tablet anggota peneliti, laptop, HP) buka `http://<IP-laptop>:8787/pvt/` lalu masukkan kode itu. Banyak perangkat boleh dipakai bersamaan; **Ganti kode PVT** mengeluarkan semua perangkat (DEC-28).
+2. Di perangkat PVT, halaman awal menampilkan **shift yang terdaftar** (atau "Belum ada shift yang terdaftar"). Pilih shift, lalu operator menekan tombol **nama**-nya (catatan subjek; gunakan alias/inisial). ATC terdaftar untuk shift yang belum dimulai = peserta yang sedang ada di tablet.
+3. **PVT sebelum shift dimulai** hanya aktif selama shift **belum dimulai**; **PVT sesudah shift selesai** hanya aktif setelah shift **diakhiri** (DEC-30). Lalu instruksi → tes **PVT-B** 3 menit (ISI 1–4 dtk, lapse ≥ 355 ms; DEC-29).
+4. **Simulasi PVT** di dashboard PVT untuk latihan 30 dtk (tidak disimpan).
+5. Hasil tersimpan di `pvt_results`/`pvt_trials` (per shift + subjek + fase); status sebelum/sesudah tampil di halaman Shift dan panel Monitoring, dan ikut ekspor `pvt_results`/`pvt_trials` sesi-sesi shift itu.
+
+Rincian protokol dan pengukuran: `web/pvt/README.md` dan `../docs/adr/0003-shift-dan-pvt-di-server-yang-sama.md`.
 
 ## 6. Konfigurasi (`.env`)
 
@@ -164,12 +175,13 @@ Waktu disimpan sebagai **UTC ISO 8601** dan ditampilkan dalam **WIB** di UI.
 | `QUESTIONNAIRE_TEST_MODE` | `0` | `1` = MODE UJI (sama dengan flag `--test-mode`) |
 | `TICK_MS` | `1000` | Frekuensi scheduler memeriksa jadwal (milidetik); jarang perlu diubah |
 | `STATION_TOKEN_TTL_HOURS` | `168` | Masa berlaku tautan tablet (lintas sesi) |
+| `PVT_TEST_DURATION_SECONDS` | *(kosong)* | Hanya MODE UJI: durasi tes PVT dipersingkat (5..600 dtk); protokol diberi label `pvt-web-TEST` |
 | `PILOT_RESULTS_DIR` | `../pilot/results/raw` | Folder run perekaman yang **hanya dibaca** untuk deteksi/tautan rekaman otomatis |
 
 ## 7. Tes
 
 ```bash
-npm test        # 67 tes unit/integrasi
+npm test        # 84 tes unit/integrasi
 npm run ui      # tes tampilan dashboard di Chrome/Edge headless (lihat scripts/README.md), fake clock (tidak menunggu 15 menit sungguhan)
 npm run e2e     # server sungguhan, interval dipercepat, dua peserta, PVT via CLI, ekspor, restart (~20 dtk)
 ```
@@ -232,5 +244,5 @@ Sumber lengkap: `../CLAUDE.md` §4 dan `../.agents/decisions.md`. Interval ini a
 - `../docs/questionnaire/implementation-plan.md`: rancangan, status tahap, hasil tes, hal terbuka
 - `../docs/questionnaire/pvt-integration-contract.md` dan `../docs/questionnaire/schemas/pvt-result.v1.schema.json`: kontrak impor PVT
 - `../docs/adr/0001-*`, `../docs/adr/0002-*`: keputusan arsitektur
-- `../.agents/decisions.md`: DEC-19 sampai DEC-26
+- `../.agents/decisions.md`: DEC-19 sampai DEC-27; ADR-0003 (shift dan PVT)
 - `../CLAUDE.md`: aturan dan spesifikasi proyek

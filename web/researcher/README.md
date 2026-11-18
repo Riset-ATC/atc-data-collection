@@ -16,10 +16,10 @@ Halaman kendali untuk peneliti, dilayani di `/researcher/`. Dipakai di laptop; b
 |---|---|
 | **Monitoring** (utama) | Pilih sesi (default: yang ACTIVE, atau terbaru). Kepala sesi (Mulai/Akhiri, sisa waktu, shift "sesi ke-N dari M"), **satu panel per tablet** (peserta, baseline, jadwal, countdown, status tablet online/offline, PVT PRE/POST), impor PVT, ekspor JSON/CSV, rekaman video (tertaut + terdeteksi, tombol **Tautkan**), dan audit |
 | **Peserta** | Buat `subject_id` (catatan non-PII opsional), daftar peserta (tablet tempat ia berada, jumlah sesi), tombol **Hapus** (nonaktif selagi di tablet atau punya sesi) |
-| **Tablet** | **+ Tambah tablet** (jumlah bebas), tiap tablet: peserta yang ada atau pilihan peserta + **Tambahkan ke tablet** (**tautan tablet dibuat otomatis**, ditampilkan sekali), **Hapus peserta dari tablet**, **Buat ulang tautan**, **Hapus tablet**; **Tukar peserta antar tablet**; **Kosongkan semua tablet** |
-| **Sesi** | Peringatan bila ada tablet kosong, form **Buat sesi** (label, Shift, Sesi ke-, dari, Durasi; MODE UJI: interval dalam detik), daftar sesi dengan tombol **Pantau**, **Mulai**, **Akhiri**, **Hapus** |
+| **Tablet** | **+ Tambah tablet** (jumlah bebas), tiap tablet: peserta yang ada atau pilihan peserta + **Tambahkan ke tablet** (**tautan tablet dibuat otomatis**, ditampilkan sekali), **Hapus peserta dari tablet**, **Buat ulang tautan**, **Hapus tablet**; **Tukar peserta antar tablet**; **Kosongkan semua tablet**; kartu **Akses PVT**: alamat `/pvt/`, **kode PVT** besar, jumlah perangkat masuk/online, **Buat/Ganti kode PVT** (DEC-28) |
+| **Shift** | Peringatan bila ada tablet kosong, form **Buat shift** (label, jadwal mulai WIB, durasi tiap sesi; MODE UJI: interval dalam detik), kartu per shift: status (Terjadwal/Berjalan/Selesai), tanda lewat jadwal, tabel Sesi 1/Sesi 2 dengan **Pantau**, status PVT sebelum/sesudah per peserta, tombol **Mulai shift (sesi 1)**, **Mulai sesi 2**, **Akhiri shift**, **Hapus shift** (DEC-27) |
 
-Alur: Peserta → Tablet (isi tiap tablet) → Sesi (buat, Mulai) → Monitoring. **Mulai** ditolak dengan pesan jelas bila ada tablet kosong.
+Alur: Peserta → Tablet (isi tiap tablet; kode PVT di kartu Akses PVT) → Shift (buat, Mulai shift; tukar peserta lalu Mulai sesi 2) → Monitoring. **Mulai** ditolak dengan pesan jelas bila ada tablet kosong.
 
 ## Perilaku penting
 

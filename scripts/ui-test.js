@@ -5,7 +5,9 @@
  *   npm run ui            (browser dicari otomatis; atau atur CHROME_PATH)
  * Menjalankan server sungguhan dengan DB sementara, lalu memeriksa: kartu Masuk saja sebelum login, navbar, halaman
  * Peserta/Tablet/Sesi/Monitoring, tablet bisa ditambah/dihapus dan diisi peserta (tautan otomatis), Mulai ditolak bila ada
- * tablet kosong, halaman tablet peserta, dan tablet kosong otomatis di akhir shift.
+ * tablet kosong, halaman Shift (Mulai shift, sesi 2 setelah tukar, Akhiri shift), halaman tablet peserta, dan sistem PVT
+ * (kode PVT, daftar shift → ATC terdaftar, PVT sebelum shift hanya sebelum shift dimulai, sesudah shift hanya setelah diakhiri,
+ * cek jeda antar stimulus PVT-B 1–4 dtk, simulasi). Durasi uji PVT 15 dtk (MODE UJI).
  * Tangkapan layar ditulis ke test-output/ui-shots/ (di-gitignore).
  */
 const { spawn } = require('node:child_process');
@@ -85,7 +87,7 @@ const api = async (method, p, body, token = KEY) => {
 
 (async () => {
   server = spawn(process.execPath, ['src/server.js', '--test-mode'], { cwd: Q, stdio: 'pipe', env: { ...process.env,
-    RESEARCHER_API_KEY: KEY, PORT: String(PORT), DB_PATH: path.join(tmp, 'q.sqlite'), PILOT_RESULTS_DIR: path.join(tmp, 'none') } });
+    RESEARCHER_API_KEY: KEY, PORT: String(PORT), DB_PATH: path.join(tmp, 'q.sqlite'), PILOT_RESULTS_DIR: path.join(tmp, 'none'), PVT_TEST_DURATION_SECONDS: '15' } });
   let slog = '';
   server.stdout.on('data', (d) => { slog += d; });
   server.stderr.on('data', (d) => { slog += d; });
@@ -119,6 +121,7 @@ const api = async (method, p, body, token = KEY) => {
     await send('Runtime.enable');
     await send('Page.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Jakarta' });     // jadwal shift diisi dalam WIB
 
     // --- 1. Sebelum login: hanya kartu Masuk yang terlihat (bug atribut hidden)
     await send('Page.navigate', { url: `${base}/researcher/` });
@@ -134,20 +137,22 @@ const api = async (method, p, body, token = KEY) => {
     await waitFor("!document.getElementById('nav').hidden", 'navbar setelah login');
     await ev('window.confirm = () => true; window.prompt = (m) => { const mm = /Ketik (\\S+) untuk/.exec(m); return mm ? mm[1] : null; }; true');
     const navText = await ev("[...document.querySelectorAll('#nav a')].map((a) => a.textContent.trim())");
-    assert.deepEqual(navText, ['Monitoring', 'Peserta', 'Tablet', 'Sesi']);
+    assert.deepEqual(navText, ['Monitoring', 'Peserta', 'Tablet', 'Shift']);
     assert.match(await text('#page'), /Monitoring/);
     assert.match(await text('#page'), /Belum ada sesi/, 'halaman utama = monitoring, kosong dulu');
     await shot('02-monitoring-kosong');
 
-    // --- 3. Halaman Peserta: buat 3 subject_id
+    // --- 3. Halaman Peserta: buat 3 subject_id dengan nama tampilan (dipakai di halaman PVT)
     await go('#/subjek');
+    const names = ['Alfa', 'Bravo', 'Charlie'];
     for (let i = 0; i < 3; i += 1) {
+      await setInput('input[aria-label="Nama tampilan subjek"]', names[i]);
       assert.ok(await clickBtn('Buat subject_id'));
       await waitFor(`document.querySelectorAll('.table tbody tr').length === ${i + 1}`, `subjek ${i + 1}`);
     }
     await shot('03-peserta');
 
-    // --- 4. Halaman Tablet: tambah 3 tablet (jumlah bebas), isi 2, tautan otomatis
+    // --- 4. Halaman Tablet: tambah 3 tablet (jumlah bebas), isi 2, tautan otomatis; kode akses PVT
     await go('#/tablet');
     for (let i = 0; i < 3; i += 1) {
       assert.ok(await clickBtn('+ Tambah tablet'));
@@ -162,67 +167,174 @@ const api = async (method, p, body, token = KEY) => {
     const links = await ev("[...document.querySelectorAll('.tablet-card .linkbox input')].map((e) => e.value)");
     assert.equal(links.length, 2);
     assert.ok(links.every((l) => /\/p\/#s=/.test(l)), 'tautan tablet otomatis');
+    assert.ok(await clickBtn('Buat kode PVT'));
+    await waitFor("document.querySelector('.pvt-code') !== null", 'kode PVT tampil');
+    const pvtCode = await text('.pvt-code');
+    assert.match(pvtCode, /^[0-9A-Z]{6}$/);
+    const pvtUrl = `${base}/pvt/`;
     await shot('04-tablet');
 
-    // --- 5. Halaman Sesi: tablet 3 kosong → peringatan, Mulai ditolak dengan pesan jelas
-    await go('#/sesi');
+    // --- 5. Halaman Shift: tablet 3 kosong → peringatan; buat shift; Mulai shift ditolak dengan pesan jelas
+    await go('#/shift');
     assert.match(await text('.empty-note'), /Tablet 3 belum ada pesertanya/);
-    await setInput('input[aria-label="Label sesi"]', 'Sesi uji UI');
-    await setInput('input[placeholder="SHIFT-1"]', 'shift-1');
-    await setInput('input[aria-label="Sesi ke-"]', '1');
-    await setInput('input[aria-label="dari"]', '1');
-    assert.ok(await clickBtn('Buat sesi'));
-    await waitFor("document.querySelectorAll('.table tbody tr').length === 1", 'sesi terbuat');
-    assert.ok(await clickBtn('Mulai'));
+    await setInput('input[aria-label="Label shift"]', 'Shift Uji UI');
+    await setInput('input[aria-label="Jadwal mulai shift"]', '2026-11-18T08:00');
+    assert.ok(await clickBtn('Buat shift'));
+    await waitFor("document.querySelectorAll('.shift-card').length === 1", 'shift terbuat');
+    assert.match(await text('.shift-card'), /Terjadwal/);
+    assert.match(await text('.shift-card'), /Sesi 1[\s\S]*Sesi 2/);
+    assert.ok(await clickBtn('Mulai shift (sesi 1)'));
     await waitFor("document.getElementById('flash') && /Tablet 3 belum ada pesertanya/.test(document.getElementById('flash').textContent)", 'pesan tablet kosong');
-    await shot('05-sesi-ditolak');
-    const draft = (await api('GET', '/api/sessions')).json.sessions[0];
-    assert.equal(draft.status, 'DRAFT');
-    assert.equal(draft.shift_sessions, 1);
+    await shot('05-shift-ditolak');
+    const planned = (await api('GET', '/api/shifts')).json.shifts[0];
+    assert.equal(planned.status, 'PLANNED');
+    assert.equal(planned.scheduled_start_at_utc, '2026-11-18T01:00:00.000Z', 'jadwal WIB 08:00 → 01:00 UTC');
 
-    // --- 6. Hapus tablet 3 → semua terisi → Mulai berhasil
+    // --- 6. Hapus tablet 3 → kedua tablet terisi (ATC terdaftar untuk shift yang belum dimulai)
     await go('#/tablet');
     const delOk = await ev(`(() => { const card = document.querySelectorAll('.tablet-card')[2]; const b = [...card.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Hapus tablet'); b.click(); return true; })()`);
     assert.ok(delOk);
     await waitFor("document.querySelectorAll('.tablet-card').length === 2", 'tablet 3 terhapus');
-    await go('#/sesi');
-    assert.match(await text('#page'), /Semua tablet terisi \(2\)/);
-    assert.ok(await clickBtn('Mulai'));
-    await waitFor("[...document.querySelectorAll('.table tbody tr .pill')].some((p) => p.textContent === 'ACTIVE')", 'sesi ACTIVE');
-    await shot('06-sesi-aktif');
 
-    // --- 7. Monitoring: dua panel tablet dengan peserta
+    // --- 7. PVT SEBELUM shift dimulai: kode → daftar shift → ATC terdaftar → PVT sebelum shift (aktif) → tersimpan; simulasi
+    const autoPress = () => ev(`window.__auto = window.__auto || setInterval(() => { const a = document.querySelector('.stim-area.stim-on');
+      if (a) a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); }, 120); true`);
+    const loginWithCode = async (code) => {
+      await waitFor("document.querySelector('.code-input') !== null", 'form kode PVT');
+      await setInput('.code-input', code);
+      assert.ok(await clickBtn('Masuk'));
+      await waitFor("document.querySelectorAll('.shift-btn').length === 1", 'daftar shift di PVT');
+    };
+    const openAlfa = async () => {
+      await waitFor("document.querySelectorAll('.shift-btn').length === 1", 'daftar shift di PVT');
+      await ev("document.querySelector('.shift-btn').click(); true");
+      await waitFor("document.querySelectorAll('.subject-btn').length === 2", 'ATC terdaftar pada shift');
+      assert.deepEqual(await ev("[...document.querySelectorAll('.subject-name')].map((e) => e.textContent)"), ['Alfa', 'Bravo']);
+      await ev("[...document.querySelectorAll('.subject-btn')].find((a) => a.querySelector('.subject-name').textContent === 'Alfa').click(); true");
+      await waitFor("document.querySelectorAll('.phase-card').length === 2", 'halaman pengerjaan PVT');
+    };
+    const phaseEnabled = () => ev("[...document.querySelectorAll('.phase-card button')].map((b) => !b.disabled)");
+    const runTest = async (buttonText, shotName) => {
+      await autoPress();
+      assert.ok(await clickBtn(buttonText));
+      await waitFor("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Mulai tes')", 'instruksi tes');
+      assert.ok(await clickBtn('Mulai tes'));
+      await waitFor("document.querySelector('.stim-area') !== null", 'area tes');
+      if (shotName) {
+        await shot(shotName);
+      }
+      await waitFor("/Tes selesai dan tersimpan/.test(document.getElementById('main').innerText)", 'tes PVT tersimpan', 60000);
+    };
+
+    await send('Page.navigate', { url: pvtUrl });
+    await waitFor("document.querySelector('.code-input') !== null", 'form kode PVT');
+    await shot('09a-pvt-kode');
+    await setInput('.code-input', 'SALAH1');
+    assert.ok(await clickBtn('Masuk'));
+    await waitFor("/Kode PVT salah/.test(document.getElementById('main').innerText)", 'kode salah ditolak');
+    await loginWithCode(pvtCode.toLowerCase());
+    await ev("localStorage.clear(); true");
+    await send('Page.navigate', { url: pvtUrl });
+    await loginWithCode(pvtCode);
+    assert.equal((await api('GET', '/api/pvt-access')).json.devices, 2, 'dua perangkat masuk dengan kode yang sama');
+    assert.match(await text('#main'), /Shift Uji UI[\s\S]*Belum dimulai/);
+    assert.match(await text('#main'), /Simulasi PVT/);
+    await shot('09-pvt-shift');
+    await openAlfa();
+    await shot('10-pvt-pengerjaan');
+    assert.deepEqual(await phaseEnabled(), [true, false], 'shift belum dimulai: hanya PVT sebelum shift');
+    await runTest('Mulai PVT sebelum shift', '11-pvt-tes');
+    await shot('12-pvt-tersimpan');
+    let sh = (await api('GET', '/api/shifts')).json.shifts[0];
+    assert.deepEqual(sh.pvt_completed.map((p) => p.phase), ['PRE']);
+    await ev("location.hash = '#/'; true");
+    await openAlfa();
+    assert.deepEqual(await phaseEnabled(), [false, false], 'PRE sudah dikerjakan');
+    assert.match(await text('#main'), /Sudah dikerjakan/);
+    await ev("location.hash = '#/simulasi'; true");
+    await waitFor("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Mulai simulasi')", 'halaman simulasi');
+    assert.ok(await clickBtn('Mulai simulasi'));
+    await waitFor("/Simulasi selesai/.test(document.getElementById('main').innerText)", 'simulasi selesai', 60000);
+    await shot('13-pvt-simulasi');
+    assert.equal((await api('GET', '/api/shifts')).json.shifts[0].pvt_completed.length, 1, 'simulasi tidak disimpan');
+
+    // --- 8. Mulai shift (sesi 1); PVT sebelum shift kini terkunci
+    await send('Page.navigate', { url: `${base}/researcher/#/shift` });
+    await waitFor("!document.getElementById('nav').hidden && document.querySelectorAll('.shift-card').length === 1", 'halaman shift');
+    await ev('window.confirm = () => true; window.prompt = (m) => { const mm = /Ketik (\\S+) untuk/.exec(m); return mm ? mm[1] : null; }; true');
+    assert.match(await text('#page'), /Semua tablet terisi \(2\)/);
+    assert.ok(await clickBtn('Mulai shift (sesi 1)'));
+    await waitFor("/Berjalan/.test(document.querySelector('.shift-card').innerText)", 'shift berjalan');
+    await shot('06-shift-berjalan');
+
+    // PVT-B: jarak onset→onset dikurangi RT = umpan balik 1 dtk + jeda acak 0–3 dtk → harus di 1–4 dtk (toleransi frame/timer).
+    sh = (await api('GET', '/api/shifts')).json.shifts[0];
+    const s1 = sh.sessions[0].session_id;
+    const csv = await (await fetch(`${base}/api/sessions/${s1}/export?format=csv&table=pvt_trials`,
+      { headers: { Authorization: `Bearer ${KEY}` } })).text();
+    const rows = csv.replace(/^﻿/, '').trim().split(/\r?\n/);
+    const head = rows[0].split(',');
+    const col = (name) => head.indexOf(name);
+    const trials = rows.slice(1).map((r) => r.split(',')).map((c) => ({ onset: c[col('stimulus_onset_ms')] === '' ? null : Number(c[col('stimulus_onset_ms')]),
+      rt: c[col('rt_ms')] === '' ? null : Number(c[col('rt_ms')]) })).filter((t) => t.onset !== null);
+    assert.ok(trials.length >= 3, `cukup stimulus untuk memeriksa ISI (${trials.length})`);
+    const gaps = [];
+    for (let i = 1; i < trials.length; i += 1) {
+      gaps.push(trials[i].onset - trials[i - 1].onset - (trials[i - 1].rt ?? 0));
+    }
+    assert.ok(gaps.every((g) => g >= 950 && g <= 4150), `jeda PVT-B 1–4 dtk, didapat: ${gaps.map((g) => Math.round(g)).join(', ')} ms`);
+    console.log(`  jeda antar stimulus PVT-B (ms): ${gaps.map((g) => Math.round(g)).join(', ')}`);
+
+    // --- 9. Monitoring: dua panel tablet dengan peserta, info shift
     await go('#/monitoring');
     await waitFor("document.querySelectorAll('.panel').length === 2", 'dua panel peserta');
-    const panels = await ev("[...document.querySelectorAll('.panel')].map((p) => p.querySelector('h3').textContent + '|' + p.innerText.match(/SUB-[A-Z0-9]+/)[0])");
-    assert.deepEqual(panels.map((p) => p.split('|')[0]), ['Tablet 1', 'Tablet 2']);
+    const panels = await ev("[...document.querySelectorAll('.panel')].map((p) => p.querySelector('h3').textContent)");
+    assert.deepEqual(panels, ['Tablet 1', 'Tablet 2']);
+    assert.match(await text('#page'), /Shift Uji UI \(Berjalan\) sesi 1 dari 2/);
     await shot('07-monitoring-aktif');
 
-    // --- 8. Tablet peserta: tautan tablet membuka halaman peserta yang melayani peserta tablet itu
-    const tabletUrl = links[0].replace(/^https?:\/\/[^/]+/, base);
-    await send('Page.navigate', { url: tabletUrl });
+    // --- 10. Tablet peserta: tautan tablet membuka halaman peserta yang melayani peserta tablet itu
+    await send('Page.navigate', { url: links[0].replace(/^https?:\/\/[^/]+/, base) });
     await waitFor("document.getElementById('who') && /Tablet 1 · SUB-/.test(document.getElementById('who').textContent)", 'header tablet peserta');
     assert.match(await text('#main'), /Baseline|baseline/);
     await shot('08-tablet-peserta');
 
-    // --- 9. Tukar peserta tidak boleh selagi sesi ACTIVE; akhiri lalu tukar lewat UI
-    await send('Page.navigate', { url: `${base}/researcher/#/tablet` });
-    await waitFor("!document.getElementById('nav').hidden && document.querySelectorAll('.tablet-card').length === 2", 'halaman tablet lagi');
-    await ev('window.confirm = () => true; true');
-    const before = await ev("[...document.querySelectorAll('.tablet-card code')].map((c) => c.textContent)");
-    assert.ok(await clickBtn('Tukar'));
-    await waitFor("document.getElementById('flash') && /sedang dipakai sesi/.test(document.getElementById('flash').textContent)", 'swap ditolak saat ACTIVE');
-    await go('#/sesi');
-    assert.ok(await clickBtn('Akhiri'));
-    await waitFor("[...document.querySelectorAll('.table tbody tr .pill')].some((p) => p.textContent === 'CLOSED')", 'sesi CLOSED');
-    // shift_sessions=1 dan seq=1 → sesi terakhir shift: tablet otomatis kosong
-    await go('#/tablet');
-    await waitFor("document.querySelectorAll('.tablet-card .empty-note').length === 2", 'tablet kosong otomatis di akhir shift');
-    await shot('09-tablet-kosong-akhir-shift');
-    assert.equal((await api('GET', '/api/tablets')).json.tablets.every((t) => t.subject_id === null && t.has_link), true);
-    assert.ok(before.length === 2);
+    // --- 11. PVT selama shift berjalan: keduanya terkunci
+    await send('Page.navigate', { url: pvtUrl });
+    await openAlfa();
+    assert.deepEqual(await phaseEnabled(), [false, false], 'shift berjalan: keduanya terkunci');
 
-    // --- 10. Tidak ada error JavaScript di konsol
+    // --- 12. Sesi 2: akhiri sesi 1 → tukar peserta di Tablet → Mulai sesi 2 → Akhiri shift → tablet kosong
+    await send('Page.navigate', { url: `${base}/researcher/#/monitoring` });
+    await waitFor("!document.getElementById('nav').hidden && document.querySelectorAll('.panel').length === 2", 'monitoring lagi');
+    await ev('window.confirm = () => true; true');
+    assert.ok(await clickBtn('Akhiri sesi'));
+    await waitFor("/sesi 1 dari 2/.test(document.getElementById('page').innerText) && !/Akhiri sesi/.test(document.getElementById('page').innerText)", 'sesi 1 selesai');
+    await go('#/tablet');
+    assert.ok(await clickBtn('Tukar'));
+    await waitFor("document.getElementById('flash') && /Peserta ditukar/.test(document.getElementById('flash').textContent)", 'tukar peserta');
+    await go('#/shift');
+    assert.ok(await clickBtn('Mulai sesi 2'));
+    await waitFor("(document.querySelector('.shift-card').innerText.match(/ACTIVE/g) || []).length === 1 && /CLOSED/.test(document.querySelector('.shift-card').innerText)", 'sesi 2 berjalan');
+    await shot('14-shift-sesi2');
+    assert.ok(await clickBtn('Akhiri shift'));
+    await waitFor("/Selesai/.test(document.querySelector('.shift-card').innerText)", 'shift selesai');
+    await go('#/tablet');
+    await waitFor("document.querySelectorAll('.tablet-card .empty-note').length === 2", 'tablet kosong di akhir shift');
+    await shot('15-tablet-kosong-akhir-shift');
+    assert.equal((await api('GET', '/api/tablets')).json.tablets.every((t) => t.subject_id === null && t.has_link), true);
+
+    // --- 13. PVT SESUDAH shift diakhiri: hanya tombol sesudah shift yang aktif → tersimpan
+    await send('Page.navigate', { url: pvtUrl });
+    await waitFor("/Sudah selesai/.test(document.getElementById('main').innerText)", 'shift selesai di PVT');
+    await openAlfa();
+    assert.deepEqual(await phaseEnabled(), [false, true], 'shift selesai: hanya PVT sesudah shift');
+    await runTest('Mulai PVT sesudah shift');
+    await shot('16-pvt-sesudah-tersimpan');
+    assert.deepEqual((await api('GET', '/api/shifts')).json.shifts[0].pvt_completed.map((p) => p.phase).sort(), ['POST', 'PRE']);
+    await ev('clearInterval(window.__auto); true');
+
+    // --- 14. Tidak ada error JavaScript di konsol
     assert.deepEqual(consoleErrors, [], `error konsol: ${consoleErrors.join(' | ')}`);
     console.log('UJI UI DI CHROME LULUS. Screenshot di', OUT);
   } catch (error) {

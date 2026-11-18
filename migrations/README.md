@@ -11,6 +11,9 @@ Berisi skema SQLite sebagai file SQL berurutan. Dijalankan otomatis oleh `src/db
 | `003_session_duration_shift_autolink.sql` | DEC-23: `sessions.duration_ms` (default 60 menit), `planned_end_at_utc`, `end_reason` (`researcher`/`duration_elapsed`), `shift_code`, `shift_seq`; `recording_links.link_method` (`cli`/`api`/`dashboard`/`auto`). Sesi lama tanpa `planned_end_at_utc` tidak ditutup otomatis |
 | `004_stations.sql` | DEC-25: tabel `station_tokens` (hash token tablet per `slot_code`, masa berlaku, pencabutan, heartbeat `last_seen_at_utc`) |
 | `005_tablets.sql` | DEC-26: tabel `tablets` (kode, `subject_id` yang ditaruh, unik per subjek), `sessions.shift_sessions`; **memigrasi** `ATC-01`/`ATC-02` → `TABLET-1`/`TABLET-2` di `session_participants` dan `station_tokens`, dan mendaftarkan tablet yang sudah punya tautan |
+| `006_shifts_pvt.sql` | DEC-27: tabel `shifts` dan `sessions.shift_id`; `pvt_results`/`pvt_trials` **dibuat ulang** (data lama dipertahankan) agar hasil PVT bisa terikat ke `shift_id` + `subject_id` tanpa sesi; indeks unik COMPLETED per shift+subjek+fase; tabel `device_tokens` (tautan perangkat PVT) |
+| `007_pvt_access_code.sql` | DEC-28: tabel `pvt_access_codes` dan `device_tokens.access_code_id`; tautan perangkat PVT model lama dicabut |
+| `008_pvtb_metrics.sql` | DEC-29: kolom metrik PVT-B di `pvt_results`: `mean_inv_rt`, `slowest10_inv_rt`, `fastest10_rt_ms`, `timeouts`, `performance_score` (NULL untuk hasil lama/impor file) |
 
 ## Tabel pada `001_init.sql`
 
@@ -25,7 +28,10 @@ Berisi skema SQLite sebagai file SQL berurutan. Dijalankan otomatis oleh `src/db
 | `assessments` | Satu KSS+SP-7 (`BASELINE`/`PERIODIC`): status, timestamp mulai/submit/tunda, skor, idempotency key | `assessments.js`, `scheduler.js` |
 | `reminders` | Pengingat yang diterbitkan scheduler, plus `displayed_ack_at_utc` | `scheduler.js`, `assessments.js` |
 | `recording_links` | Tautan run rekaman pilot ke sesi, beserta offset dan catatan jam | `recordings.js` |
-| `pvt_results` / `pvt_trials` | Hasil PVT yang diimpor (payload utuh) dan per-trial | `pvt.js` |
+| `shifts` | Shift: label, jadwal mulai (penanda), durasi tiap sesi, status `PLANNED/ACTIVE/CLOSED`; dua sesi per shift lewat `sessions.shift_id` (DEC-27) | `services/shifts.js`, `sessions.js` |
+| `pvt_results` / `pvt_trials` | Hasil PVT (payload utuh) dan per-trial: dari halaman `/pvt/` (`shift_id` + `subject_id`, `received_via=pvt_web`) atau impor file (`session_id`) | `pvtWeb.js`, `pvt.js` |
+| `device_tokens` | **Hash** token tiap perangkat PVT yang masuk dengan kode (`access_code_id`), masa berlaku, pencabutan, heartbeat | `services/pvtWeb.js` |
+| `pvt_access_codes` | Kode akses PVT 6 karakter (disimpan apa adanya agar bisa ditampilkan di dashboard), masa berlaku, pencabutan (DEC-28) | `services/pvtWeb.js` |
 | `integration_rejections` | Impor PVT yang ditolak, beserta alasan | `pvt.js` |
 | `audit_events` | Log audit semua transisi (aktor, tipe, detail JSON) | `audit.js` |
 | `schema_migrations` | Dibuat oleh `db.js`, mencatat migrasi yang sudah jalan | `db.js` |

@@ -36,35 +36,80 @@ function deleteSession(ctx, sessionId, body) {
     if (session.status === 'ACTIVE') {
       throw new AppError(409, 'session_active', 'Sesi masih ACTIVE. Akhiri sesi terlebih dahulu sebelum menghapus.');
     }
-    const spIds = 'SELECT session_participant_id FROM session_participants WHERE session_id = ?';
-    const asmIds = `SELECT assessment_id FROM assessments WHERE session_participant_id IN (${spIds})`;
-    const removed = {
-      participants: count(ctx, 'SELECT COUNT(*) AS n FROM session_participants WHERE session_id = ?', sessionId),
-      assessments: count(ctx, `SELECT COUNT(*) AS n FROM assessments WHERE session_participant_id IN (${spIds})`, sessionId),
-      reminders: count(ctx, `SELECT COUNT(*) AS n FROM reminders WHERE assessment_id IN (${asmIds})`, sessionId),
-      pvt_results: count(ctx, 'SELECT COUNT(*) AS n FROM pvt_results WHERE session_id = ?', sessionId),
-      pvt_rejections: count(ctx, 'SELECT COUNT(*) AS n FROM integration_rejections WHERE session_id = ?', sessionId),
-      recording_links: count(ctx, 'SELECT COUNT(*) AS n FROM recording_links WHERE session_id = ?', sessionId),
-      audit_events: count(ctx, 'SELECT COUNT(*) AS n FROM audit_events WHERE session_id = ?', sessionId)
-    };
-
-    // Urutan mengikuti foreign key (anak dulu).
-    ctx.db.prepare('DELETE FROM pvt_trials WHERE pvt_result_id IN (SELECT pvt_result_id FROM pvt_results WHERE session_id = ?)').run(sessionId);
-    ctx.db.prepare('DELETE FROM pvt_results WHERE session_id = ?').run(sessionId);
-    ctx.db.prepare('DELETE FROM integration_rejections WHERE session_id = ?').run(sessionId);
-    ctx.db.prepare(`DELETE FROM reminders WHERE assessment_id IN (${asmIds})`).run(sessionId);
-    ctx.db.prepare(`DELETE FROM assessments WHERE session_participant_id IN (${spIds})`).run(sessionId);
-    ctx.db.prepare(`DELETE FROM participant_tokens WHERE session_participant_id IN (${spIds})`).run(sessionId);
-    ctx.db.prepare('DELETE FROM recording_links WHERE session_id = ?').run(sessionId);
-    ctx.db.prepare('DELETE FROM session_participants WHERE session_id = ?').run(sessionId);
-    ctx.db.prepare('DELETE FROM audit_events WHERE session_id = ?').run(sessionId);
-    ctx.db.prepare('DELETE FROM sessions WHERE session_id = ?').run(sessionId);
-
+    if (session.shift_id) {
+      throw new AppError(409, 'session_in_shift', 'Sesi ini bagian dari shift. Hapus shift-nya di halaman Shift.');
+    }
+    const removed = purgeSession(ctx, session);
     audit(ctx, { actor: 'researcher', type: 'session_deleted', entityId: sessionId,
       detail: { label: session.label, status: session.status, shift_code: session.shift_code, shift_seq: session.shift_seq,
         started_at_utc: session.started_at_utc, ended_at_utc: session.ended_at_utc, test_mode: Boolean(session.test_mode),
         deleted_at_utc: iso(now), removed } });
     return { deleted: true, session_id: sessionId, removed };
+  });
+}
+
+/** Hapus semua baris milik satu sesi (anak dulu, mengikuti foreign key). Harus dipanggil di dalam transaksi. */
+function purgeSession(ctx, session) {
+  const sessionId = session.session_id;
+  const spIds = 'SELECT session_participant_id FROM session_participants WHERE session_id = ?';
+  const asmIds = `SELECT assessment_id FROM assessments WHERE session_participant_id IN (${spIds})`;
+  const removed = {
+    participants: count(ctx, 'SELECT COUNT(*) AS n FROM session_participants WHERE session_id = ?', sessionId),
+    assessments: count(ctx, `SELECT COUNT(*) AS n FROM assessments WHERE session_participant_id IN (${spIds})`, sessionId),
+    reminders: count(ctx, `SELECT COUNT(*) AS n FROM reminders WHERE assessment_id IN (${asmIds})`, sessionId),
+    pvt_results: count(ctx, 'SELECT COUNT(*) AS n FROM pvt_results WHERE session_id = ?', sessionId),
+    pvt_rejections: count(ctx, 'SELECT COUNT(*) AS n FROM integration_rejections WHERE session_id = ?', sessionId),
+    recording_links: count(ctx, 'SELECT COUNT(*) AS n FROM recording_links WHERE session_id = ?', sessionId),
+    audit_events: count(ctx, 'SELECT COUNT(*) AS n FROM audit_events WHERE session_id = ?', sessionId)
+  };
+
+  // Urutan mengikuti foreign key (anak dulu).
+  ctx.db.prepare('DELETE FROM pvt_trials WHERE pvt_result_id IN (SELECT pvt_result_id FROM pvt_results WHERE session_id = ?)').run(sessionId);
+  ctx.db.prepare('DELETE FROM pvt_results WHERE session_id = ?').run(sessionId);
+  ctx.db.prepare('DELETE FROM integration_rejections WHERE session_id = ?').run(sessionId);
+  ctx.db.prepare(`DELETE FROM reminders WHERE assessment_id IN (${asmIds})`).run(sessionId);
+  ctx.db.prepare(`DELETE FROM assessments WHERE session_participant_id IN (${spIds})`).run(sessionId);
+  ctx.db.prepare(`DELETE FROM participant_tokens WHERE session_participant_id IN (${spIds})`).run(sessionId);
+  ctx.db.prepare('DELETE FROM recording_links WHERE session_id = ?').run(sessionId);
+  ctx.db.prepare('DELETE FROM session_participants WHERE session_id = ?').run(sessionId);
+  ctx.db.prepare('DELETE FROM audit_events WHERE session_id = ?').run(sessionId);
+  ctx.db.prepare('DELETE FROM sessions WHERE session_id = ?').run(sessionId);
+  return removed;
+}
+
+/**
+ * Hapus shift (DEC-27) beserta kedua sesinya, hasil PVT shift itu, dan audit sesinya. Shift ACTIVE ditolak.
+ * Konfirmasi: body.confirm = shift_id. Tablet tidak disentuh (isi tablet bukan milik shift).
+ */
+function deleteShift(ctx, shiftId, body) {
+  requireConfirm(body, shiftId);
+  const now = ctx.clock.now();
+  return transaction(ctx.db, () => {
+    const shift = ctx.db.prepare('SELECT * FROM shifts WHERE shift_id = ?').get(shiftId);
+    if (!shift) {
+      throw new AppError(404, 'shift_not_found', 'Shift tidak ditemukan');
+    }
+    if (shift.status === 'ACTIVE') {
+      throw new AppError(409, 'shift_active', 'Shift masih berjalan. Akhiri shift terlebih dahulu sebelum menghapus.');
+    }
+    const removed = { sessions: 0, assessments: 0, pvt_results: 0 };
+    for (const session of ctx.db.prepare('SELECT * FROM sessions WHERE shift_id = ?').all(shiftId)) {
+      const r = purgeSession(ctx, session);
+      removed.sessions += 1;
+      removed.assessments += r.assessments;
+      removed.pvt_results += r.pvt_results;
+    }
+    removed.pvt_results += count(ctx, 'SELECT COUNT(*) AS n FROM pvt_results WHERE shift_id = ?', shiftId);
+    ctx.db.prepare('DELETE FROM pvt_trials WHERE pvt_result_id IN (SELECT pvt_result_id FROM pvt_results WHERE shift_id = ?)').run(shiftId);
+    ctx.db.prepare('DELETE FROM pvt_results WHERE shift_id = ?').run(shiftId);
+    ctx.db.prepare('DELETE FROM audit_events WHERE entity_id = ? AND session_id IS NULL').run(shiftId);
+    ctx.db.prepare(`DELETE FROM audit_events WHERE session_id IS NULL AND type = 'pvt_result_recorded'
+        AND json_extract(detail_json, '$.shift_id') = ?`).run(shiftId);
+    ctx.db.prepare('DELETE FROM shifts WHERE shift_id = ?').run(shiftId);
+    audit(ctx, { actor: 'researcher', type: 'shift_deleted', entityId: shiftId,
+      detail: { label: shift.label, status: shift.status, started_at_utc: shift.started_at_utc, ended_at_utc: shift.ended_at_utc,
+        deleted_at_utc: iso(now), removed } });
+    return { deleted: true, shift_id: shiftId, removed };
   });
 }
 
@@ -87,6 +132,10 @@ function deleteSubject(ctx, subjectId, body) {
         `subject_id masih menjadi peserta di ${sessionRows.length} sesi (${sessionRows.slice(0, 5).join(', ')}${sessionRows.length > 5 ? ', …' : ''}). Hapus sesi tersebut terlebih dahulu.`,
         { sessions: sessionRows });
     }
+    const pvtCount = count(ctx, 'SELECT COUNT(*) AS n FROM pvt_results WHERE subject_id = ?', subjectId);
+    if (pvtCount > 0) {
+      throw new AppError(409, 'subject_has_pvt', `subject_id masih punya ${pvtCount} hasil PVT. Hapus shift terkait terlebih dahulu.`);
+    }
     const rejections = count(ctx, 'SELECT COUNT(*) AS n FROM integration_rejections WHERE subject_id = ?', subjectId);
     ctx.db.prepare('DELETE FROM integration_rejections WHERE subject_id = ?').run(subjectId);
     ctx.db.prepare('DELETE FROM audit_events WHERE entity_id = ? AND session_id IS NULL').run(subjectId);
@@ -97,4 +146,4 @@ function deleteSubject(ctx, subjectId, body) {
   });
 }
 
-module.exports = { deleteSession, deleteSubject };
+module.exports = { deleteSession, deleteSubject, deleteShift };

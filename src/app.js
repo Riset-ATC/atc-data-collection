@@ -12,6 +12,8 @@ const recordings = require('./services/recordings');
 const reporting = require('./services/reporting');
 const deletion = require('./services/deletion');
 const tablets = require('./services/tablets');
+const shifts = require('./services/shifts');
+const pvtWeb = require('./services/pvtWeb');
 
 const JSON_LIMIT = 64 * 1024;
 const IMPORT_LIMIT = 5 * 1024 * 1024;
@@ -36,6 +38,7 @@ const STATIC_TYPES = {
 const STATIC_MOUNTS = [
   ['/p/', 'participant'],
   ['/researcher/', 'researcher'],
+  ['/pvt/', 'pvt'],
   ['/shared/', 'shared']
 ];
 
@@ -75,13 +78,14 @@ function createApp(ctx) {
       if (!match) {
         continue;
       }
-      const actor = authenticate(req, route.auth);
+      const actor = route.auth === 'public' ? { kind: 'public' } : authenticate(req, route.auth);
       if (!actor) {
         limiter.authFailure(ip);
         throw new AppError(401, 'unauthorized', 'Akses ditolak');
       }
       const body = req.method === 'POST' ? await readJson(req, route.bodyLimit || JSON_LIMIT) : undefined;
-      const result = route.handler({ params: match.groups || {}, query: url.searchParams, body, actor, headers: req.headers });
+      const result = route.handler({ params: match.groups || {}, query: url.searchParams, body, actor, headers: req.headers,
+        authFailure: () => limiter.authFailure(ip) });
       if (result && result.csv !== undefined) {
         res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
           'Content-Disposition': `attachment; filename="${result.filename}"` });
@@ -100,6 +104,10 @@ function createApp(ctx) {
     }
     if (kind === 'researcher') {
       return ctx.config.researcherApiKey && safeEqual(token, ctx.config.researcherApiKey) ? { kind: 'researcher' } : null;
+    }
+    if (kind === 'pvt_device') {
+      // DEC-27: perangkat PVT punya token sendiri; tidak berlaku di rute peneliti maupun peserta kuesioner.
+      return pvtWeb.resolveDeviceToken(ctx, token);
     }
     if (kind === 'participant') {
       const resolved = sessions.resolveToken(ctx, token);
@@ -200,6 +208,16 @@ function buildRoutes(ctx) {
       const out = sessions.reissueToken(ctx, params.sessionId, params.spId);
       return ok({ ...out, participant_url_path: `/p/#t=${out.token}` }, 201);
     }),
+    // DEC-27: shift (dua sesi per shift). Waktu mulai hanya jadwal; peneliti menekan Mulai shift / Mulai sesi 2.
+    R('GET', '/api/shifts', 'researcher', () => ok({ shifts: shifts.listShifts(ctx) })),
+    R('POST', '/api/shifts', 'researcher', ({ body }) => ok({ shift: shifts.createShift(ctx, body || {}) }, 201)),
+    R('POST', '/api/shifts/:shiftId/start', 'researcher', ({ params }) => ok({ shift: shifts.startShift(ctx, params.shiftId) })),
+    R('POST', '/api/shifts/:shiftId/next', 'researcher', ({ params }) => ok({ shift: shifts.startNextSession(ctx, params.shiftId) })),
+    R('POST', '/api/shifts/:shiftId/end', 'researcher', ({ params }) => ok({ shift: shifts.endShift(ctx, params.shiftId) })),
+    R('POST', '/api/shifts/:shiftId/delete', 'researcher', ({ params, body }) => ok(deletion.deleteShift(ctx, params.shiftId, body))),
+    // DEC-28: kode akses PVT (perangkat bebas). Mengganti kode mencabut semua perangkat yang masuk dengan kode lama.
+    R('GET', '/api/pvt-access', 'researcher', () => ok(pvtWeb.accessStatus(ctx))),
+    R('POST', '/api/pvt-access/code', 'researcher', () => ok(pvtWeb.rotateAccessCode(ctx), 201)),
     // DEC-26: kelola tablet (jumlah bebas) dan peserta di tiap tablet. Tautan tablet dibuat otomatis saat peserta pertama ditaruh.
     R('GET', '/api/tablets', 'researcher', () => ok({ tablets: tablets.listTablets(ctx) })),
     R('POST', '/api/tablets', 'researcher', () => ok(tablets.addTablet(ctx), 201)),
@@ -251,6 +269,21 @@ function buildRoutes(ctx) {
       const fileName = typeof body.file_name === 'string' ? body.file_name.slice(0, 200) : 'upload.json';
       const items = pvt.parsePvtFile(body.content, fileName);
       return ok(pvt.importPvtItems(ctx, items, { via: 'dashboard_upload', sourceFile: fileName }));
+    }, { bodyLimit: IMPORT_LIMIT }),
+
+    // ----- Perangkat PVT (DEC-27) -----
+    // Publik: tukar kode PVT dengan token perangkat. Kode salah dihitung sebagai kegagalan login (rate limit per IP).
+    R('POST', '/api/pvt/session', 'public', ({ body, authFailure }) =>
+      ok(pvtWeb.openDeviceSession(ctx, (body || {}).code, { onFailure: authFailure }), 201)),
+    R('GET', '/api/pvt/config', 'pvt_device', () => ok({ protocol: pvtWeb.protocol(ctx) })),
+    // DEC-30: shift terdaftar → ATC terdaftar → PRE (shift belum dimulai) / POST (shift sudah diakhiri).
+    R('GET', '/api/pvt/shifts', 'pvt_device', () => ok({ shifts: pvtWeb.listShifts(ctx) })),
+    R('GET', '/api/pvt/shifts/:shiftId/subjects', 'pvt_device', ({ params }) => ok(pvtWeb.shiftSubjects(ctx, params.shiftId))),
+    R('GET', '/api/pvt/shifts/:shiftId/subjects/:subjectId', 'pvt_device', ({ params }) =>
+      ok(pvtWeb.subjectOverview(ctx, params.shiftId, params.subjectId))),
+    R('POST', '/api/pvt/results', 'pvt_device', ({ body }) => {
+      const out = pvtWeb.recordResult(ctx, body);
+      return ok(out, out.outcome === 'created' ? 201 : 200);
     }, { bodyLimit: IMPORT_LIMIT }),
 
     // ----- Peserta (identitas dari token, tidak dari request) -----

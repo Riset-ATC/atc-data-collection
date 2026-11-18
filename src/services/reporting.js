@@ -51,7 +51,9 @@ function sessionStatus(ctx, sessionId) {
       grace_until_utc: session.ended_at_utc ? iso(parseIso(session.ended_at_utc) + session.close_grace_ms) : null },
     participants,
     pvt_rejections: rejections,
-    recordings: ctx.db.prepare('SELECT * FROM recording_links WHERE session_id = ? ORDER BY linked_at_utc').all(sessionId)
+    recordings: ctx.db.prepare('SELECT * FROM recording_links WHERE session_id = ? ORDER BY linked_at_utc').all(sessionId),
+    shift: session.shift_id ? ctx.db.prepare(`SELECT shift_id, label, status, scheduled_start_at_utc, started_at_utc, ended_at_utc
+        FROM shifts WHERE shift_id = ?`).get(session.shift_id) || null : null
   };
 }
 
@@ -79,14 +81,18 @@ const TABLES = {
       FROM reminders r JOIN assessments a ON a.assessment_id = r.assessment_id
       JOIN session_participants sp ON sp.session_participant_id = a.session_participant_id
       WHERE sp.session_id = ? ORDER BY sp.slot_code, r.reminder_due_at_utc`).all(id),
-  pvt_results: (ctx, id) => ctx.db.prepare(`SELECT pvt_result_id, pvt_run_id, source_system, session_id, subject_id,
-      session_participant_id, phase, status, test_started_at_utc, test_ended_at_utc, duration_s, protocol_name, protocol_version,
-      validation_status, n_trials, median_rt_ms, mean_rt_ms, lapses, false_starts, flags_json, received_at_utc, received_via,
-      source_file FROM pvt_results WHERE session_id = ? ORDER BY subject_id, phase, received_at_utc`).all(id),
-  pvt_trials: (ctx, id) => ctx.db.prepare(`SELECT r.session_id, r.subject_id, r.phase, r.pvt_run_id, t.trial_index,
+  pvt_results: (ctx, id) => ctx.db.prepare(`SELECT r.pvt_result_id, r.pvt_run_id, r.source_system, r.shift_id, r.session_id, r.subject_id,
+      r.session_participant_id, r.phase, r.status, r.test_started_at_utc, r.test_ended_at_utc, r.duration_s, r.protocol_name,
+      r.protocol_version, r.validation_status, r.n_trials, r.median_rt_ms, r.mean_rt_ms, r.lapses, r.false_starts, r.timeouts,
+      r.mean_inv_rt, r.slowest10_inv_rt, r.fastest10_rt_ms, r.performance_score, r.flags_json,
+      r.received_at_utc, r.received_via, r.source_file FROM pvt_results r WHERE (r.session_id = ? OR (r.shift_id IS NOT NULL AND r.shift_id = (SELECT shift_id FROM sessions WHERE session_id = ?)
+        AND r.subject_id IN (SELECT subject_id FROM session_participants WHERE session_id = ?)))
+      ORDER BY r.subject_id, r.phase, r.received_at_utc`).all(id, id, id),
+  pvt_trials: (ctx, id) => ctx.db.prepare(`SELECT r.shift_id, r.session_id, r.subject_id, r.phase, r.pvt_run_id, t.trial_index,
       t.stimulus_onset_ms, t.response_ms, t.rt_ms, t.outcome FROM pvt_trials t
-      JOIN pvt_results r ON r.pvt_result_id = t.pvt_result_id WHERE r.session_id = ?
-      ORDER BY r.subject_id, r.phase, t.trial_index`).all(id),
+      JOIN pvt_results r ON r.pvt_result_id = t.pvt_result_id WHERE (r.session_id = ? OR (r.shift_id IS NOT NULL AND r.shift_id = (SELECT shift_id FROM sessions WHERE session_id = ?)
+        AND r.subject_id IN (SELECT subject_id FROM session_participants WHERE session_id = ?)))
+      ORDER BY r.subject_id, r.phase, t.trial_index`).all(id, id, id),
   pvt_rejections: (ctx, id) => ctx.db.prepare(`SELECT * FROM integration_rejections WHERE session_id = ? ORDER BY rejection_id`).all(id),
   recordings: (ctx, id) => ctx.db.prepare('SELECT * FROM recording_links WHERE session_id = ? ORDER BY linked_at_utc').all(id),
   events: (ctx, id) => ctx.db.prepare(`SELECT event_id, at_utc, actor, session_id, session_participant_id, entity_id, type, detail_json

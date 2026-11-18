@@ -227,9 +227,13 @@ function importPvtItems(ctx, items, opts) {
 }
 
 /** Status PVT per peserta & fase untuk dashboard (informasi saja). */
+/** Status PVT per fase untuk satu peserta-sesi: hasil impor file (sesi) dan hasil halaman PVT pada shift sesi itu (DEC-27). */
 function pvtStatusFor(ctx, sessionParticipantId) {
-  const rows = ctx.db.prepare(`SELECT phase, status, pvt_run_id, flags_json, validation_status FROM pvt_results
-      WHERE session_participant_id = ? ORDER BY received_at_utc`).all(sessionParticipantId);
+  const sp = ctx.db.prepare(`SELECT sp.subject_id, s.shift_id FROM session_participants sp JOIN sessions s ON s.session_id = sp.session_id
+      WHERE sp.session_participant_id = ?`).get(sessionParticipantId) || {};
+  const rows = ctx.db.prepare(`SELECT phase, status, pvt_run_id, flags_json, validation_status, median_rt_ms, lapses, performance_score FROM pvt_results
+      WHERE session_participant_id = ? OR (shift_id IS NOT NULL AND shift_id = ? AND subject_id = ?) ORDER BY received_at_utc`)
+    .all(sessionParticipantId, sp.shift_id || null, sp.subject_id || null);
   const out = {};
   for (const phase of PHASES) {
     const forPhase = rows.filter((r) => r.phase === phase);
@@ -237,7 +241,8 @@ function pvtStatusFor(ctx, sessionParticipantId) {
     const latest = completed || forPhase[forPhase.length - 1];
     out[phase] = latest
       ? { state: completed ? 'DITERIMA' : latest.status, attempts: forPhase.length, pvt_run_id: latest.pvt_run_id,
-        validation_status: latest.validation_status, flags: JSON.parse(latest.flags_json) }
+        validation_status: latest.validation_status, flags: JSON.parse(latest.flags_json),
+        median_rt_ms: latest.median_rt_ms, lapses: latest.lapses, performance_score: latest.performance_score }
       : { state: 'BELUM ADA DATA', attempts: 0 };
   }
   return out;

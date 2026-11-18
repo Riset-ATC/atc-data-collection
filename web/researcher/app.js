@@ -9,7 +9,7 @@
   const { h, wib, duration, serverOffset, slotLabel } = window.Q;
   const KEY = 'q.researcher.key';
   const POLL_MS = 2000;
-  const PAGES = ['monitoring', 'subjek', 'tablet', 'sesi'];
+  const PAGES = ['monitoring', 'subjek', 'tablet', 'shift'];
 
   const $ = (id) => document.getElementById(id);
   let apiKey = sessionStorage.getItem(KEY);
@@ -17,12 +17,12 @@
   let page = 'monitoring';
   let offset = 0;
   let pollStarted = false;
-  let data = { subjects: [], sessions: [], tablets: [] };
+  let data = { subjects: [], sessions: [], tablets: [], shifts: [], pvtAccess: null };
   let dataSig = '';
   let selected = null;          // sesi yang dipantau di halaman Monitoring
   let lastStatus = null;
   const tabletLinks = {};       // tablet_code -> URL tautan yang baru dibuat (ditampilkan sekali)
-  const form = { subjectNote: '', label: '', shift: '', seq: '', total: '2', duration: '60', iv: false,
+    const form = { subjectNote: '', label: '', scheduled: '', duration: '60', iv: false,
     ivPeriod: '60', ivReminder: '10', ivGrace: '20', ivDefer: '20', ivDuration: '300', swapA: '', swapB: '' };
 
   async function api(method, path, body, { raw = false } = {}) {
@@ -140,11 +140,12 @@
 
   // ---------- Data & polling ----------
   async function loadData(force = false) {
-    const [subjects, sessions, tablets] = await Promise.all([
-      api('GET', '/api/subjects'), api('GET', '/api/sessions'), api('GET', '/api/tablets')]);
-    data = { subjects: subjects.subjects, sessions: sessions.sessions, tablets: tablets.tablets };
+    const [subjects, sessions, tablets, shiftList, pvtAccess] = await Promise.all([
+      api('GET', '/api/subjects'), api('GET', '/api/sessions'), api('GET', '/api/tablets'), api('GET', '/api/shifts'), api('GET', '/api/pvt-access')]);
+    data = { subjects: subjects.subjects, sessions: sessions.sessions, tablets: tablets.tablets, shifts: shiftList.shifts, pvtAccess };
     // last_seen berubah tiap polling tablet; jangan dianggap perubahan data (supaya form tidak dirender ulang terus).
-    const sig = JSON.stringify([data.subjects, data.sessions, data.tablets.map((t) => ({ ...t, last_seen_at_utc: null }))]);
+    const sig = JSON.stringify([data.subjects, data.sessions, data.shifts, data.pvtAccess.code, data.pvtAccess.devices,
+      data.tablets.map((t) => ({ ...t, last_seen_at_utc: null }))]);
     const changed = sig !== dataSig;
     dataSig = sig;
     ensureSelected();
@@ -214,8 +215,8 @@
       updateCountdowns();
       return;
     }
-    const nodes = { monitoring: pageMonitoring, subjek: pageSubjects, tablet: pageTablets, sesi: pageSessions }[page]();
-    $('page').replaceChildren(...nodes);
+    const nodes = { monitoring: pageMonitoring, subjek: pageSubjects, tablet: pageTablets, shift: pageShifts }[page]();
+    $('page').replaceChildren(...nodes.filter((n) => n !== null && n !== undefined));   // null → bukan teks 'null'
     updateCountdowns();
     if (page === 'monitoring' && selected) {
       void loadEvents();
@@ -244,7 +245,8 @@ Ketik ${id} untuk menghapus ${what}:`);
     return [
       h('div', { class: 'page-head' }, h('h2', {}, 'Peserta (subject_id)')),
       h('section', { class: 'card' },
-        h('p', { class: 'muted small' }, 'subject_id anonim dan tetap lintas sesi. Jangan menulis nama atau data pribadi; simpan pemetaan nama ↔ subject_id di luar sistem ini.'),
+        h('p', { class: 'muted small' }, 'subject_id anonim dan tetap lintas sesi. Catatan dipakai sebagai NAMA TAMPILAN pada tombol di halaman PVT. '
+          + 'Gunakan alias atau inisial yang dikenali operator, bukan nama lengkap (data penelitian tidak boleh memuat identitas asli, DEC-20).'),
         h('form', { class: 'row wrap', onsubmit: (e) => {
           e.preventDefault();
           void guarded(async () => {
@@ -255,14 +257,14 @@ Ketik ${id} untuk menghapus ${what}:`);
             await afterChange();
           });
         } },
-        h('input', { maxlength: '80', placeholder: 'Catatan non-PII (opsional)', 'aria-label': 'Catatan subjek', value: form.subjectNote,
+        h('input', { maxlength: '80', placeholder: 'Nama tampilan PVT (alias/inisial)', 'aria-label': 'Nama tampilan subjek', value: form.subjectNote,
           oninput: (e) => { form.subjectNote = e.target.value; } }),
         h('button', { class: 'btn btn-primary', type: 'submit' }, 'Buat subject_id'))),
       h('section', { class: 'card' },
         data.subjects.length === 0
           ? h('p', { class: 'muted' }, 'Belum ada peserta.')
           : h('table', { class: 'table' },
-            h('thead', {}, h('tr', {}, ...['subject_id', 'Catatan', 'Tablet', 'Sesi', ''].map((t) => h('th', {}, t)))),
+            h('thead', {}, h('tr', {}, ...['subject_id', 'Nama tampilan (PVT)', 'Tablet', 'Sesi', ''].map((t) => h('th', {}, t)))),
             h('tbody', {}, ...data.subjects.map((s) => h('tr', {},
               h('td', {}, h('code', {}, s.subject_id)),
               h('td', {}, s.note || '—'),
@@ -306,6 +308,7 @@ Ketik ${id} untuk menghapus ${what}:`);
         h('div', { class: 'row wrap' },
           h('button', { class: 'btn btn-primary', type: 'button', onclick: addTablet }, '+ Tambah tablet'),
           h('button', { class: 'btn btn-small', type: 'button', disabled: filled.length === 0, onclick: clearTablets }, 'Kosongkan semua tablet'))),
+      pvtAccessCard(),
       h('p', { class: 'muted small' }, 'Tablet = satu tempat (tablet + webcam). Tambahkan tablet sebanyak yang dipakai, lalu taruh satu peserta di tiap tablet; '
         + 'tautan tablet dibuat otomatis dan cukup dibuka sekali di tablet. Saat sesi dimulai, peserta sesi = isi tablet.'),
       filled.length < 2 ? h('p', { class: 'muted small' }, 'Tukar peserta antar tablet tersedia bila minimal dua tablet sudah berisi peserta.') : h('section', { class: 'card' }, h('h3', {}, 'Tukar peserta antar tablet'),
@@ -319,6 +322,38 @@ Ketik ${id} untuk menghapus ${what}:`);
         ? h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Belum ada tablet. Klik "+ Tambah tablet".'))
         : h('div', { class: 'cols' }, ...data.tablets.map((t) => tabletCard(t, freeSubjects)))
     ];
+  }
+
+  /** DEC-28: akses PVT dengan kode — perangkat bebas (mis. tablet anggota peneliti), banyak perangkat sekaligus. */
+  function pvtAccessCard() {
+    const acc = data.pvtAccess || {};
+    const url = `${location.origin}/pvt/`;
+    return h('section', { class: 'card' },
+      h('div', { class: 'row space' }, h('h3', {}, 'Akses PVT'),
+        acc.code ? h('span', { class: `badge ${acc.devices_online ? 'badge-ok' : 'badge-bad'}` },
+          `${acc.devices_online} perangkat online · ${acc.devices} perangkat masuk`) : null),
+      h('p', { class: 'muted small' }, 'Buka alamat di bawah pada perangkat APA PUN (tablet anggota peneliti, laptop, HP) lalu masukkan kode. '
+        + 'Banyak perangkat boleh dipakai bersamaan. Mengganti kode mengeluarkan semua perangkat.'),
+      acc.code
+        ? h('div', { class: 'pvt-access' },
+          h('div', {}, h('p', { class: 'small muted' }, 'Alamat'), h('p', {}, h('code', {}, url))),
+          h('div', {}, h('p', { class: 'small muted' }, 'Kode PVT'), h('p', { class: 'pvt-code' }, acc.code)),
+          h('p', { class: 'small muted' }, `Berlaku sampai ${wib(acc.expires_at_utc, true)}`))
+        : h('p', { class: acc.expired ? 'warn' : 'muted' }, acc.expired ? 'Kode PVT sudah kedaluwarsa. Buat kode baru.' : 'Belum ada kode PVT.'),
+      isLocalHost() ? h('p', { class: 'warn small' }, 'Alamat localhost hanya bisa dibuka di laptop ini. Untuk perangkat lain, jalankan server dengan HOST=0.0.0.0 dan buka dashboard via IP laptop di Wi-Fi pilot.') : null,
+      h('button', { class: 'btn btn-small', type: 'button', onclick: rotatePvtCode }, acc.code ? 'Ganti kode PVT' : 'Buat kode PVT'));
+  }
+
+  function rotatePvtCode() {
+    void guarded(async () => {
+      const acc = data.pvtAccess || {};
+      if (acc.code && !confirm(`Ganti kode PVT? Semua perangkat yang sedang masuk (${acc.devices}) harus memasukkan kode baru. Hasil tes yang belum terkirim tetap aman di perangkat.`)) {
+        return;
+      }
+      const out = await api('POST', '/api/pvt-access/code', {});
+      flash(`Kode PVT baru: ${out.code}`);
+      await afterChange();
+    });
   }
 
   function tabletCard(t, freeSubjects) {
@@ -441,95 +476,154 @@ Ketik ${id} untuk menghapus ${what}:`);
   }
 
   // =====================================================================
-  // Halaman SESI (buat, mulai, akhiri, hapus)
+  // Halaman SHIFT (DEC-27): satu shift = dua sesi. Jadwal mulai hanya penanda; peneliti menekan Mulai shift dan Mulai sesi 2.
   // =====================================================================
   function tabletReadiness() {
     const empty = data.tablets.filter((t) => !t.subject_id);
     if (data.tablets.length === 0) {
-      return 'Belum ada tablet. Tambahkan tablet dan isi pesertanya di halaman Tablet sebelum memulai sesi.';
+      return 'Belum ada tablet. Tambahkan tablet dan isi pesertanya di halaman Tablet sebelum memulai shift.';
     }
     if (empty.length > 0) {
-      return `${empty.map((t) => t.label).join(', ')} belum ada pesertanya. Tambahkan peserta ke tablet di halaman Tablet sebelum memulai sesi.`;
+      return `${empty.map((t) => t.label).join(', ')} belum ada pesertanya. Tambahkan peserta ke tablet di halaman Tablet sebelum memulai.`;
     }
     return null;
   }
 
-  function pageSessions() {
+  const SHIFT_STATUS = { PLANNED: 'Terjadwal', ACTIVE: 'Berjalan', CLOSED: 'Selesai' };
+
+  function pageShifts() {
     const notReady = tabletReadiness();
     const num = (key, label, attrs = {}) => h('label', {}, `${label} `,
       h('input', { type: 'number', value: form[key], oninput: (e) => { form[key] = e.target.value; }, 'aria-label': label, ...attrs }));
     return [
-      h('div', { class: 'page-head' }, h('h2', {}, 'Sesi')),
+      h('div', { class: 'page-head' }, h('h2', {}, 'Shift')),
       notReady
         ? h('div', { class: 'empty-note' }, h('strong', {}, 'Tablet belum siap. '), notReady, ' ', h('a', { href: '#/tablet' }, 'Buka halaman Tablet'))
         : h('p', { class: 'muted small' }, `Semua tablet terisi (${data.tablets.length}). Sesi yang dimulai memakai peserta yang ada di tablet saat itu.`),
-      h('section', { class: 'card' }, h('h3', {}, 'Buat sesi'),
-        h('form', { onsubmit: (e) => { e.preventDefault(); createSession(); } },
-          h('input', { maxlength: '60', required: true, placeholder: 'Label sesi (tanpa nama orang)', 'aria-label': 'Label sesi', value: form.label,
-            oninput: (e) => { form.label = e.target.value; } }),
-          h('fieldset', { class: 'intervals' }, h('legend', {}, 'Shift dan durasi'),
-            h('label', {}, 'Shift ', h('input', { maxlength: '20', placeholder: 'SHIFT-1', pattern: '[A-Za-z0-9][A-Za-z0-9-]{0,19}', value: form.shift,
-              'aria-label': 'Kode shift (opsional)', oninput: (e) => { form.shift = e.target.value; } })),
-            num('seq', 'Sesi ke-', { min: '1', max: '50', placeholder: '1' }),
-            num('total', 'dari', { min: '1', max: '50', placeholder: '2' }),
-            num('duration', 'Durasi (menit)', { min: '5', max: '720' }),
-            h('p', { class: 'muted small' }, 'Sesi ditutup otomatis saat durasi habis. Bila "Sesi ke-" sama dengan "dari" (sesi terakhir shift), '
-              + 'semua tablet otomatis dikosongkan dari peserta saat sesi itu berakhir. Shift opsional; hanya huruf/angka/tanda hubung, bukan nama orang.')),
+      h('section', { class: 'card' }, h('h3', {}, 'Buat shift'),
+        h('p', { class: 'muted small' }, 'Satu shift berisi dua sesi berurutan. Waktu mulai hanya jadwal: shift baru berjalan saat Anda menekan "Mulai shift". '
+          + 'Sesi 2 dimulai manual setelah operator bertukar tempat. Setelah sesi 2 selesai, shift berakhir dan semua tablet dikosongkan.'),
+        h('form', { onsubmit: (e) => { e.preventDefault(); createShift(); } },
+          h('input', { maxlength: '48', required: true, placeholder: 'Label shift (mis. Shift Pagi 18 Nov; tanpa nama orang)', 'aria-label': 'Label shift',
+            value: form.label, oninput: (e) => { form.label = e.target.value; } }),
+          h('fieldset', { class: 'intervals' }, h('legend', {}, 'Jadwal dan durasi'),
+            h('label', {}, 'Jadwal mulai (WIB) ', h('input', { type: 'datetime-local', value: form.scheduled, 'aria-label': 'Jadwal mulai shift',
+              oninput: (e) => { form.scheduled = e.target.value; } })),
+            num('duration', 'Durasi tiap sesi (menit)', { min: '5', max: '720' }),
+            h('p', { class: 'muted small' }, 'Contoh: durasi 60 menit → satu shift = 2 sesi × 60 menit (ditambah jeda saat bertukar tempat).')),
           config.test_mode ? h('fieldset', { class: 'intervals' }, h('legend', {}, 'MODE UJI — interval dipercepat (detik)'),
             num('ivPeriod', 'Periode', { min: '5' }), num('ivReminder', 'Reminder', { min: '1' }), num('ivGrace', 'Grace', { min: '1' }),
             num('ivDefer', 'Pengingat tunda', { min: '1' }), num('ivDuration', 'Durasi sesi', { min: '5' }),
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: form.iv, onchange: (e) => { form.iv = e.target.checked; } }), ' Pakai interval uji')) : null,
-          h('button', { class: 'btn btn-primary', type: 'submit' }, 'Buat sesi'))),
-      h('section', { class: 'card' }, h('h3', {}, 'Daftar sesi'),
-        data.sessions.length === 0
-          ? h('p', { class: 'muted' }, 'Belum ada sesi.')
-          : h('table', { class: 'table' },
-            h('thead', {}, h('tr', {}, ...['Sesi', 'Shift', 'Status', 'Durasi', 'Mulai', 'Selesai', ''].map((t) => h('th', {}, t)))),
-            h('tbody', {}, ...data.sessions.map(sessionRow))))
+          h('button', { class: 'btn btn-primary', type: 'submit' }, 'Buat shift'))),
+      data.shifts.length === 0
+        ? h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Belum ada shift.'))
+        : h('div', { class: 'cols' }, ...data.shifts.map(shiftCard))
     ];
   }
 
-  function sessionRow(s) {
-    return h('tr', {},
-      h('td', {}, h('code', {}, s.session_id), ` ${s.label}`, s.test_mode ? h('span', { class: 'pill st-TEST' }, 'UJI') : null),
-      h('td', {}, s.shift_code ? `${s.shift_code}${s.shift_seq ? ` · ${s.shift_seq}${s.shift_sessions ? `/${s.shift_sessions}` : ''}` : ''}` : '—'),
-      h('td', {}, h('span', { class: `pill st-${s.status}` }, s.status)),
-      h('td', {}, `${Math.round(s.duration_ms / 6000) / 10} mnt`),
-      h('td', {}, wib(s.started_at_utc, true)),
-      h('td', {}, wib(s.ended_at_utc, true)),
-      h('td', {}, h('div', { class: 'actions' },
-        h('button', { class: 'btn btn-small', type: 'button', onclick: () => monitorSession(s.session_id) }, 'Pantau'),
-        s.status === 'DRAFT' ? h('button', { class: 'btn btn-small btn-primary', type: 'button', onclick: () => sessionAction(s, 'start') }, 'Mulai') : null,
-        s.status === 'ACTIVE' ? h('button', { class: 'btn btn-small btn-danger', type: 'button', onclick: () => sessionAction(s, 'end') }, 'Akhiri') : null,
-        s.status !== 'ACTIVE' ? h('button', { class: 'btn btn-small btn-danger', type: 'button', onclick: () => deleteSession(s) }, 'Hapus') : null)));
+  function shiftCard(sh) {
+    const late = sh.status === 'PLANNED' && sh.scheduled_start_at_utc && Date.parse(sh.scheduled_start_at_utc) < Date.now() + offset;
+    const running = sh.sessions.find((s) => s.status === 'ACTIVE');
+    const nextDraft = sh.sessions.find((s) => s.status === 'DRAFT');
+    const pvtOf = (subjectId, phase) => sh.pvt_completed.some((p) => p.subject_id === subjectId && p.phase === phase);
+    const subjectName = (id) => {
+      const s = data.subjects.find((x) => x.subject_id === id);
+      return s && s.note ? `${s.note} (${id})` : id;
+    };
+    return h('section', { class: 'card shift-card' },
+      h('div', { class: 'row space' },
+        h('div', {}, h('h3', {}, sh.label, ' ', h('span', { class: `pill st-${sh.status}` }, SHIFT_STATUS[sh.status] || sh.status),
+          sh.test_mode ? h('span', { class: 'pill st-TEST' }, 'UJI') : null),
+        h('p', { class: 'muted small' }, h('code', {}, sh.shift_id), ` · 2 sesi × ${Math.round(sh.session_duration_ms / 6000) / 10} mnt`))),
+      h('p', { class: late ? 'warn small' : 'small' },
+        `Jadwal: ${sh.scheduled_start_at_utc ? wib(sh.scheduled_start_at_utc, true) : '—'}${late ? ' (lewat jadwal, belum dimulai)' : ''}`
+        + ` · Mulai: ${wib(sh.started_at_utc, true)} · Selesai: ${wib(sh.ended_at_utc, true)}`
+        + (sh.end_reason ? ` (${sh.end_reason === 'completed' ? 'sesi 2 selesai' : 'diakhiri peneliti'})` : '')),
+      h('table', { class: 'table' },
+        h('thead', {}, h('tr', {}, ...['Sesi', 'Status', 'Mulai', 'Selesai', ''].map((t) => h('th', {}, t)))),
+        h('tbody', {}, ...sh.sessions.map((s) => h('tr', {},
+          h('td', {}, `Sesi ${s.shift_seq}`),
+          h('td', {}, h('span', { class: `pill st-${s.status}` }, s.status)),
+          h('td', {}, wib(s.started_at_utc, true)),
+          h('td', {}, wib(s.ended_at_utc, true)),
+          h('td', {}, h('button', { class: 'btn btn-small', type: 'button', onclick: () => monitorSession(s.session_id) }, 'Pantau')))))),
+      sh.participants.length > 0 ? h('div', { class: 'small' }, h('strong', {}, 'PVT: '),
+        ...sh.participants.map((id) => h('span', { class: 'pvt-chip' },
+          `${subjectName(id)} — sebelum ${pvtOf(id, 'PRE') ? '✓' : '✗'} · sesudah ${pvtOf(id, 'POST') ? '✓' : '✗'}`))) : null,
+      h('div', { class: 'row wrap' },
+        sh.status === 'PLANNED' ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => shiftAction(sh, 'start') }, 'Mulai shift (sesi 1)') : null,
+        sh.status === 'ACTIVE' && !running && nextDraft
+          ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => shiftAction(sh, 'next') }, `Mulai sesi ${nextDraft.shift_seq}`) : null,
+        sh.status === 'ACTIVE' && !running && nextDraft
+          ? h('a', { class: 'btn btn-small', href: '#/tablet' }, 'Tukar peserta antar tablet') : null,
+        sh.status === 'ACTIVE' ? h('button', { class: 'btn btn-danger', type: 'button', onclick: () => shiftAction(sh, 'end') }, 'Akhiri shift') : null,
+        sh.status !== 'ACTIVE' ? h('button', { class: 'btn btn-small btn-danger', type: 'button', onclick: () => deleteShift(sh) }, 'Hapus shift') : null));
   }
 
-  function createSession() {
+  function createShift() {
     void guarded(async () => {
       const body = { label: form.label };
-      const shift = form.shift.trim().toUpperCase();
-      if (shift) {
-        body.shift_code = shift;
-        if (form.seq) {
-          body.shift_seq = Number(form.seq);
+      if (form.scheduled) {
+        const t = new Date(form.scheduled);              // datetime-local = jam lokal perangkat peneliti (WIB)
+        if (Number.isNaN(t.getTime())) {
+          flash('Jadwal mulai tidak valid', true);
+          return;
         }
-        if (form.seq && form.total) {
-          body.shift_sessions = Number(form.total);
-        }
+        body.scheduled_start_at_utc = t.toISOString();
       }
       if (form.duration) {
-        body.duration_minutes = Number(form.duration);
+        body.session_duration_minutes = Number(form.duration);
       }
       if (config.test_mode && form.iv) {
         body.intervals = { period_seconds: Number(form.ivPeriod), reminder_interval_seconds: Number(form.ivReminder),
           close_grace_seconds: Number(form.ivGrace), defer_reminder_seconds: Number(form.ivDefer), session_duration_seconds: Number(form.ivDuration) };
       }
-      const { session } = await api('POST', '/api/sessions', body);
+      const { shift } = await api('POST', '/api/shifts', body);
       form.label = '';
-      if (body.shift_seq) {
-        form.seq = String(body.shift_seq + 1);     // sesi berikutnya dalam shift yang sama
+      form.scheduled = '';
+      flash(`Shift "${shift.label}" dibuat (2 sesi)`);
+      await afterChange();
+    });
+  }
+
+  function shiftAction(sh, action) {
+    const msg = {
+      start: `Mulai shift "${sh.label}"? Sesi 1 dimulai dengan peserta yang ada di tablet saat ini.`,
+      next: `Mulai sesi 2 shift "${sh.label}"?\n\nPastikan operator SUDAH bertukar tempat dan peserta sudah ditukar di halaman Tablet. Peserta sesi 2 = isi tablet saat ini.`,
+      end: `Akhiri shift "${sh.label}" sekarang? Sesi yang berjalan ditutup, sesi yang belum dimulai tidak dijalankan, dan semua tablet dikosongkan.`
+    }[action];
+    if (!confirm(msg)) {
+      return;
+    }
+    void guarded(async () => {
+      const { shift } = await api('POST', `/api/shifts/${encodeURIComponent(sh.shift_id)}/${action}`, {});
+      const running = shift.sessions.find((s) => s.status === 'ACTIVE');
+      if (running) {
+        selected = running.session_id;
       }
-      flash(`Sesi ${session.session_id} dibuat`);
+      flash({ start: 'Shift dimulai (sesi 1)', next: 'Sesi 2 dimulai', end: 'Shift diakhiri' }[action]);
+      await afterChange();
+      if (page === 'monitoring') {
+        await refreshStatus();
+      }
+    });
+  }
+
+  function deleteShift(sh) {
+    void guarded(async () => {
+      const warning = `Hapus shift "${sh.label}" (${sh.shift_id})?
+Kedua sesinya beserta semua jawaban KSS/SP-7, hasil PVT shift ini, tautan rekaman, dan audit ikut terhapus. `
+        + 'Unduh ekspor JSON tiap sesi dulu bila datanya masih diperlukan. File video di pilot/ tidak dihapus.';
+      if (!typedConfirm('shift', sh.shift_id, warning)) {
+        return;
+      }
+      const out = await api('POST', `/api/shifts/${encodeURIComponent(sh.shift_id)}/delete`, { confirm: sh.shift_id });
+      flash(`Shift dihapus (${out.removed.sessions} sesi, ${out.removed.assessments} kuesioner, ${out.removed.pvt_results} hasil PVT)`);
+      if (sh.sessions.some((s) => s.session_id === selected)) {
+        selected = null;
+        lastStatus = null;
+      }
       await afterChange();
     });
   }
@@ -540,40 +634,15 @@ Ketik ${id} untuk menghapus ${what}:`);
     location.hash = '#/monitoring';
   }
 
-  function sessionAction(s, action) {
-    const msg = action === 'end'
-      ? `Akhiri sesi ${s.label}? Kuesioner yang belum dimulai akan ditandai MISSED; yang sedang diisi diberi grace period.`
-      : `Mulai sesi ${s.label}? Peserta diambil dari isi tablet saat ini dan baseline tersedia untuk semuanya.`;
-    if (!confirm(msg)) {
+  /** Akhiri satu sesi (shift tetap berjalan bila masih ada sesi berikutnya). */
+  function endSession(sess) {
+    if (!confirm(`Akhiri ${sess.label}? Kuesioner yang belum dimulai ditandai MISSED; yang sedang diisi diberi grace period.`)) {
       return;
     }
     void guarded(async () => {
-      await api('POST', `/api/sessions/${s.session_id}/${action}`, {});
-      if (action === 'start') {
-        selected = s.session_id;
-      }
+      await api('POST', `/api/sessions/${sess.session_id}/end`, {});
       await afterChange();
-      if (page === 'monitoring') {
-        await refreshStatus();
-      }
-    });
-  }
-
-  function deleteSession(sess) {
-    void guarded(async () => {
-      const warning = `Hapus sesi ${sess.session_id} (${sess.label})?
-Semua jawaban KSS/SP-7, hasil PVT, tautan rekaman, dan audit sesi ini ikut terhapus. `
-        + 'Unduh ekspor JSON dulu bila datanya masih diperlukan. File video di pilot/ tidak dihapus.';
-      if (!typedConfirm('sesi', sess.session_id, warning)) {
-        return;
-      }
-      const out = await api('POST', `/api/sessions/${encodeURIComponent(sess.session_id)}/delete`, { confirm: sess.session_id });
-      flash(`Sesi ${sess.session_id} dihapus (${out.removed.assessments} kuesioner, ${out.removed.pvt_results} hasil PVT)`);
-      if (selected === sess.session_id) {
-        selected = null;
-        lastStatus = null;
-      }
-      await afterChange();
+      await refreshStatus();
     });
   }
 
@@ -589,7 +658,7 @@ Semua jawaban KSS/SP-7, hasil PVT, tautan rekaman, dan audit sesi ini ikut terha
             `${s.label} · ${s.session_id} · ${s.status}`)))) : null);
     if (data.sessions.length === 0) {
       return [picker, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Belum ada sesi. '),
-        h('p', {}, h('a', { href: '#/sesi' }, 'Buat sesi'), ' setelah menambahkan tablet dan peserta (', h('a', { href: '#/tablet' }, 'halaman Tablet'), ').'))];
+        h('p', {}, h('a', { href: '#/shift' }, 'Buat shift'), ' setelah menambahkan tablet dan peserta (', h('a', { href: '#/tablet' }, 'halaman Tablet'), ').'))];
     }
     const s = lastStatus;
     if (!s) {
@@ -598,7 +667,9 @@ Semua jawaban KSS/SP-7, hasil PVT, tautan rekaman, dan audit sesi ini ikut terha
     const sess = s.session;
     const intervals = `${sess.period_ms / 60000} mnt / reminder ${sess.reminder_interval_ms / 60000} mnt / grace ${sess.close_grace_ms / 60000} mnt`
       + ` · durasi ${Math.round(sess.duration_ms / 6000) / 10} mnt`;
-    const shiftText = sess.shift_code ? ` · ${sess.shift_code}${sess.shift_seq ? ` sesi ke-${sess.shift_seq}${sess.shift_sessions ? ` dari ${sess.shift_sessions}` : ''}` : ''}` : '';
+    const shiftText = s.shift ? ` · ${s.shift.label} (${SHIFT_STATUS[s.shift.status] || s.shift.status}) sesi ${sess.shift_seq} dari ${sess.shift_sessions}`
+      : (sess.shift_code ? ` · ${sess.shift_code}${sess.shift_seq ? ` sesi ke-${sess.shift_seq}` : ''}` : '');
+    const shiftRow = s.shift ? data.shifts.find((x) => x.shift_id === s.shift.shift_id) : null;
     const endReason = { researcher: 'ditutup peneliti', duration_elapsed: 'ditutup otomatis (durasi habis)' }[sess.end_reason];
     return [
       picker,
@@ -612,8 +683,12 @@ Semua jawaban KSS/SP-7, hasil PVT, tautan rekaman, dan audit sesi ini ikut terha
               : null,
             sess.test_mode ? h('p', { class: 'warn' }, 'MODE UJI: interval dipercepat, tidak sesuai protokol 15/2/5 menit.') : null),
           h('div', { class: 'row' },
-            sess.status === 'DRAFT' ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => sessionAction(sessionOf(sess.session_id) || sess, 'start') }, 'Mulai sesi') : null,
-            sess.status === 'ACTIVE' ? h('button', { class: 'btn btn-danger', type: 'button', onclick: () => sessionAction(sessionOf(sess.session_id) || sess, 'end') }, 'Akhiri sesi') : null)),
+            shiftRow && shiftRow.status === 'PLANNED' && sess.shift_seq === 1
+              ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => shiftAction(shiftRow, 'start') }, 'Mulai shift (sesi 1)') : null,
+            shiftRow && shiftRow.status === 'ACTIVE' && sess.status === 'DRAFT' && !shiftRow.sessions.some((x) => x.status === 'ACTIVE')
+              ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => shiftAction(shiftRow, 'next') }, `Mulai sesi ${sess.shift_seq}`) : null,
+            sess.status === 'ACTIVE' ? h('button', { class: 'btn btn-danger', type: 'button', onclick: () => endSession(sess) }, 'Akhiri sesi') : null,
+            shiftRow && shiftRow.status === 'ACTIVE' ? h('button', { class: 'btn btn-small btn-danger', type: 'button', onclick: () => shiftAction(shiftRow, 'end') }, 'Akhiri shift') : null)),
         h('p', { class: 'small' }, `Dibuat ${wib(sess.created_at_utc, true)} · Mulai ${wib(sess.started_at_utc, true)} · Selesai ${wib(sess.ended_at_utc, true)}`
           + (endReason ? ` (${endReason})` : '')
           + (sess.grace_until_utc ? ` · Grace s/d ${wib(sess.grace_until_utc)}` : '')),

@@ -239,6 +239,18 @@ function startSession(ctx, sessionId) {
     if (session.status !== 'DRAFT') {
       throw new AppError(409, 'invalid_transition', `Sesi berstatus ${session.status}, tidak dapat dimulai`);
     }
+    // DEC-27: sesi milik shift hanya dimulai saat shift ACTIVE dan berurutan (sesi sebelumnya harus sudah ditutup).
+    if (session.shift_id) {
+      const shift = ctx.db.prepare('SELECT status FROM shifts WHERE shift_id = ?').get(session.shift_id);
+      if (!shift || shift.status !== 'ACTIVE') {
+        throw new AppError(409, 'shift_not_active', 'Sesi ini bagian dari shift. Mulai lewat tombol "Mulai shift" pada halaman Shift.');
+      }
+      const earlierOpen = ctx.db.prepare(`SELECT session_id FROM sessions WHERE shift_id = ? AND shift_seq < ? AND status != 'CLOSED'`)
+        .get(session.shift_id, session.shift_seq);
+      if (earlierOpen) {
+        throw new AppError(409, 'previous_session_open', 'Sesi sebelumnya dalam shift ini belum selesai.');
+      }
+    }
     let participants = listParticipants(ctx, sessionId);
     if (participants.length === 0) {
       // DEC-26: peserta sesi = isi tablet saat ini. Semua tablet harus terisi; yang kosong harus diisi dulu.
@@ -329,6 +341,14 @@ function closeSession(ctx, session, now, { reason, actor }) {
   if (session.shift_code && session.shift_seq && session.shift_sessions && session.shift_seq >= session.shift_sessions) {
     const subjectIds = listParticipants(ctx, sessionId).map((p) => p.subject_id);
     tablets.clearTablets(ctx, { subjectIds, actor: 'system', reason: 'shift_ended' });
+    // DEC-27: sesi terakhir entitas shift selesai → shift selesai.
+    if (session.shift_id) {
+      const changed = ctx.db.prepare(`UPDATE shifts SET status = 'CLOSED', ended_at_utc = ?, end_reason = 'completed'
+          WHERE shift_id = ? AND status = 'ACTIVE'`).run(iso(now), session.shift_id).changes;
+      if (changed) {
+        audit(ctx, { actor, type: 'shift_ended', entityId: session.shift_id, detail: { reason: 'completed', last_session_id: sessionId } });
+      }
+    }
   }
   // Opsi A: tautkan run rekaman yang sudah selesai. Tidak pernah menggagalkan penutupan sesi.
   recordings.autoLinkForSession(ctx, sessionId);
