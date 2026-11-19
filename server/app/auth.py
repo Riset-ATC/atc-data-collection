@@ -1,8 +1,7 @@
 """Lapisan autentikasi FastAPI: cookie sesi, dependency `require_admin`, rate limit login.
 
 Cookie:
-- satu cookie per role (`atc_admin`; branch lain bisa memakai `atc_<role>`), sehingga
-  login admin dan login tablet tidak saling menimpa;
+- nama cookie `atc_<role>` (saat ini hanya `atc_admin`; tablet tidak login, arsitektur §9);
 - `HttpOnly` (tidak terbaca JavaScript), `SameSite=Lax` (tidak terkirim pada POST
   lintas situs), `Secure` di luar mode development (produksi lewat HTTPS Caddy);
 - token tanpa state di server: logout menghapus cookie di browser. Untuk mencabut
@@ -12,7 +11,7 @@ Cookie:
 from __future__ import annotations
 
 import time
-from collections import defaultdict, deque
+from collections import deque
 from threading import Lock
 
 from fastapi import Depends, HTTPException, Request, Response, status
@@ -115,22 +114,37 @@ class LoginRateLimiter:
     def __init__(self, max_failures: int = 10, window_s: float = 15 * 60) -> None:
         self.max_failures = max_failures
         self.window_s = window_s
-        self._failures: dict[str, deque[float]] = defaultdict(deque)
+        self._failures: dict[str, deque[float]] = {}
         self._lock = Lock()
 
-    def _prune(self, key: str, now: float) -> deque[float]:
-        q = self._failures[key]
+    def _prune(self, key: str, now: float) -> deque[float] | None:
+        """Buang kegagalan yang sudah di luar jendela waktu.
+
+        Entri kosong dihapus agar memori tidak terus bertambah oleh IP yang hanya
+        mengecek status (mis. login berhasil) atau yang kegagalannya sudah kedaluwarsa.
+        """
+        q = self._failures.get(key)
+        if q is None:
+            return None
         while q and now - q[0] > self.window_s:
             q.popleft()
+        if not q:
+            del self._failures[key]
+            return None
         return q
 
     def is_blocked(self, key: str) -> bool:
         with self._lock:
-            return len(self._prune(key, time.monotonic())) >= self.max_failures
+            q = self._prune(key, time.monotonic())
+            return q is not None and len(q) >= self.max_failures
 
     def record_failure(self, key: str) -> None:
         with self._lock:
-            self._prune(key, time.monotonic()).append(time.monotonic())
+            now = time.monotonic()
+            q = self._prune(key, now)
+            if q is None:
+                q = self._failures[key] = deque()
+            q.append(now)
 
     def reset(self, key: str) -> None:
         with self._lock:

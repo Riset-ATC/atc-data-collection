@@ -1,6 +1,6 @@
 """Endpoint admin. Semua route di router ini wajib login (dependency tingkat router).
 
-Endpoint peserta, sesi, dan meja ditambahkan di C5–C8 ke router ini.
+Endpoint subjek, shift, dan meja ditambahkan di C5–C8 ke router ini (model shift, arsitektur §17.6).
 """
 
 import shutil

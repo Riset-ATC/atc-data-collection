@@ -76,7 +76,7 @@ Salin `web/participant` dan `web/shared` dari `origin/test-questionnaire` **tanp
 **Review:** checklist K1–K6 lulus di dev; tampilan dan perilaku tablet identik dengan branch kuesioner; penyesuaian sisi admin tercatat; pytest lulus.
 
 ### K2 — PVT (port dari branch kuesioner)
-Salin `web/pvt` tanpa mengubah tampilan. Port kode akses → token perangkat, validasi & perhitungan metrik PVT-B di server, PRE hanya sebelum shift dimulai dan POST hanya setelah shift selesai, satu hasil `COMPLETED` per shift + subjek + fase.
+**[Keputusan 19/11]** PVT tidak ikut start shift, jadi **tidak disentuh sama sekali**: tampilan dan logikanya dipindah apa adanya. Yang disambungkan hanya sumber data shift & subjek (tabel video). Salin `web/pvt` tanpa mengubah tampilan. Port kode akses → token perangkat, validasi & perhitungan metrik PVT-B di server, PRE hanya sebelum shift dimulai dan POST hanya setelah shift selesai, satu hasil `COMPLETED` per shift + subjek + fase.
 
 **Review:** checklist K7 lulus; pytest lulus.
 
@@ -111,7 +111,7 @@ Status yang disarankan: Belum mulai / Dikerjakan / Siap review / Lulus review / 
 | C1 | Lulus review | `525294a` | |
 | C2 | Lulus review | `9afa3b9` | Spike PATCH: desain per sesi dipakai (arsitektur §5) |
 | C3 | Lulus review | `c0dbe99` | |
-| C4 | Ditahan | (belum di-commit) | Kode ada; belum di-commit |
+| C4 | Siap review | `d577158` + perbaikan review | Docstring disesuaikan model tanpa login tablet; pembatas login tidak menumpuk entri IP; 72 tes lulus |
 | C5 | Belum mulai | | |
 | C6 | Belum mulai | | |
 | C7 | Belum mulai | | |

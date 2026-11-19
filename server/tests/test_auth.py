@@ -12,6 +12,7 @@ from itsdangerous import TimestampSigner
 from sqlalchemy.orm import Session
 
 from app import cli
+from app.auth import LoginRateLimiter
 from app.config import get_settings
 from app.db import get_engine
 from app.main import create_app
@@ -161,6 +162,25 @@ def test_rate_limit_blocks_after_repeated_failures(client, admin):
     # Setelah 10 kali gagal, sandi benar pun ditolak sementara.
     r = login(client)
     assert r.status_code == 429
+
+
+def test_rate_limiter_window_expires_and_does_not_grow(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr("app.auth.time.monotonic", lambda: now[0])
+    limiter = LoginRateLimiter(max_failures=2, window_s=60)
+
+    # Cek status IP yang belum pernah gagal tidak menyimpan apa pun.
+    assert limiter.is_blocked("10.0.0.1") is False
+    assert limiter._failures == {}
+
+    limiter.record_failure("10.0.0.2")
+    limiter.record_failure("10.0.0.2")
+    assert limiter.is_blocked("10.0.0.2") is True
+
+    # Setelah jendela lewat, blokir lepas dan entri dibuang.
+    now[0] += 61
+    assert limiter.is_blocked("10.0.0.2") is False
+    assert limiter._failures == {}
 
 
 def test_logout_clears_cookie(client, admin):

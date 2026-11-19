@@ -1,7 +1,8 @@
-"""Primitif keamanan generik: hash sandi dan token sesi (C4, arsitektur §18.1).
+"""Primitif keamanan generik: hash sandi dan token sesi login (C4).
 
-Modul ini sengaja tidak bergantung pada FastAPI maupun tabel tertentu supaya bisa
-dipakai ulang, misalnya oleh login tablet di branch kuesioner.
+Modul ini sengaja tidak bergantung pada FastAPI maupun tabel tertentu. Saat ini hanya
+dipakai login admin. Tablet dan perangkat PVT tidak login: mereka memakai tautan/kode
+bertoken acak yang hanya disimpan hash-nya (arsitektur §9, §18.3; dibuat di K1–K2).
 
 Keputusan:
 - **Argon2id** (`argon2-cffi`, parameter default pustaka) untuk hash sandi,
@@ -85,7 +86,7 @@ def credential_fingerprint(password_hash: str) -> str:
 
 @dataclass(frozen=True)
 class Principal:
-    role: str  # "admin"; branch lain dapat menambah role sendiri (mis. "tablet")
+    role: str  # saat ini hanya "admin"
     subject: str  # mis. username admin
     fingerprint: str
 
