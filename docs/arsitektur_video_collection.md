@@ -6,6 +6,8 @@ Label yang dipakai:
 - **[Keputusan]** — ditetapkan oleh pemilik proyek.
 - **[Usulan]** — rekomendasi analisis yang masih perlu disetujui atau diuji.
 
+> **Revisi 2026-11-19 — model shift.** Berdasarkan diskusi tim 17/11 (`kejelasan kuisioner.md`) dan keputusan pemilik proyek 19/11, unit kerja berubah dari "1 sesi = 1 peserta × 1 meja" menjadi **shift**: **1 shift = 2 sesi × 60 menit**. Di menit 60, dua operator bertukar meja, dan server menukar subjek di kamera serta tablet secara otomatis tanpa menghentikan rekaman. Kode peserta `P01` diganti `subject_id`. Semua kendali dipusatkan di satu dashboard admin (FastAPI). Bagian yang terdampak: §1, §3, §5, §7, §8, §9, §13, §14, §16, §17, §18. Kode C1–C3 masih memakai model lama; penyesuaiannya dilakukan di C5 (migrasi `0002`).
+
 ## 0. Konteks proyek
 
 - **Riset:** deteksi *fatigue* (kelelahan) petugas Air Traffic Controller (ATC) dari indikator visual, seperti kedipan mata dan kantuk.
@@ -23,14 +25,20 @@ Label yang dipakai:
 |---|---|
 | Peserta | 2 operator ATC bersamaan; PC operator **tidak disentuh sama sekali** |
 | Kamera | 2 × Obsbot Tiny 2, **dicolok USB langsung ke server** yang diletakkan dekat meja operator |
-| Video | 480p **16:9**, ≥ 20 FPS, sesi utama ±2 jam |
+| Video | 480p **16:9**, ≥ 20 FPS, satu shift ±2 jam |
+| Model kerja (rev. 19/11) | **1 shift = 2 sesi × 60 menit.** Sesi 1: operator A di meja 1, B di meja 2. Sesi 2: posisi ditukar (B di meja 1, A di meja 2). Shift berikutnya memakai operator lain |
 | Perekaman | **FFmpeg membaca kamera langsung → MediaMTX** (rekam ke disk + live view) |
 | Live view | Diperlukan: peneliti memantau kedua kamera dari laptop admin (WebRTC/WHEP) |
-| Kontrol sesi | Peneliti (web admin): buat sesi, start rekaman. Rekaman **berhenti otomatis setelah durasi target (default 2 jam)**; peneliti tetap bisa menghentikan lebih awal kapan saja (§17.5) |
-| Peserta | Hanya memakai **tablet** (1 per peserta, via browser) untuk kuesioner |
-| Alur | PVT awal (3/7 menit) → start sesi (video direkam, **KSS otomatis tiap 15 menit**) → stop sesi → PVT akhir (3/7 menit). Video **hanya** direkam selama sesi utama |
-| KSS | Skala **1–5**, setiap 15 menit (detail lain menyusul) |
-| PVT | **Aplikasi PVT terpisah** yang jadwalnya disesuaikan dengan platform. Contoh: rekaman 10:00–12:00 → PVT 3 menit pada 09:55–09:58 (ada jeda sebelum start). Mekanisme penanda ditentukan tim |
+| Kontrol shift | **Satu dashboard admin** (rev. 19/11): buat subjek, buat shift (subjek A/B dan meja awalnya), **Start shift**. Start shift = kedua meja mulai merekam. Rekaman **berhenti otomatis setelah 2 × 60 menit**; peneliti tetap bisa menghentikan lebih awal kapan saja (§17.5) |
+| Pergantian sesi (rev. 19/11) | Di menit 60, server **otomatis** menukar subjek di kamera dan tablet **tanpa menghentikan rekaman**. Rekaman tiap meja berjalan menerus selama shift; DB mencatat siapa duduk di meja mana dan kapan (§5, §8) |
+| Peserta | Hanya memakai **tablet** (1 per meja, via browser) untuk kuesioner. **Tanpa login** (rev. 19/11): tablet dibuka sekali lewat tautan bertoken dari dashboard |
+| Tablet (rev. 19/11) | **Tetap di meja**, tidak ikut operator pindah. Tablet melayani subjek yang sedang ditugaskan ke meja itu |
+| ID subjek (rev. 19/11) | `subject_id` anonim (format `SUB-XXXXXX`, mengikuti branch kuesioner). Kode `P01` ditinggalkan. Pemetaan nama ↔ `subject_id` disimpan di luar sistem |
+| Alur | Peneliti start shift dari dashboard admin → video kedua meja direkam + **KSS & SP7 tiap 15 menit** di tablet → menit 60 tukar subjek otomatis → menit 120 stop otomatis (atau stop manual). Video **hanya** direkam selama shift |
+| KSS | **[Fakta]** Kode branch kuesioner memakai skala **1–9** (KSS standar). Dokumen lama menulis 1–5; skala final perlu dikonfirmasi tim (§14) |
+| SP7 | Samn-Perelli 7 poin, bersama KSS |
+| PVT | Halaman web dalam repo ini, dikerjakan **di luar jam rekaman**: sebelum shift dimulai dan sesudah shift selesai. PVT akhir shift boleh memakai perangkat peneliti (mis. HP) karena tablet dipakai shift berikutnya. PVT tidak menentukan start/stop. Hasilnya terhubung ke video lewat `subject_id` + shift |
+| Kepemilikan (rev. 19/11) | **Backend induk = FastAPI** (satu DB, satu login, satu deploy). **Seluruh sistem dikembangkan pemilik proyek di branch ini:** pipeline video, subjek, shift, dashboard admin, serta logika kuesioner/PVT yang dipindah dari Node. Kode branch `test-questionnaire` (dibuat anggota tim yang nantinya memegang model & labeling) menjadi **referensi**. Tujuannya agar kedua branch cocok saat di-merge ke `main`. **Yang disesuaikan ke video collection hanya sisi admin** (subjek, shift, pengelolaan tablet, start/stop, login, dashboard, tautan rekaman). **Semua yang berhubungan dengan tablet/PVT tetap mengikuti branch kuesioner**, baik tampilan maupun perilakunya (jadwal KSS/SP7, reminder, tunda, alur PVT). Arah utama tetap mengikuti dokumen ini serta referensi PLTU & multimodal (§18) |
 | AI tracking Obsbot | **ON**, agar kamera mengikuti wajah operator |
 | Audio | Dikerjakan anggota tim lain, desain bebas, di **branch terpisah** repo ini (§13) |
 | Repo | **Satu repo (monorepo, repo ini)**: server + web admin + web tablet |
@@ -50,7 +58,7 @@ Di luar scope (TRL 5): model ML, training, inferensi, dashboard prediksi.
 | Fase | Isi | Status |
 |---|---|---|
 | **Fase 1 — fokus sekarang** | Pipeline video lengkap: capture kamera, rekam, live view admin, sesi & start/stop, event log, timestamp | Dikerjakan |
-| Disiapkan | KSS di tablet, jadwal & penanda PVT | Skema data, endpoint, dan rute dicadangkan; **belum diimplementasikan** |
+| Kuesioner & PVT | Halaman tablet (KSS, SP7) dan halaman PVT | Tampilan diambil dari branch `test-questionnaire`; backend dipindah ke FastAPI di branch ini (K1–K3, §18) |
 | Modul terpisah | Audio collection | Dikerjakan anggota tim lain di branch terpisah (§13) |
 
 ### Mengapa tidak meniru pola PLTU apa adanya
@@ -80,7 +88,7 @@ Di luar scope (TRL 5): model ML, training, inferensi, dashboard prediksi.
 - **P1–P5, P8, P9 hilang:** tidak ada protokol chunk buatan sendiri, tidak ada konversi akhir, dan FastAPI tidak pernah menjalankan proses berat di event loop.
 - **P6–P7:** ditangani lewat event log bertimestamp server dan SQLite.
 - **P10:** database wajib; kegagalan tulis dianggap error dan ditampilkan di admin.
-- **P11:** folder memakai kode peserta tervalidasi (`^P\d{2,3}$`), bukan nama bebas.
+- **P11:** folder memakai ID tervalidasi (rev. 19/11: `shift_id` + nama meja; `subject_id` di metadata), bukan nama bebas.
 - **P13:** tidak ada penghapusan otomatis di level aplikasi maupun MediaMTX.
 - **P14:** semua rahasia lewat environment; `.env` di-`.gitignore`; disediakan `.env.example`.
 
@@ -155,11 +163,11 @@ flowchart LR
 |---|---|
 | **FFmpeg (1 proses per kamera)** | Membaca kamera via v4l2, memaksa 480p 16:9 + FPS, encode H264, publish RTSP ke MediaMTX di localhost. Dijalankan dan di-restart otomatis oleh MediaMTX (`runOnInit` + `runOnInitRestart`). |
 | **MediaMTX** | Menerima stream, merekam fMP4 tersegmentasi saat sesi aktif, menyajikan WHEP untuk admin, memanggil hook ke FastAPI. |
-| **FastAPI + SQLite** | Akun, sesi, start/stop (lewat Control API MediaMTX), event log bertimestamp server, KSS, sinkronisasi jam tablet, otorisasi WHEP. |
-| **Caddy** | HTTPS satu origin: file web (admin + tablet), `/api` → FastAPI, `/live` → MediaMTX (WHEP). |
+| **FastAPI + SQLite** | Backend induk (rev. 19/11): akun admin, subjek, shift & penugasan meja, tablet, start/stop (lewat Control API MediaMTX), tukar subjek otomatis, event log bertimestamp server, otorisasi WHEP. Logika kuesioner (scheduler KSS/SP7, PVT) ditambahkan ke FastAPI yang sama (§18). |
+| **Caddy** | HTTPS satu origin: `/admin` (build React), `/p/` dan `/pvt/` (halaman statis kuesioner), `/api` → FastAPI, `/live` → MediaMTX (WHEP). |
 | **chrony** | Menjaga jam server akurat; jam server menjadi acuan tunggal. |
-| **Web admin (React)** | Kelola peserta/sesi, start/stop, penanda PVT, live view 2 kamera, status kamera & rekaman. |
-| **Web tablet (React)** | Layar tunggu, KSS tiap 15 menit, status tersimpan/terkirim, sinkronisasi jam. |
+| **Web admin (React)** | Satu dashboard: subjek, shift, tablet, Start/Stop shift, live view 2 kamera, status kamera & rekaman, monitoring kuesioner dan PVT (fitur dashboard peneliti branch kuesioner dilebur ke sini). |
+| **Halaman tablet & PVT** *(tampilan dari branch kuesioner)* | HTML/JS statis: layar tunggu, KSS & SP7 tiap 15 menit, reminder/tunda, PVT di luar jam rekaman. Memanggil `/api` FastAPI. |
 
 Rekaman video **tidak bergantung pada WiFi**. Yang memakai WiFi hanya live view admin dan tablet.
 
@@ -167,11 +175,14 @@ Rekaman video **tidak bergantung pada WiFi**. Yang memakai WiFi hanya live view 
 
 ```
 atc-data-collection/
-├── server/        # FastAPI app, model SQLite, CLI akun, endpoint hook/auth
-├── web/           # React + Vite: rute /admin dan /tablet (satu build)
+├── server/        # FastAPI app (backend induk), model SQLite, CLI akun, endpoint hook/auth
+├── web/           # React + Vite: dashboard admin /admin
+│                  # + halaman statis kuesioner /p/ dan /pvt/ (branch kuesioner; lokasi folder final disepakati, §18)
 ├── deploy/        # mediamtx.yml, Caddyfile, unit systemd, catatan chrony & udev
 └── docs/
 ```
+
+**[Usulan] Satu repo, satu deploy.** Semua komponen berjalan di server GEEKOM yang sama dan disajikan Caddy dari satu origin. Hasilnya satu jam acuan, satu database, dan satu login, tanpa sinkronisasi antar-service.
 
 Struktur rinci ada di §17.2.
 
@@ -190,7 +201,7 @@ paths:
 
 **[Usulan]** Adaptasi:
 
-- **Path per meja:** `meja1`, `meja2` (tanpa `/`, supaya aman). Peserta dihubungkan ke meja lewat data sesi, bukan nama path.
+- **Path per meja:** `meja1`, `meja2` (tanpa `/`, supaya aman). Subjek dihubungkan ke meja lewat data penugasan shift (§8), bukan nama path.
 - **Device stabil:** pakai `/dev/v4l/by-path/...` (berdasarkan port USB fisik), bukan `/dev/video0`. Dua kamera identik bisa bertukar nomor `/dev/videoN` setelah reboot. Port USB diberi label "Meja 1" dan "Meja 2".
 - **Contoh perintah** (nilai final ditentukan setelah verifikasi kamera):
 
@@ -218,43 +229,52 @@ paths:
 
 ---
 
-## 5. Alur sesi
+## 5. Alur shift (rev. 19/11)
+
+**[Keputusan]** 1 shift = 2 sesi × 60 menit. Start shift menyalakan rekaman **kedua meja sekaligus**. Di menit 60 subjek ditukar otomatis **tanpa menghentikan rekaman**. Di menit 120 rekaman berhenti otomatis.
 
 ```mermaid
 sequenceDiagram
   autonumber
-  participant R as Peneliti (web admin)
+  participant R as Peneliti (dashboard admin)
   participant A as FastAPI
   participant M as MediaMTX
-  participant T as Tablet peserta
+  participant T as Tablet meja 1 & 2
   participant D as SQLite
 
-  R->>A: buat sesi (peserta, meja, tablet, durasi PVT)
-  A->>D: session status=prepared
-  T->>A: polling status + sinkronisasi jam
+  Note over T: PVT PRE dikerjakan sebelum shift dimulai (di luar alur rekaman)
+  R->>A: buat shift (subjek A → meja1, subjek B → meja2)
+  A->>D: shift status=prepared + penugasan seq 1 (A@meja1, B@meja2) & seq 2 (B@meja1, A@meja2)
+  T->>A: polling status meja + sinkronisasi jam
   Note over R,T: live view meja sudah bisa dicek (framing kamera) sebelum rekam
-  R->>A: penanda PVT awal mulai / selesai
-  A->>D: event pvt_pre_start / pvt_pre_end (waktu server)
-  R->>A: START rekaman
-  A->>M: PATCH /v3/config/paths/patch/meja1 {record: true, recordPath: .../P01/<session_id>/...}
-  A->>D: event recording_start_requested
-  M->>A: hook runOnRecordSegmentCreate
-  A->>D: segmen + event segment_created
-  loop setiap 15 menit sejak start
-    T->>T: tampilkan KSS
-    T->>A: kirim jawaban (waktu tablet + offset)
-    A->>D: kss_responses
+  R->>A: START shift
+  A->>M: PATCH meja1 & meja2 {record: true, recordPath: .../<shift_id>/%path_...}
+  A->>D: event shift_start_requested
+  M->>A: hook runOnRecordSegmentCreate (tiap meja)
+  A->>D: segmen + first_segment_at shift + jadwal tukar & stop
+  loop setiap 15 menit (aturan jadwal: branch kuesioner)
+    T->>T: tampilkan KSS + SP7 untuk subjek yang sedang di meja itu
+    T->>A: kirim jawaban
+    A->>D: tabel jawaban kuesioner
   end
-  alt durasi target tercapai (default 2 jam)
+  Note over A: menit 60 (timer server)
+  A->>D: tutup penugasan seq 1, buka seq 2 + event assignment_swapped
+  Note over M: TIDAK ada PATCH: rekaman meja berjalan terus
+  Note over T: tablet meja1 kini melayani subjek B, tablet meja2 subjek A
+  alt menit 120 tercapai
     A->>A: auto-stop (timer server)
   else peneliti menghentikan lebih awal
-    R->>A: STOP rekaman
+    R->>A: STOP shift
   end
-  A->>M: PATCH meja1 {record: false}
-  M->>A: hook runOnRecordSegmentComplete (segmen terakhir)
-  A->>D: status=finalized
-  R->>A: penanda PVT akhir mulai / selesai
+  A->>M: PATCH meja1 & meja2 {record: false}
+  M->>A: hook runOnRecordSegmentComplete (segmen terakhir tiap meja)
+  A->>D: manifest ditulis, status=finalized
+  Note over T: PVT POST dikerjakan sesudah shift selesai
 ```
+
+**[Usulan] Rekaman menerus per meja.** Satu shift menghasilkan satu rekaman menerus per meja di folder `<shift_id>/`. Rekaman itu dipecah MediaMTX menjadi segmen fMP4 (`recordSegmentDuration`) tanpa jeda. Siapa yang terlihat di video pada waktu tertentu dibaca dari tabel penugasan (§8) dan manifest, dengan waktu server. Alasannya: mengganti `recordPath` di menit 60 lewat `record:false → true` menimbulkan jeda ≤ 1 detik (hasil spike di bawah), sedangkan mengganti `recordPath` saat sedang merekam belum pernah diuji.
+
+**[Usulan] Jangkar waktu.** Menit 60 dan menit 120 dihitung dari `first_segment_at` shift, yaitu rekaman yang terbukti aktif (hook `segment-create` pertama dari meja mana pun), bukan dari klik Start. Bila kedua meja selisih beberapa detik, selisih itu tercatat di segmen masing-masing.
 
 **[Fakta]** Control API MediaMTX v1.21.3 (`api/openapi.yaml`) memiliki `PATCH /v3/config/paths/patch/{name}`, `POST /v3/config/paths/add/{name}`, `POST /v3/config/paths/replace/{name}`, dan `DELETE /v3/config/paths/delete/{name}`. Objek Path memuat antara lain `available`, `availableTime`, `online`, `tracks2`, `readers`, `inboundBytes`, `inboundFramesInError`. Data ini bisa dipakai panel status admin.
 
@@ -273,17 +293,16 @@ sequenceDiagram
 | Nama file | Pecahan detik nama file sama untuk semua segmen satu stream (mis. `.439705`). Artinya waktu di nama file dihitung dari **timeline stream** (waktu mulai stream + PTS), bukan waktu PATCH. Harus dicek di uji timestamp G2 |
 | `GET /v3/paths/get/{name}` | Ada; memuat `tracks2[].codecProps` (mis. `width`, `height`, `profile`), `readers`, `inboundBytes` |
 
-Kesimpulan: **desain PATCH per sesi dipakai** (alternatif "path rekaman terpisah" tidak diperlukan).
+Kesimpulan: **desain PATCH per shift dipakai** (semula "per sesi"; alternatif "path rekaman terpisah" tidak diperlukan). Satu PATCH `record:true` saat Start shift dan satu PATCH `record:false` saat stop. Tidak ada PATCH di menit 60.
 
-**Jadwal sesi dan PVT (disiapkan, bukan Fase 1):**
+**KSS, SP7, dan PVT terhadap shift:**
 
-- **[Keputusan]** PVT memakai aplikasi terpisah dan dijadwalkan relatif terhadap rekaman. Contoh: rekaman 10:00–12:00, PVT 3 menit pada 09:55–09:58.
-- **[Usulan]** Sesi menyimpan `planned_start`, `planned_end`, `pvt_duration_min` (3/7), dan `pvt_buffer_min` (contoh 2).
-  - Jendela PVT awal = `planned_start − buffer − durasi` s/d `planned_start − buffer`.
-  - Jendela PVT akhir **belum ditentukan** (§14).
-- Mekanisme penanda PVT **ditentukan tim** (§14). Platform cukup menyediakan endpoint penanda generik (`/sessions/{id}/markers`, tipe bebas mis. `pvt_pre_start`), dengan waktu server.
-- Hasil PVT tetap berada di aplikasi PVT dan dicocokkan lewat kode peserta + waktu (§7).
-- **[Keputusan]** Karena PVT berjalan di platform terpisah, auto-stop rekaman **tidak bergantung** pada PVT. Berbeda dengan KSS, yang memakai timestamp platform ini.
+- **[Keputusan]** KSS dan SP7 berjalan selama shift yang di-start peneliti dari dashboard admin (timer 2 jam). Di menit 60 tablet otomatis melayani subjek baru di meja itu.
+- **[Fakta]** Di branch kuesioner, jadwal KSS/SP7 = baseline, lalu tiap 15 menit dari `max(mulai sesi, submit baseline)` per peserta. Ada reminder dan opsi tunda (`origin/test-questionnaire:README.md` §9, `src/services/scheduler.js`).
+- **[Keputusan 19/11]** Aturan jadwal mengikuti kode branch kuesioner apa adanya (sisi tablet tidak diubah). Syarat dari sisi video: semua waktu memakai **jam server**, dan setiap prompt/jawaban dicatat dengan waktu server, sehingga posisi KSS/SP7 di timeline video bisa dihitung. Perilaku baseline dan slot menit 60 ada di §14.
+- **[Keputusan]** PVT dikerjakan **di luar jam rekaman**, sebelum dan sesudah shift. PVT tidak memengaruhi start/stop. Hasil PVT disimpan per `subject_id` + shift.
+- **[Keputusan]** Auto-stop dan tukar subjek **tidak bergantung** pada KSS, SP7, maupun PVT (§17.5). Gangguan tablet tidak memengaruhi rekaman, dan sebaliknya.
+- **[Usulan] Catatan untuk tim:** PVT mengukur waktu reaksi dalam milidetik. Latensi layar sentuh dan browser di tablet bervariasi, sehingga PVT berbasis web perlu divalidasi, misalnya dibandingkan dengan PVT standar, sebelum dipakai untuk data riset.
 
 ---
 
@@ -386,7 +405,7 @@ paths:
 
 ## 7. Model waktu dan timestamp
 
-**[Keputusan]** Jam server menjadi acuan tunggal untuk video, KSS, dan penanda PVT.
+**[Keputusan]** Jam server menjadi acuan tunggal untuk video, KSS, SP7, dan PVT.
 
 **Video**
 
@@ -399,22 +418,24 @@ paths:
   - cek dengan `ffprobe -show_frames` bahwa interval antar-frame asli dipertahankan (tidak dipaksa konstan seperti P5).
 - **Opsi lanjutan:** mengukur τ dengan metode LED/pulsa (Kothe et al., 2025).
 
-**Tablet (KSS) — disiapkan, belum diimplementasikan di Fase 1**
+**Tablet (KSS/SP7) — usulan; keputusan final oleh branch kuesioner**
+
+> **[Fakta]** Implementasi branch kuesioner saat ini memakai `submitted_at_utc` = waktu server saat menyimpan. Jam perangkat (`client_*`) hanya disimpan sebagai metadata yang tidak tepercaya (`origin/test-questionnaire:README.md` §11). Usulan offset di bawah ini opsional dan bisa dibahas bersama.
 
 - Tablet mengukur offset jam terhadap server secara berkala lewat `GET /api/time`:
   - tablet mencatat t0 (kirim) dan t3 (terima); server mengembalikan t1 dan t2;
   - `offset = ((t1 − t0) + (t2 − t3)) / 2`, diambil dari sampel dengan RTT terkecil (prinsip yang sama dengan §3.2 Video Stream Reference).
-- Setiap jawaban KSS menyimpan:
+- Setiap jawaban KSS/SP7 menyimpan:
   - `shown_at` dan `answered_at` (jam tablet);
   - offset yang berlaku (sehingga bisa dikonversi ke waktu server);
   - `received_at` (waktu server saat data diterima).
 - Jika WiFi putus, jawaban disimpan di IndexedDB tablet dan dikirim ulang saat WiFi kembali. Waktu kejadian tetap akurat karena memakai jam tablet + offset, bukan waktu tiba.
-- Jadwal KSS dihitung dari waktu start sesi (waktu server), sehingga KSS tetap muncul tepat waktu walaupun WiFi sedang putus.
+- Jadwal KSS/SP7 dihitung server (jam server, §5), sehingga prompt tetap muncul tepat waktu walaupun tablet sempat reconnect.
 
-**PVT (aplikasi terpisah)**
+**PVT (di luar jam rekaman)**
 
-- Penanda mulai/selesai PVT dicatat dengan waktu server.
-- Jika aplikasi PVT memakai jam tablet, offset tablet yang tercatat di platform bisa dipakai untuk mengonversi timestamp hasil PVT ke waktu server.
+- Waktu stimulus dan respons diukur dengan jam perangkat (presisi tinggi, mis. `performance.now()`). Branch kuesioner memvalidasi dan menghitung ulang metrik di server.
+- Karena PVT tidak berlangsung saat rekaman, PVT tidak perlu disejajarkan dengan frame video. Yang penting adalah `subject_id`, shift, fase (PRE/POST), dan waktu pelaksanaan.
 
 ---
 
@@ -422,36 +443,49 @@ paths:
 
 **[Keputusan/Fakta]** Video **tidak** disimpan di SQLite. MediaMTX menulis file `.mp4` (fMP4) langsung ke disk; SQLite hanya menyimpan metadata. Memasukkan video ke database memang tidak direkomendasikan, tetapi desain ini tidak melakukannya.
 
-**[Usulan]** Struktur direktori (`recordPath` di-set per sesi):
+**[Usulan]** Struktur direktori (`recordPath` di-set per shift; rev. 19/11):
 
 ```
 /srv/atc/
 ├── recordings/
-│   ├── P01/<session_id>/meja1_2026-11-20_08-00-00-123456.mp4   # recordPath wajib memuat %path (§5)
-│   └── P02/<session_id>/...
+│   └── <shift_id>/
+│       ├── meja1_2026-11-20_08-00-00-123456.mp4   # segmen menerus meja 1 (recordPath wajib memuat %path, §5)
+│       ├── meja1_2026-11-20_08-15-00-123456.mp4
+│       ├── meja2_...                              # segmen menerus meja 2
+│       └── manifest.json                          # penugasan subjek per meja per waktu, segmen, event
 └── data/atc.sqlite3
 ```
 
-**[Usulan]** Tabel SQLite (mode WAL):
+Subjek **tidak** dipakai sebagai nama folder, karena satu file meja berisi dua subjek (sebelum dan sesudah menit 60). Pemotongan video per subjek, bila dibutuhkan tim ML, dilakukan saat pengolahan dataset dari manifest. File asli tidak diubah.
+
+**[Usulan]** Tabel SQLite (mode WAL), rev. 19/11. Perubahan dari skema `0001` dilakukan lewat migrasi `0002` di C5:
 
 | Tabel | Isi utama |
 |---|---|
-| `admin_account` | **satu akun bersama** (username + hash password Argon2/bcrypt) — dibuat lewat CLI |
-| `participants` | `code` (P01…), data minimal (tanpa nama asli di path file) |
-| `stations` | `meja1`/`meja2` ↔ port USB ↔ path MediaMTX |
-| `tablets` | identitas tablet (login perangkat oleh peneliti) |
-| `sessions` | peserta, meja, tablet, status (`prepared`/`recording`/`stopping`/`finalized`/`cancelled`/`error`), waktu start/stop aktual, `target_duration_min`, `first_segment_at`, `auto_stop_at`, `stop_reason`; kolom jadwal `planned_start`, `planned_end`, `pvt_duration_min`, `pvt_buffer_min` (disiapkan) |
-| `session_events` | `type`, `server_ts` (UTC, µs), `source` (admin/mediamtx/tablet/system), `payload` JSON |
-| `recording_segments` | path file, waktu mulai, durasi, ukuran, status |
-| `kss_responses` *(disiapkan)* | skor **1–5**, `scheduled_at`, `shown_at`, `answered_at`, `offset_ms`, `received_at` |
-| `clock_sync_samples` *(disiapkan)* | sampel offset & RTT per tablet |
+| `admin_account` | **satu akun bersama** (username + hash password Argon2) — dibuat lewat CLI *(tetap)* |
+| `subjects` | `subject_id` (`SUB-XXXXXX`, anonim, permanen lintas shift), `note` non-PII *(menggantikan `participants`)* |
+| `stations` | `meja1`/`meja2` ↔ port USB ↔ path MediaMTX *(tetap)* |
+| `shifts` | label, status (`prepared`/`recording`/`stopping`/`finalized`/`cancelled`/`error`), `session_duration_min` (60), `sessions_per_shift` (2), `start_requested_at`, `first_segment_at`, `swap_at`, `auto_stop_at`, `stop_requested_at`, `finalized_at`, `stop_reason`, `recording_dir` *(menggantikan `sessions`)* |
+| `shift_assignments` | `shift_id`, `seq` (1/2), meja, `subject_id`, `starts_at`, `ends_at`. Seq 2 = kebalikan seq 1 dan dibuat otomatis saat shift dibuat. Unik: (shift, seq, meja) dan (shift, seq, subjek) |
+| `session_events` | `shift_id`, meja, `type`, `server_ts` (UTC, µs), `source` (admin/mediamtx/tablet/system/external), `payload` JSON |
+| `recording_segments` | `shift_id`, meja, path file, waktu mulai, durasi, ukuran, status |
 
-> Catatan untuk tim (tidak mengubah keputusan): Karolinska Sleepiness Scale standar memakai skala 9 poin. Jika skala 1–5 adalah modifikasi yang disengaja, sebaiknya dicatat di metodologi penelitian. Kolom skor dibuat agar rentang skala bisa dikonfigurasi.
+Aturan penting (ditegakkan di database, seperti C3):
+
+- maksimal satu shift `recording`/`stopping` pada satu waktu (kedua meja dipakai bersama);
+- satu subjek tidak boleh berada di dua meja pada seq yang sama;
+- penugasan tidak bisa diubah setelah shift `recording`.
+
+**Tablet dan kuesioner (dipindah dari branch kuesioner ke DB yang sama di K1–K2; §18).** **[Fakta]** Branch kuesioner saat ini punya `tablets`, `station_tokens`, `session_participants`, `assessments` (KSS 1–9, SP7 1–7, status DUE/DEFERRED/IN_PROGRESS/SUBMITTED/MISSED/INCOMPLETE), `reminders`, `pvt_results`, `pvt_trials`, `pvt_access_codes`, `device_tokens`, `audit_events` (`origin/test-questionnaire:migrations/*.sql`). **[Usulan]** Saat dipindah ke Alembic, **tablet diikat ke meja** (`stations`). Penghuni tablet = penugasan aktif meja itu, sehingga tukar subjek di menit 60 otomatis berlaku juga untuk kuesioner tanpa langkah "tukar tablet" manual.
+
+> **[Fakta]** Kolom jadwal PVT (`planned_start`, `planned_end`, `pvt_duration_min`, `pvt_buffer_min`) sempat dibuat di migrasi `0001` (desain lama). Kolom ini hilang bersama perubahan `sessions` → `shifts` di migrasi `0002` (C5).
+
+> Catatan untuk tim: Karolinska Sleepiness Scale standar memakai skala 9 poin, dan itu yang dipakai kode branch kuesioner. Dokumen lama menulis 1–5; konfirmasi di §14.
 
 **Estimasi kapasitas [Usulan]:**
 
 - Rumus: ukuran ≈ bitrate (Mbps) × 0,45 GB per jam per kamera.
-- Contoh dengan 1,5 Mbps: 2 kamera × 2 jam ≈ 2,7 GB per putaran sesi. SSD 512 GB tidak menjadi kendala.
+- Contoh dengan 1,5 Mbps: 2 kamera × 2 jam ≈ 2,7 GB per shift. SSD 512 GB tidak menjadi kendala.
 - Angka nyata dihitung ulang dari hasil uji.
 
 ---
@@ -461,30 +495,33 @@ paths:
 **Web admin (peneliti)** — rute `/admin`. Spesifikasi layar lengkap ada di §16.
 
 - login (satu akun bersama);
-- daftar/buat peserta & sesi;
-- tombol penanda PVT *(disiapkan)*;
-- **Start/Stop rekaman**;
+- daftar/buat subjek dan shift (pilih subjek A dan B serta meja awalnya);
+- **Start/Stop shift** (kedua meja sekaligus), hitung mundur ke tukar subjek dan auto-stop;
 - live view meja 1 & meja 2 (WHEP);
-- panel status per kamera: tersedia/tidak, durasi rekam, segmen terakhir, bytes masuk, FPS hasil cek;
+- panel status per kamera: tersedia/tidak, subjek yang sedang di meja, durasi rekam, segmen terakhir, bytes masuk, FPS hasil cek;
 - alarm bila kamera terputus;
-- status tablet *(disiapkan)*: terakhir terlihat, offset jam, KSS terkirim/tertunda.
+- tablet & kuesioner *(logika dari branch kuesioner)*: tautan tablet per meja, online/offline, status KSS/SP7 per slot, PVT PRE/POST per subjek, ekspor.
 
-**Web tablet (peserta)** — rute `/tablet` *(disiapkan; diimplementasikan setelah Fase 1)*:
+**Halaman tablet (responden)** — rute `/p/`, tampilan dari branch kuesioner (tidak diubah):
 
-- tablet di-login peneliti sekali (akun perangkat), lalu peserta tidak perlu setup apa pun;
-- layar tunggu → KSS layar penuh saat jadwal tiba → konfirmasi "tersimpan".
+- tanpa login; tablet dibuka sekali lewat tautan bertoken per meja;
+- layar tunggu → KSS + SP7 saat jadwal tiba → konfirmasi "tersimpan";
+- setelah menit 60, otomatis melayani subjek baru di meja itu.
+
+**Halaman PVT** — rute `/pvt/`, tampilan dari branch kuesioner (tidak diubah): akses dengan kode dari dashboard; PVT PRE sebelum shift dimulai, POST sesudah shift selesai.
 
 **Endpoint [Usulan]:**
 
 | Kelompok | Endpoint |
 |---|---|
 | Waktu | `GET /api/time` |
-| Admin | `/api/admin/auth`, `/participants`, `/sessions`, `/sessions/{id}/start`, `/sessions/{id}/stop`, `/sessions/{id}/markers`, `/sessions/{id}/events`, `/sessions/{id}/segments`, `/stations/status`, `/live-token` |
-| Tablet *(disiapkan)* | `/api/tablet/auth`, `/api/tablet/current-session`, `/api/tablet/kss`, `/api/tablet/clock-sync` |
-| Modul eksternal (mis. audio) | `POST /api/sessions/{id}/events` — mencatat event modul lain (mis. `audio_start`, `audio_stop`) dengan waktu server |
+| Auth | `/api/auth/login`, `/api/auth/logout`, `/api/auth/me` (C4) |
+| Admin (`/api/admin`, wajib login) | `/subjects`, `/shifts`, `/shifts/{id}/start`, `/shifts/{id}/stop`, `/shifts/{id}/events`, `/shifts/{id}/segments`, `/shifts/{id}/manifest`, `/stations/status`, `/live-token`; ditambah endpoint admin kuesioner (tablet, kode PVT, ekspor) dari branch kuesioner |
+| Tablet & PVT *(port K1–K2)* | Mengikuti halaman yang sudah ada: `/api/participant/...` dan `/api/pvt/...` (daftar di §18) |
+| Modul eksternal (mis. audio) | `POST /api/shifts/{id}/events` — mencatat event modul lain (mis. `audio_start`, `audio_stop`) dengan waktu server |
 | Internal (hanya `127.0.0.1`) | `/internal/mediamtx/auth`, `/internal/mediamtx/hooks/*` |
 
-CLI: `set-admin-password` (akun bersama), `register-tablet` *(disiapkan)*. Peserta dibuat dari UI admin. Detail request/response ada di §17.
+CLI: `set-admin-password` (akun bersama). Subjek dan shift dibuat dari dashboard admin. Detail request/response ada di §17.
 
 ---
 
@@ -498,7 +535,7 @@ CLI: `set-admin-password` (akun bersama), `register-tablet` *(disiapkan)*. Peser
 | MediaMTX crash | systemd `Restart=always`; part fMP4 yang sudah tertulis aman | ≈ 1 part (`recordPartDuration: 1s`) + waktu restart |
 | FastAPI crash | systemd restart; state di SQLite; rekaman tetap berjalan karena dikelola MediaMTX | Tidak ada pada video |
 | Kabel kamera tercabut | Event + alarm di admin; FFmpeg mencoba lagi otomatis | Selama tercabut |
-| WiFi putus | Rekaman tidak terpengaruh; tablet menyimpan KSS lokal; live view tersambung ulang | Tidak ada |
+| WiFi putus | Rekaman tidak terpengaruh; tablet menyimpan jawaban KSS/SP7 lokal (branch kuesioner); live view tersambung ulang | Tidak ada |
 | Listrik server padam | **UPS** (usulan) | Tanpa UPS: sejak padam |
 | Disk penuh | Cek ruang kosong sebelum start + peringatan di admin | — |
 
@@ -532,7 +569,7 @@ Semua jeda punya timestamp server, sehingga saat labeling diketahui persis bagia
 | PATCH `record`/`recordPath` | Perilaku pada path aktif (restart atau tidak) |
 | Cabut kamera / restart service | Rekaman pulih, jeda tercatat, file sebelumnya utuh |
 | Akurasi timestamp | Rekam jam server di layar; selisih tercatat sebagai τ |
-| WiFi putus saat KSS | Jawaban tersimpan dan terkirim kemudian dengan waktu benar |
+| WiFi putus saat KSS/SP7 | Jawaban tersimpan dan terkirim kemudian dengan waktu benar |
 | `recordDeleteAfter` | Rekaman masih ada setelah > 24 jam |
 
 ---
@@ -545,10 +582,10 @@ Semua jeda punya timestamp server, sehingga saat labeling diketahui persis bagia
 
 | Disediakan | Keterangan |
 |---|---|
-| `session_id` & data sesi | Audio memakai sesi yang sama (peserta, meja, waktu start/stop) |
+| `shift_id` & penugasan | Audio memakai shift yang sama (subjek per meja per waktu, waktu start/stop) |
 | Jam acuan | Jam server (chrony). Jika audio direkam **di server**, otomatis sinkron dengan video. Jika di perangkat lain, perlu sinkronisasi jam (mis. NTP ke server) atau penanda bersama |
-| Event log | `POST /api/sessions/{id}/events` untuk mencatat `audio_start`/`audio_stop`/gangguan dengan waktu server |
-| Folder | Konvensi `recordings/<P0x>/<session_id>/audio/` |
+| Event log | `POST /api/shifts/{id}/events` untuk mencatat `audio_start`/`audio_stop`/gangguan dengan waktu server |
+| Folder | Konvensi `recordings/<shift_id>/audio/` |
 
 Alur git yang disarankan: branch `feature/audio` dari `main`, lalu digabung lewat Pull Request setelah kontrak integrasi (tabel di atas) disepakati.
 
@@ -556,14 +593,19 @@ Alur git yang disarankan: branch `feature/audio` dari `main`, lalu digabung lewa
 
 ## 14. Pertanyaan terbuka
 
-1. **Detail KSS:** batas waktu bila tidak dijawab, notifikasi suara/getar, label tiap angka 1–5.
-2. **Aplikasi PVT:** aplikasi apa yang dipakai, apakah memakai jam tablet, apakah hasilnya bisa diekspor dengan timestamp, dan **jendela PVT akhir** (berapa menit setelah stop).
-3. **Mekanisme penanda PVT:** ditentukan tim.
-4. **WiFi lokasi:** izin dan karakteristiknya (client isolation, UDP).
-5. **Kontrak integrasi audio:** setelah desain modul audio ditentukan.
-6. **Tampilan KSS:** apakah meniru pola ISA PLTU (§15.3) — belum diputuskan.
-7. **Obsbot Tiny 2 di Linux:** mode 16:9 ~480p, dua kamera bersamaan, dan AI tracking tanpa OBSBOT Center (§4) — belum diuji dengan unit Obsbot.
-8. **README.md baru** untuk repo (cara menjalankan) dibuat saat implementasi.
+Untuk branch video:
+
+1. **WiFi lokasi:** izin dan karakteristiknya (client isolation, UDP).
+2. **Obsbot Tiny 2 di Linux:** mode 16:9 ~480p, dua kamera bersamaan, dan AI tracking tanpa OBSBOT Center (§4) — belum diuji dengan unit Obsbot.
+3. **Kontrak integrasi audio:** setelah desain modul audio ditentukan.
+
+Sudah terjawab (rev. 19/11):
+
+- **Port backend kuesioner:** dikerjakan di branch ini oleh pemilik proyek (K1–K3), bukan oleh pembuat branch kuesioner. Tidak ada lagi yang menghambat C5.
+- **Skala KSS:** **1–9**, mengikuti tampilan tablet yang tidak diubah.
+- **Kuesioner di menit 60:** **[Fakta]** kode branch kuesioner membuat baseline KSS/SP7 untuk semua peserta setiap kali sesi dimulai, lalu periodik tiap 15 menit dari `max(mulai sesi, submit baseline)`. Slot pada/setelah batas akhir sesi tidak ditawarkan (`origin/test-questionnaire:README.md` §9, `src/services/README.md`). **[Usulan]** Perilaku ini dipertahankan: menit 60 = akhir sesi 1 sekaligus awal sesi 2. Subjek yang baru duduk mendapat baseline, dan slot menit 60 sesi 1 tidak ditawarkan.
+- **Lokasi halaman statis:** **[Usulan]** `web/participant`, `web/pvt`, `web/shared` (struktur sama dengan branch kuesioner), disajikan Caddy di `/p/` dan `/pvt/`. React admin tetap di `web/src`.
+- **Login tablet:** tanpa login (tautan bertoken per meja). **PVT:** di luar shift, PVT-B 3 menit. **Kunci penghubung:** `subject_id`.
 
 ---
 
@@ -574,8 +616,8 @@ Alur git yang disarankan: branch `feature/audio` dari `main`, lalu digabung lewa
 | Pola di PLTU | Bukti | Adaptasi di platform ini |
 |---|---|---|
 | Satu panel per kamera: label `CAM-xx`, badge "● REC" berkedip, border merah, overlay REC di atas video | [`CameraPanel.tsx:96-116`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L96-L116), [`CameraPanel.tsx:249-274`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L249-L274) | Kartu per **meja** dengan indikator REC yang sama |
-| Penugasan operator dan pilihan perangkat **dikunci** selama rekaman (ikon gembok) | [`CameraPanel.tsx:161-171`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L161-L171), [`CameraPanel.tsx:176-181`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L176-L181), [`App.tsx:287-291`](../repo-reference/pltu-data-collection/frontend/src/App.tsx#L287-L291) | Peserta & meja tidak bisa diubah saat `recording`; **API juga menolak**, bukan hanya UI |
-| Satu perangkat tidak boleh dipakai dua slot | [`useCamera.ts:113-120`](../repo-reference/pltu-data-collection/frontend/src/hooks/useCamera.ts#L113-L120), [`CameraPanel.tsx:184-196`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L184-L196) | Satu meja = satu device (konfigurasi server); satu peserta tidak boleh punya dua sesi aktif |
+| Penugasan operator dan pilihan perangkat **dikunci** selama rekaman (ikon gembok) | [`CameraPanel.tsx:161-171`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L161-L171), [`CameraPanel.tsx:176-181`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L176-L181), [`App.tsx:287-291`](../repo-reference/pltu-data-collection/frontend/src/App.tsx#L287-L291) | Penugasan subjek & meja tidak bisa diubah saat `recording`; **API juga menolak**, bukan hanya UI |
+| Satu perangkat tidak boleh dipakai dua slot | [`useCamera.ts:113-120`](../repo-reference/pltu-data-collection/frontend/src/hooks/useCamera.ts#L113-L120), [`CameraPanel.tsx:184-196`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L184-L196) | Satu meja = satu device (konfigurasi server); satu subjek tidak boleh berada di dua meja pada sesi yang sama |
 | Header berisi indikator status (System, jumlah device, REC) | [`Header.tsx:92-107`](../repo-reference/pltu-data-collection/frontend/src/components/Header.tsx#L92-L107) | Header: jam server, status layanan, sisa disk, REC |
 | Panel log: entri terbaru di atas, maksimal 50 | [`App.tsx:35-45`](../repo-reference/pltu-data-collection/frontend/src/App.tsx#L35-L45), [`LogsPanel.tsx`](../repo-reference/pltu-data-collection/frontend/src/components/LogsPanel.tsx) | Panel event — tetapi sumbernya **event log server** |
 | Tombol rekam nonaktif bila tidak ada kamera aktif | [`ControlPanel.tsx:34-41`](../repo-reference/pltu-data-collection/frontend/src/components/ControlPanel.tsx#L34-L41) | Start nonaktif bila stream meja belum `available` |
@@ -588,11 +630,11 @@ Alur git yang disarankan: branch `feature/audio` dari `main`, lalu digabung lewa
 | Badge FPS menampilkan `getSettings().frameRate` (nilai yang **diminta**, bukan terukur) | [`useCamera.ts:253-256`](../repo-reference/pltu-data-collection/frontend/src/hooks/useCamera.ts#L253-L256), [`CameraPanel.tsx:119`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L119) | FPS **terukur** dari server (MediaMTX/ffprobe) |
 | Label "60 FPS RECORDING" dan `fps = 60` di-hardcode | [`CameraPanel.tsx:272`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L272), [`ControlPanel.tsx:81`](../repo-reference/pltu-data-collection/frontend/src/components/ControlPanel.tsx#L81), [`App.tsx:262-267`](../repo-reference/pltu-data-collection/frontend/src/App.tsx#L262-L267) | Label dari konfigurasi + nilai terukur |
 | Log hanya disimpan di state browser (hilang saat refresh) | [`App.tsx:22`](../repo-reference/pltu-data-collection/frontend/src/App.tsx#L22), [`App.tsx:35-45`](../repo-reference/pltu-data-collection/frontend/src/App.tsx#L35-L45) | Event log persisten di server; refresh halaman aman |
-| Nama operator berupa teks bebas | [`CameraPanel.tsx:126-172`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L126-L172) | Pilih **kode peserta terdaftar** |
+| Nama operator berupa teks bebas | [`CameraPanel.tsx:126-172`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L126-L172) | Pilih **`subject_id` terdaftar** |
 | Kalibrasi, eye tracking, metrik Drowsiness/Stress | [`App.tsx:75-131`](../repo-reference/pltu-data-collection/frontend/src/App.tsx#L75-L131), [`CameraPanel.tsx:277-296`](../repo-reference/pltu-data-collection/frontend/src/components/CameraPanel.tsx#L277-L296) | **Tidak dibawa** (di luar scope TRL 5) |
 | Font dimuat dari Google Fonts | [`index.css:1`](../repo-reference/pltu-data-collection/frontend/src/index.css#L1) | Font lokal/sistem, karena WiFi lokasi belum tentu punya internet |
 
-### 15.3 Aplikasi ISA (Flask) — referensi untuk KSS nanti
+### 15.3 Aplikasi ISA (Flask) — referensi untuk KSS/SP7/PVT (branch kuesioner)
 
 **[Fakta]** ISA adalah Flask + HTML/JS. Peserta memberi rating 1–5 berlabel ("Sangat Tenang", "Tenang", "Fokus", "Tertekan", "Kewalahan") setiap N menit (default 10), dan hasilnya disimpan ke CSV ([`script.js:18-24`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L18-L24), [`app.py:21-45`](../repo-reference/pltu-data-collection/isa-app/app.py#L21-L45)).
 
@@ -608,17 +650,17 @@ Alur git yang disarankan: branch `feature/audio` dari `main`, lalu digabung lewa
 
 | Masalah ISA | Bukti | Perbaikan |
 |---|---|---|
-| **Jadwal bergeser:** prompt berikutnya dihitung dari saat menjawab, sehingga interval nyata = 10 menit + waktu menjawab | [`script.js:140-148`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L140-L148), [`script.js:209-221`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L209-L221) | Jadwal KSS dihitung dari **start sesi** (start + 15·n menit) |
+| **Jadwal bergeser:** prompt berikutnya dihitung dari saat menjawab, sehingga interval nyata = 10 menit + waktu menjawab | [`script.js:140-148`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L140-L148), [`script.js:209-221`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L209-L221) | Jadwal KSS/SP7 tetap (fixed grid, + 15·n menit) dihitung server dengan jam server; jangkar final oleh branch kuesioner (§5) |
 | Timestamp = waktu server saat diterima, presisi detik, tanpa zona waktu; waktu prompt tampil tidak dicatat | [`app.py:29`](../repo-reference/pltu-data-collection/isa-app/app.py#L29) | `shown_at`, `answered_at`, offset, `received_at` dalam UTC presisi ms (§7) |
 | File `notif.wav` tidak ada di `static/`, dan fallback `playBeepLoop()` tidak didefinisikan (yang ada hanya `playBeep`) → notifikasi suara gagal | [`script.js:383`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L383), [`script.js:390-393`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L390-L393), [`script.js:405`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L405) | Sertakan file suara dan uji di tablet asli |
-| Session ID dibuat acak di browser, tidak terkait peserta maupun video | [`script.js:370-374`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L370-L374) | Sesi berasal dari server (`session_id` yang sama dengan video) |
+| Session ID dibuat acak di browser, tidak terkait peserta maupun video | [`script.js:370-374`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L370-L374) | Sesi berasal dari server (`shift_id` yang sama dengan video) |
 | Gagal kirim hanya `console.error`, tanpa kirim ulang | [`script.js:329-351`](../repo-reference/pltu-data-collection/isa-app/static/script.js#L329-L351) | Antrean IndexedDB + kirim ulang |
 | Satu CSV dan statistik global untuk semua sesi/peserta | [`app.py:9-15`](../repo-reference/pltu-data-collection/isa-app/app.py#L9-L15), [`app.py:54-78`](../repo-reference/pltu-data-collection/isa-app/app.py#L54-L78) | Tabel per sesi di database |
-| Peserta bisa menekan "End Session" sendiri | [`index.html:43`](../repo-reference/pltu-data-collection/isa-app/templates/index.html#L43) | Sesi hanya dikendalikan peneliti |
+| Peserta bisa menekan "End Session" sendiri | [`index.html:43`](../repo-reference/pltu-data-collection/isa-app/templates/index.html#L43) | Shift hanya dikendalikan peneliti |
 
 ### 15.4 Pola backend PLTU yang diadopsi
 
-- **Manifest JSON per sesi** di folder rekaman (PLTU: `metadata.json` [`main4.py:431-434`](../repo-reference/pltu-data-collection/backend/main4.py#L431-L434), `session_summary.json` [`storage_service.py:254-277`](../repo-reference/pltu-data-collection/backend/storage_service.py#L254-L277)). **[Usulan]** Ditulis saat finalisasi, berisi peserta, meja, waktu start/stop, daftar segmen, dan event. Dengan begitu folder dataset tetap bisa dipahami tanpa database.
+- **Manifest JSON per sesi** di folder rekaman (PLTU: `metadata.json` [`main4.py:431-434`](../repo-reference/pltu-data-collection/backend/main4.py#L431-L434), `session_summary.json` [`storage_service.py:254-277`](../repo-reference/pltu-data-collection/backend/storage_service.py#L254-L277)). **[Usulan]** Ditulis per shift saat finalisasi, berisi penugasan subjek per meja per waktu, waktu start/tukar/stop, daftar segmen, dan event. Dengan begitu folder dataset tetap bisa dipahami tanpa database.
 - **Cek ruang disk** dengan `shutil.disk_usage` ([`storage_service.py:322-336`](../repo-reference/pltu-data-collection/backend/storage_service.py#L322-L336)). **[Usulan]** Ditampilkan di header admin; Start ditolak bila sisa disk di bawah ambang.
 - **Kamera virtual untuk uji tanpa kamera** (`VirtualCameraManager`, [`camera_manager.py:246-318`](../repo-reference/pltu-data-collection/backend/camera_manager.py#L246-L318)). **[Usulan]** Idenya dipakai lewat sumber uji FFmpeg di mode pengembangan Windows (§17.4).
 
@@ -636,23 +678,19 @@ Alur git yang disarankan: branch `feature/audio` dari `main`, lalu digabung lewa
 | Layar | Isi |
 |---|---|
 | **Login** | Username + password akun bersama |
-| **Monitor** (beranda) | **Header:** nama sistem, jam server berjalan (detik), indikator REC global, sisa disk, status MediaMTX.<br>**Dua kartu meja berdampingan**, masing-masing berisi: live view WHEP 16:9; label "Meja 1/2"; status (`Kamera tidak terhubung` / `Siap` / `Merekam` / `Terputus saat merekam`); peserta & ID sesi; durasi rekam berjalan (dari `started_at` server); jumlah dan total ukuran segmen; FPS terukur; tombol **Mulai rekam / Hentikan** (Hentikan dengan konfirmasi).<br>Tombol **"Mulai keduanya" / "Hentikan keduanya"**.<br>**Panel event** terbaru (polling ±2 detik) |
-| **Sesi** | Daftar sesi (filter peserta/status); buat sesi (pilih peserta + meja, catatan; kolom jadwal PVT *disiapkan*); detail sesi: info, timeline event, daftar segmen (path, waktu mulai, durasi, ukuran), unduh manifest JSON |
-| **Peserta** | Daftar + tambah peserta: kode wajib (`P01`…), catatan opsional; nama asli tidak dipakai di path file |
+| **Monitor** (beranda) | **Header:** nama sistem, jam server berjalan (detik), indikator REC global, sisa disk, status MediaMTX.<br>**Kepala shift:** label & ID shift, sesi ke-1/2, hitung mundur ke tukar subjek (menit 60) dan auto-stop (menit 120), tombol **Mulai shift / Hentikan shift** (Hentikan dengan konfirmasi).<br>**Dua kartu meja berdampingan**, masing-masing berisi: live view WHEP 16:9; label "Meja 1/2"; status (`Kamera tidak terhubung` / `Siap` / `Merekam` / `Terputus saat merekam`); **subjek yang sedang di meja**; durasi rekam berjalan; jumlah dan total ukuran segmen; FPS terukur; status tablet & KSS/SP7 meja itu.<br>**Panel event** terbaru (polling ±2 detik) |
+| **Shift** | Daftar shift (filter status); buat shift (label, subjek A → meja 1, subjek B → meja 2; sesi 2 otomatis kebalikannya); detail shift: penugasan per waktu, timeline event, daftar segmen per meja, PVT PRE/POST, unduh manifest JSON & ekspor kuesioner |
+| **Subjek** | Daftar + buat `subject_id` (dibuat sistem), catatan non-PII opsional |
+| **Tablet & PVT** *(dari branch kuesioner)* | Tautan tablet per meja (dibuat ulang bila hilang), status online, kode akses PVT |
 | **Sistem** | Status path MediaMTX (`available`, `inboundBytes`, `readers`), ruang disk, versi komponen, jam server |
 
 **Aturan tombol & penguncian [Usulan]:**
 
-- **Mulai rekam** nonaktif bila: stream meja belum `available`, belum ada sesi `prepared` untuk meja itu, atau sisa disk di bawah ambang.
-- Peserta/meja suatu sesi tidak dapat diubah setelah `recording`.
+- **Mulai shift** nonaktif bila: stream salah satu meja belum `available`, belum ada shift `prepared`, ada shift lain yang sedang merekam, atau sisa disk di bawah ambang.
+- Penugasan subjek suatu shift tidak dapat diubah setelah `recording`.
 - Live view tersambung ulang otomatis bila putus. Live view **tidak memengaruhi** rekaman.
 
-**Tablet `/tablet` (disiapkan, bukan Fase 1):**
-
-- layar tunggu "Sesi berlangsung" + hitung mundur ke KSS berikutnya;
-- KSS layar penuh;
-- konfirmasi tersimpan;
-- indikator offline / antrean belum terkirim.
+**Halaman tablet `/p/` dan PVT `/pvt/`** — disalin dari `origin/test-questionnaire:web/participant` dan `web/pvt` tanpa mengubah tampilan (K1–K2).
 
 ---
 
@@ -685,14 +723,14 @@ atc-data-collection/
 │   │   ├── db.py, models.py, schemas.py
 │   │   ├── routers/
 │   │   │   ├── auth.py          # login akun bersama (cookie HttpOnly)
-│   │   │   ├── admin.py         # peserta, sesi, start/stop, stations, system, live-token
+│   │   │   ├── admin.py         # subjek, shift, start/stop, stations, system, live-token
 │   │   │   ├── time.py          # GET /api/time
 │   │   │   ├── internal.py      # /internal/mediamtx/auth & hooks (hanya 127.0.0.1)
-│   │   │   ├── events.py        # POST /api/sessions/{id}/events (modul eksternal)
-│   │   │   └── tablet.py        # disiapkan (KSS) — belum diimplementasikan
+│   │   │   ├── events.py        # POST /api/shifts/{id}/events (modul eksternal)
+│   │   │   └── participant.py, pvt.py  # endpoint halaman tablet/PVT (logika kuesioner, §18)
 │   │   ├── services/
 │   │   │   ├── mediamtx.py      # client Control API (PATCH path, get status)
-│   │   │   ├── sessions.py      # state machine sesi
+│   │   │   ├── shifts.py        # state machine shift + tukar subjek menit 60
 │   │   │   ├── events.py        # tulis session_events
 │   │   │   └── storage.py       # path rekaman, manifest, cek disk
 │   │   └── cli.py               # set-admin-password, dll.
@@ -700,8 +738,8 @@ atc-data-collection/
 │   └── tests/
 ├── web/
 │   └── src/
-│       ├── pages/admin/         # Login, Monitor, Sesi, Peserta, Sistem
-│       ├── pages/tablet/        # placeholder (disiapkan)
+│       ├── pages/admin/         # Login, Monitor, Shift, Subjek, Tablet & PVT, Sistem
+│       │                        # (halaman statis /p/ dan /pvt/ dari branch kuesioner; lokasi final §14)
 │       ├── components/          # StationCard, LiveView, EventPanel, Header, ...
 │       └── lib/                 # api.ts, whep.ts, time.ts
 ├── deploy/
@@ -727,8 +765,10 @@ atc-data-collection/
 | `MEDIAMTX_API_URL` | `http://127.0.0.1:9997` | Control API |
 | `ATC_DISPLAY_TZ` | `Asia/Jakarta` | Zona waktu tampilan |
 | `ATC_MIN_FREE_DISK_GB` | `20` | Ambang tolak Start |
-| `ATC_DEFAULT_SESSION_MIN` | `120` | Durasi target default untuk auto-stop |
-| `ATC_KSS_INTERVAL_MIN` / `ATC_KSS_SCALE_MAX` | `15` / `5` | *Disiapkan* |
+| `ATC_SESSION_MIN` | `60` | Durasi satu sesi dalam shift (rev. 19/11; menggantikan `ATC_DEFAULT_SESSION_MIN=120`). Tukar subjek di 1 × nilai ini, auto-stop di 2 × nilai ini |
+| `ATC_TEST_MODE` | `false` | Mode uji: izinkan durasi sesi dipercepat (mis. 1 menit) dan beri label uji pada data |
+
+Variabel untuk KSS/SP7/PVT (mis. interval 15 menit) ditambahkan bersama logika kuesioner.
 
 ### 17.4 Mode pengembangan di Windows **[Keputusan + Usulan]**
 
@@ -739,14 +779,15 @@ atc-data-collection/
 - Tanpa Caddy saat pengembangan: Vite dev server mem-proxy `/api` → FastAPI dan `/live` → MediaMTX.
 - Yang **hanya bisa diuji di Fedora:** v4l2/Obsbot, `/dev/v4l/by-path`, systemd, firewalld, chrony.
 
-### 17.5 State machine sesi **[Usulan]**
+### 17.5 State machine shift **[Usulan]** (rev. 19/11; sebelumnya per sesi)
 
 ```mermaid
 stateDiagram-v2
-  [*] --> prepared: buat sesi
-  prepared --> recording: Start (PATCH record=true berhasil)
-  recording --> stopping: Stop manual ATAU auto-stop durasi target (PATCH record=false)
-  stopping --> finalized: hook segment-complete terakhir diterima + manifest ditulis
+  [*] --> prepared: buat shift (penugasan seq 1 & 2)
+  prepared --> recording: Start shift (PATCH record=true kedua meja berhasil)
+  recording --> recording: menit 60 — tukar subjek (seq 1 → seq 2), tanpa PATCH
+  recording --> stopping: Stop manual ATAU auto-stop menit 120 (PATCH record=false kedua meja)
+  stopping --> finalized: hook segment-complete terakhir tiap meja diterima + manifest ditulis
   prepared --> cancelled: dibatalkan sebelum rekam
   recording --> error: PATCH/MediaMTX gagal berulang
   stopping --> error: segmen terakhir tidak tuntas dalam batas waktu
@@ -754,39 +795,44 @@ stateDiagram-v2
 
 **Aturan:**
 
-- Maksimal satu sesi `recording` per meja.
-- Satu peserta tidak boleh punya dua sesi aktif.
-- Kamera terputus saat `recording` **tidak** mengubah status; yang dicatat adalah event `stream_unavailable` dan `stream_available`, serta flag "terputus" di kartu meja.
+- Maksimal satu shift `recording`/`stopping` pada satu waktu.
+- Satu subjek tidak boleh berada di dua meja pada seq yang sama.
+- Kamera terputus saat `recording` **tidak** mengubah status; yang dicatat adalah event `stream_unavailable` dan `stream_available` (per meja), serta flag "terputus" di kartu meja.
 
-**Start:**
+**Start shift:**
 
-1. Validasi aturan di atas + cek disk + cek stream meja `available`.
-2. Catat event `start_requested`.
-3. PATCH `record: true` dan `recordPath` = `<ATC_RECORDINGS_DIR>/<P0x>/<session_id>/%path_%Y-%m-%d_%H-%M-%S-%f` (wajib memuat `%path`, §5).
-4. Status menjadi `recording`, `started_at` diisi waktu server.
-5. Hook `segment-create` pertama mencatat waktu file sebenarnya.
+1. Validasi aturan di atas + cek disk + cek stream **kedua** meja `available`.
+2. Catat event `shift_start_requested`.
+3. PATCH tiap meja: `record: true` dan `recordPath` = `<ATC_RECORDINGS_DIR>/<shift_id>/%path_%Y-%m-%d_%H-%M-%S-%f` (wajib memuat `%path`, §5).
+4. Bila PATCH salah satu meja gagal: batalkan meja yang sudah merekam (`record: false`), catat error, dan tampilkan alasannya. Shift tidak berjalan dengan satu meja saja. **[Keputusan 19/11]**
+5. Status menjadi `recording`, `start_requested_at` diisi waktu server.
+6. Hook `segment-create` pertama menetapkan `first_segment_at`, `swap_at = first_segment_at + ATC_SESSION_MIN`, dan `auto_stop_at = first_segment_at + 2 × ATC_SESSION_MIN`.
+
+**Tukar subjek (menit 60):**
+
+1. Timer server pada `swap_at`: `ends_at` penugasan seq 1 dan `starts_at` seq 2 diisi dengan waktu yang sama (waktu server).
+2. Catat event `assignment_swapped` (payload: subjek per meja sebelum/sesudah).
+3. **Tidak ada** panggilan ke MediaMTX. Rekaman berjalan terus.
+4. Halaman tablet membaca penghuni baru pada polling berikutnya.
 
 **Stop:**
 
 1. Catat event `stop_requested`.
-2. PATCH `record: false`, status menjadi `stopping`.
-3. Tunggu hook `segment-complete`.
+2. PATCH `record: false` kedua meja, status menjadi `stopping`. Penugasan yang masih terbuka ditutup pada waktu stop.
+3. Tunggu hook `segment-complete` tiap meja.
 4. Tulis manifest JSON, status menjadi `finalized`.
 
 **Auto-stop [Keputusan: auto-stop + bisa diinterupsi; detail = Usulan]:**
 
-- **Durasi target:**
-  - disimpan per sesi (`target_duration_min`), default 120 dari `ATC_DEFAULT_SESSION_MIN`;
-  - bisa diubah saat membuat sesi;
-  - **tidak bisa diubah** setelah `recording`.
+- **Durasi:** 2 sesi × `ATC_SESSION_MIN` (default 60). Disimpan per shift (`session_duration_min`) dan **tidak bisa diubah** setelah `recording`. Di mode uji, durasi boleh dipercepat (mis. 1 menit) dan data diberi label uji.
 - **Timer mulai** dari rekaman yang terbukti aktif, yaitu hook `segment-create` pertama, bukan dari klik Start.
-- **Batas waktu = jam dinding:** `auto_stop_at = first_segment_at + target`. Jeda karena kamera terputus **tidak memperpanjang** sesi, karena jadwal eksperimen tetap; jedanya tetap tercatat di event log.
-- **Ketahanan:** `auto_stop_at` disimpan di database. Timer berjalan di server (bukan di browser) dan dipulihkan saat FastAPI restart. Bila restart melewati `auto_stop_at`, stop dijalankan segera dan event-nya mencatat keterlambatan.
+- **Batas waktu = jam dinding:** jeda karena kamera terputus **tidak memperpanjang** shift, karena jadwal eksperimen tetap; jedanya tetap tercatat di event log.
+- **Ketahanan:** `swap_at` dan `auto_stop_at` disimpan di database. Timer berjalan di server (bukan di browser) dan dipulihkan saat FastAPI restart. Bila restart melewati salah satunya, aksi dijalankan segera dengan waktu efektif = waktu terjadwal, dan event mencatat keterlambatan **[Keputusan 19/11]**.
 - **Satu prosedur stop:** stop manual dan otomatis memakai prosedur stop yang sama (idempoten). Event membedakan `stop_reason`: `manual` / `auto_duration` / `error`.
 
-**Rekonsiliasi saat startup [Usulan]:** ketika FastAPI menyala, setiap sesi `recording`/`stopping` dicocokkan dengan status MediaMTX (Control API) dan file segmen di disk. Event yang terlewat dicatat sebagai `reconciled`, lalu timer auto-stop dipasang ulang.
+**Rekonsiliasi saat startup [Usulan]:** ketika FastAPI menyala, setiap shift `recording`/`stopping` dicocokkan dengan status MediaMTX (Control API) dan file segmen di disk. Event yang terlewat dicatat sebagai `reconciled`, lalu timer tukar dan auto-stop dipasang ulang.
 
-**Pemetaan hook ke sesi:** sesi dibaca dari `MTX_SEGMENT_PATH`, karena `recordPath` memuat `session_id`. Cara ini lebih andal daripada menebak dari nama meja.
+**Pemetaan hook ke shift:** shift dibaca dari `MTX_SEGMENT_PATH` (karena `recordPath` memuat `shift_id`) dan meja dari `MTX_PATH`. Cara ini lebih andal daripada menebak dari nama meja saja.
 
 ### 17.6 API Fase 1 **[Usulan]**
 
@@ -794,18 +840,19 @@ stateDiagram-v2
 |---|---|
 | `POST /api/auth/login` | `{username, password}` → set cookie sesi |
 | `POST /api/auth/logout` | — |
+| `GET /api/auth/me` | → `{username, role}` (cek status login) |
 | `GET /api/time` | → `{t1, t2}` (UTC ms; dipakai juga oleh tablet nanti) |
-| `GET/POST /api/admin/participants` | `{code, note?}` |
-| `GET/POST /api/admin/sessions` | `{participant_code, station}` → sesi `prepared` |
-| `GET /api/admin/sessions/{id}` | → detail + status |
-| `POST /api/admin/sessions/{id}/start` · `/stop` | → status baru / error berisi alasan (mis. "stream meja1 belum tersedia") |
-| `GET /api/admin/sessions/{id}/events` · `/segments` · `/manifest` | → daftar / file JSON |
-| `POST /api/admin/sessions/{id}/markers` | `{type, note?}` — *disiapkan* untuk PVT |
-| `GET /api/admin/stations` | → per meja: `available`, sesi aktif, durasi, segmen, `inboundBytes`, FPS terukur |
+| `GET/POST /api/admin/subjects` | `{note?}` → `{subject_id: "SUB-XXXXXX", ...}` |
+| `GET/POST /api/admin/shifts` | `{label, assignments: {meja1: subject_id, meja2: subject_id}, session_duration_min?}` → shift `prepared` + penugasan seq 1 & 2 |
+| `GET /api/admin/shifts/{id}` | → detail, status, penugasan, `swap_at`, `auto_stop_at` |
+| `POST /api/admin/shifts/{id}/start` · `/stop` · `/cancel` | → status baru / error berisi alasan (mis. "stream meja1 belum tersedia") |
+| `GET /api/admin/shifts/{id}/events` · `/segments` · `/manifest` | → daftar / file JSON |
+| `GET /api/admin/stations` | → per meja: `available`, subjek saat ini, shift aktif, durasi, segmen, `inboundBytes`, FPS terukur |
 | `GET /api/admin/system` | → disk, versi, jam server |
 | `GET /api/admin/events?after_id=` | → event terbaru untuk panel |
 | `POST /api/admin/live-token` | → `{token, expires_at}` untuk WHEP |
-| `POST /api/sessions/{id}/events` | Event modul eksternal (audio), dengan token modul |
+| `POST /api/shifts/{id}/events` | Event modul lain (audio, kuesioner), dengan waktu server. Otorisasi untuk tablet/modul ditambahkan oleh modul pemakainya (§18) |
+| Endpoint kuesioner/PVT | Lihat §18.3 |
 | `POST /internal/mediamtx/auth` | Payload auth MediaMTX → 200/401 |
 | `POST /internal/mediamtx/hooks/{available,unavailable,segment-create,segment-complete}` | Query dari hook → 204 |
 
@@ -814,18 +861,74 @@ stateDiagram-v2
 | Milestone | Isi | Kriteria selesai |
 |---|---|---|
 | **M0** Kerangka & dev | Struktur repo, MediaMTX dev + kamera virtual, FastAPI `/api/time`, Vite app | Live view kamera virtual tampil di browser via WHEP |
-| **M1** Data & akses | Model + migrasi, login akun bersama, CRUD peserta & sesi | Sesi `prepared` dibuat dari UI |
-| **M2** Kontrol rekaman | Client Control API, start/stop, hook, segmen, event, manifest | Rekam 10 menit kamera virtual → file fMP4 di `P01/<session_id>/`, segmen & event lengkap; perilaku PATCH pada path aktif terdokumentasi (§5) |
-| **M3** UI Monitor | 2 kartu meja, live view, status, start/stop (satu & keduanya), panel event, header | Alur lengkap bisa dijalankan dari UI tanpa terminal |
+| **M1** Data & akses | Model + migrasi, login akun bersama, CRUD subjek & shift | Shift `prepared` dibuat dari UI |
+| **M2** Kontrol rekaman | Client Control API, start/stop shift, tukar subjek, hook, segmen, event, manifest | Shift uji 2 × 1 menit di kamera virtual → rekaman menerus per meja di `<shift_id>/`, event `assignment_swapped` di menit 1, auto-stop di menit 2, segmen & event lengkap |
+| **M3** UI Monitor | Kepala shift, 2 kartu meja, live view, status, start/stop shift, panel event, header | Alur lengkap bisa dijalankan dari UI tanpa terminal |
 | **M4** Ketahanan | Matikan paksa FFmpeg/MediaMTX/FastAPI saat rekam, cek disk, unit systemd, Caddy | Rekaman pulih dan jeda tercatat (§10) |
 | **M5** Deploy & uji lapangan | Fedora + 2 Obsbot (§4), firewalld, chrony, soak 2 × 2 jam, uji timestamp, `tools/check_recording.py` | Semua uji §12 lulus |
-| Berikutnya | KSS tablet, jadwal & penanda PVT, integrasi audio | Sesuai keputusan tim (§14) |
+| **M3b** Kuesioner & PVT | Port halaman tablet/PVT + logika kuesioner ke FastAPI (K1–K3) | Checklist bagian K lulus di dev; tampilan tablet identik dengan branch kuesioner |
+| Branch lain | Audio | Dikerjakan di branch audio (§13) |
 
 ### 17.8 Pengujian **[Usulan]**
 
 - **Unit/API:** `pytest` dengan client MediaMTX di-*mock* (state machine, aturan penguncian, pemetaan hook).
 - **Integrasi:** MediaMTX dev + kamera virtual (start/stop nyata, file nyata).
 - **Rekaman:** `tools/check_recording.py` (ffprobe) memeriksa FPS rata-rata, durasi, dan jeda antar-frame > ambang per segmen.
+
+---
+
+## 18. Integrasi dengan branch lain (kuesioner & audio)
+
+**[Keputusan]** Satu repo, satu deploy. **Backend induk = FastAPI** (rev. 19/11): satu database (SQLite + Alembic), satu login admin, satu dashboard admin. Branch `video-collection` mengerjakan seluruh sistem: pipeline video, subjek, shift, dashboard admin, serta port kuesioner/PVT dari branch `test-questionnaire` (tampilan responden tidak diubah). Audio di branch audio. Semuanya di-merge ke `main`.
+
+### 18.1 Kondisi branch `test-questionnaire` saat ini **[Fakta, dicek 2026-11-19]**
+
+Sumber: `origin/test-questionnaire` (commit `b62b2d6` 17/11 dan `9513428` 18/11).
+
+| Hal | Isi |
+|---|---|
+| Stack | Node.js tanpa dependency (`node:http`, `node:sqlite`, `node:test`), port 8787, migrasi SQL `migrations/001..008`, halaman statis `web/participant`, `web/researcher`, `web/pvt`, `web/shared` |
+| Hubungan dengan video | Mengasumsikan video direkam aplikasi Electron + FFmpeg `../pilot/` (sistem lama). Dashboard peneliti **tidak mengontrol video**; rekaman hanya ditautkan dengan membaca `pilot/results/raw/*/meta.json` (`src/services/recordings.js`) |
+| Dampak ke repo | Branch dibuat dari `c0dbe99`, tetapi **menghapus** `server/`, `web/src/`, `deploy/`, `tools/`, dan dokumen video. **Merge apa adanya akan menghilangkan pipeline video** |
+| Model data | `subjects` (`SUB-XXXXXX`), `shifts` (tepat 2 sesi), `sessions` (DRAFT/ACTIVE/CLOSED, default 60 menit, tutup otomatis), `tablets` (`TABLET-N`, satu subjek per tablet), `assessments` (KSS 1–9, SP7 1–7), `reminders`, `pvt_results`/`pvt_trials` (PVT-B 3 menit, PRE/POST per shift + subjek) |
+| Alur sesi 2 | Peneliti menukar peserta antar tablet secara **manual**, lalu menekan "Mulai sesi 2". Ini berbeda dari keputusan 19/11 (tukar otomatis, tanpa klik) |
+| Auth | Peneliti: satu `RESEARCHER_API_KEY` (Bearer). Tablet: tautan bertoken (hash SHA-256 di DB). PVT: kode akses → token per perangkat |
+| Tes | 84 tes `node:test` + e2e + UI headless (menurut README branch tersebut) |
+
+### 18.2 Pembagian kerja **[Keputusan 19/11]**
+
+Seluruh sistem dikembangkan pemilik proyek di branch `video-collection`. Pembuat branch kuesioner membuat kuesioner karena nantinya ia memegang model dan labeling; kodenya dipakai sebagai referensi. Sistem utama mengikuti dokumen ini serta referensi PLTU & multimodal.
+
+| Bagian | Dikerjakan di | Catatan |
+|---|---|---|
+| Pipeline video, MediaMTX, hook, segmen, manifest | Branch ini | — |
+| Subjek, shift, penugasan meja, tukar otomatis menit 60 | Branch ini | Menggantikan `subjects`/`shifts`/`sessions` versi Node |
+| Dashboard admin (React) | Branch ini | Fitur dashboard peneliti Node (tablet, KSS/SP7 per tablet, PVT, ekspor, audit) dilebur ke sini |
+| Login admin (cookie, C4) | Branch ini | Menggantikan `RESEARCHER_API_KEY` |
+| Halaman tablet `/p/` dan PVT `/pvt/` | Disalin dari branch kuesioner | **Tidak diubah**, baik tampilan maupun perilakunya |
+| Logika KSS/SP7 (scheduler, reminder, tunda, status) & PVT-B (validasi, metrik) | Branch ini (port ke Python) | Perilaku **sama persis** dengan branch kuesioner (sisi tablet). Tes Node menjadi spesifikasi tes `pytest`. Yang disesuaikan hanya titik sambung ke sisi admin: subjek/shift/tablet diambil dari tabel video, dan awal/akhir sesi digerakkan oleh tukar subjek menit 60 dan auto-stop |
+| Tabel kuesioner | Branch ini | File model sendiri (mis. `server/app/models_questionnaire.py`), FK ke `subjects`/`shifts`/`stations` |
+
+### 18.3 Endpoint yang dibutuhkan halaman tablet & PVT **[Fakta → Usulan]**
+
+**[Fakta]** Daftar ini diambil dari router Node (`origin/test-questionnaire:src/app.js`). **[Usulan]** FastAPI menyediakan path dan bentuk respons yang sama, sehingga tampilan halaman statis tidak berubah.
+
+| Pemakai | Endpoint |
+|---|---|
+| Halaman tablet (token tablet) | `GET /api/participant/me/status`; `POST /api/participant/assessments/{id}/start` · `/submit` · `/defer` · `/resume`; `POST /api/participant/reminders/{id}/ack` |
+| Halaman PVT (kode → token perangkat) | `POST /api/pvt/session`; `GET /api/pvt/config`; `GET /api/pvt/shifts`; `GET /api/pvt/shifts/{shiftId}/subjects[/{subjectId}]`; `POST /api/pvt/results` |
+| Dashboard admin (pengganti dashboard peneliti Node) | subjek, shift (start/end), tablet (tambah/hapus/token), kode akses PVT, status/ekspor/audit sesi. `POST /api/tablets/swap` dan `POST /api/shifts/{id}/next` **tidak diperlukan lagi**, karena tukar subjek berjalan otomatis di menit 60 |
+
+**[Usulan] Penghuni tablet:** token tablet terikat ke **meja**. `GET /api/participant/me/status` mencari penugasan aktif meja itu pada shift yang sedang berjalan. Akibatnya, setelah menit 60 tablet otomatis menampilkan subjek baru.
+
+### 18.4 Aturan kerja **[Usulan]**
+
+1. **`test-questionnaire` tidak di-merge.** Yang dipakai (halaman statis, aturan, tes sebagai spesifikasi) disalin ke branch ini. Backend Node tidak ikut ke `main`.
+2. **Sisi tablet tetap:** tampilan dan perilaku halaman tablet/PVT tidak diubah. Penyesuaian hanya di sisi admin, agar cocok dengan video collection. Setiap penyesuaian sisi admin dicatat di dokumen kuesioner.
+3. **Model terpisah:** tabel kuesioner ditulis di file sendiri dengan FK ke tabel inti (`subjects`, `shifts`, `shift_assignments`, `stations`).
+4. **Migrasi Alembic:** satu rantai migrasi; test memastikan hanya ada **satu head**.
+5. **Dokumen kuesioner:** `docs/arsitektur_kuesioner.md` (dibuat saat K1) untuk aturan jadwal, PVT, dan catatan penyesuaian sisi admin; dokumen ini cukup merujuk.
+6. **Merge ke `main`:** setelah unit C/K yang relevan lulus review.
 
 ---
 

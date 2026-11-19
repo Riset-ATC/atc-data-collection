@@ -8,13 +8,15 @@ Dokumen acuan:
 - [`docs/implementation_plan_video_collection.md`](docs/implementation_plan_video_collection.md) — tahapan C1–C11
 - [`docs/testing_checklist_video_collection.md`](docs/testing_checklist_video_collection.md) — checklist pengujian
 
-> Status: **C3 — database, model, migrasi**. Belum ada login atau kontrol rekaman dari UI.
+> Status: C1–C3 selesai. **C4 (login admin)** kodenya sudah ada tetapi belum di-commit. Desain direvisi 2026-11-19 ke **model shift** (1 shift = 2 sesi × 60 menit, subjek ditukar otomatis di menit 60, rekaman menerus per meja); kode masih memakai model lama sampai C5.
+>
+> FastAPI menjadi backend induk (satu DB, satu login, satu dashboard admin). Halaman tablet (KSS/SP7) dan PVT diambil dari branch `test-questionnaire` tanpa mengubah tampilannya, dan backend-nya dipindah ke FastAPI (K1–K3); lihat arsitektur §18.
 
 ## Struktur
 
 ```
-server/   FastAPI (Python)  — API, sesi, integrasi MediaMTX
-web/      React + Vite + TypeScript — UI admin (/admin) & tablet (/tablet, disiapkan)
+server/   FastAPI (Python)  — API, subjek/shift, integrasi MediaMTX
+web/      React + Vite + TypeScript — dashboard admin (/admin); halaman tablet/PVT menyusul (K1–K2)
 deploy/   konfigurasi MediaMTX, Caddy, systemd (diisi mulai C2/C9)
 tools/    alat bantu, mis. pemeriksa rekaman (C10)
 docs/     dokumen arsitektur, rencana, checklist
@@ -37,7 +39,11 @@ docs/     dokumen arsitektur, rencana, checklist
 cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
 ```
 
-Default menyimpan data di `./var` (di-ignore git).
+Default menyimpan data di `./var` (di-ignore git). Isi `ATC_SECRET_KEY` di `.env` dengan nilai acak (wajib untuk login):
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
 
 ### 2. MediaMTX + kamera virtual
 
@@ -68,13 +74,16 @@ python -m venv .venv
 # Fedora:   source .venv/bin/activate
 pip install -r requirements-dev.txt
 alembic upgrade head          # buat/perbarui skema database (SQLite di var/data/)
+python -m app.cli set-admin-password   # sekali: buat akun admin bersama (username default: admin)
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+
+**Akun admin.** Hanya ada satu akun bersama, dan sandinya disimpan sebagai hash Argon2id. Perintah `python -m app.cli set-admin-password` juga dipakai untuk mengganti sandi atau username (`--username`). Setiap kali sandi diganti, semua sesi login lama otomatis tidak berlaku. Login berlaku `ATC_SESSION_HOURS` jam (default 12) lewat cookie `HttpOnly`. Setelah 10 kali gagal login dari IP yang sama, login diblokir selama 15 menit.
 
 Database **tidak** dimigrasikan otomatis oleh aplikasi. Setelah menarik perubahan yang berisi migrasi baru, jalankan lagi `alembic upgrade head`. Status skema terlihat di `/api/health` (`database.status`) dan di halaman admin. Setelah mengubah `app/models.py`, buat migrasi dengan `alembic revision --autogenerate -m "..."`, tinjau hasilnya, lalu pastikan `alembic check` bersih.
 
 - Cek: <http://127.0.0.1:8000/api/health>
-- Dokumentasi API: <http://127.0.0.1:8000/api/docs>
+- Dokumentasi API: <http://127.0.0.1:8000/api/docs>. Di sana Anda bisa mencoba `POST /api/auth/login`; cookie tersimpan otomatis, lalu `GET /api/admin/system` bisa dipanggil.
 
 ### 4. Frontend
 
@@ -91,7 +100,7 @@ Buka <http://127.0.0.1:5173/admin>. Halaman menampilkan status server, jam serve
 ### 5. Pengujian & build
 
 ```bash
-cd server && pytest            # test backend
+cd server && pytest            # test backend (venv aktif; jangan `python -m pytest`, karena folder server/alembic menutupi paket alembic)
 cd web && npm run build        # typecheck + build produksi ke web/dist (di-ignore git)
 ```
 

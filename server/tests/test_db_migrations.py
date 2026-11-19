@@ -27,6 +27,17 @@ def test_upgrade_from_empty_creates_schema_at_head(migrated_engine, db_path):
         assert MigrationContext.configure(conn).get_current_revision() == head
 
 
+def test_single_migration_head(db_path):
+    """Pengaman merge antar-branch (arsitektur §18.2).
+
+    Bila dua branch sama-sama menambah migrasi dari revisi yang sama, hasil merge
+    punya dua head dan `alembic upgrade head` gagal. Perbaiki dengan me-rebase
+    migrasi branch yang di-merge belakangan (set `down_revision` ke head `main`).
+    """
+    heads = ScriptDirectory.from_config(alembic_config(db_path)).get_heads()
+    assert len(heads) == 1, f"Migrasi Alembic punya lebih dari satu head: {heads}"
+
+
 def test_models_match_migrations(migrated_engine):
     """Tidak boleh ada perubahan models.py yang belum dibuatkan migrasinya."""
     with migrated_engine.connect() as conn:

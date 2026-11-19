@@ -26,3 +26,13 @@ def test_relative_data_dir_resolves_from_repo_root(monkeypatch):
     monkeypatch.setenv("ATC_DATA_DIR", "./var")
     s = Settings(_env_file=None)
     assert s.data_dir == (REPO_ROOT / "var").resolve()
+
+
+def test_cookie_secure_follows_environment_unless_overridden(monkeypatch):
+    monkeypatch.delenv("ATC_COOKIE_SECURE", raising=False)
+    monkeypatch.setenv("ATC_ENVIRONMENT", "development")
+    assert Settings(_env_file=None).cookie_secure is False
+    monkeypatch.setenv("ATC_ENVIRONMENT", "production")
+    assert Settings(_env_file=None).cookie_secure is True
+    monkeypatch.setenv("ATC_COOKIE_SECURE", "false")
+    assert Settings(_env_file=None).cookie_secure is False

@@ -32,6 +32,10 @@ class Settings(BaseSettings):
 
     # Rahasia untuk cookie/token (dipakai mulai C4). Tidak boleh di-commit.
     secret_key: str | None = Field(default=None, alias="ATC_SECRET_KEY")
+    # Masa berlaku login (jam) dan atribut Secure cookie. Bila ATC_COOKIE_SECURE
+    # tidak diisi: Secure aktif di luar mode development (produksi lewat HTTPS Caddy).
+    session_hours: float = Field(default=12.0, gt=0, alias="ATC_SESSION_HOURS")
+    cookie_secure_raw: bool | None = Field(default=None, alias="ATC_COOKIE_SECURE")
 
     # Meja = nama path MediaMTX (dipakai mulai C2/C6).
     stations_raw: str = Field(default="meja1,meja2", alias="ATC_STATIONS")
@@ -49,6 +53,16 @@ class Settings(BaseSettings):
         if value is not None and not value.is_absolute():
             return (REPO_ROOT / value).resolve()
         return value
+
+    @property
+    def is_development(self) -> bool:
+        return self.environment.strip().lower() == "development"
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self.cookie_secure_raw is not None:
+            return self.cookie_secure_raw
+        return not self.is_development
 
     @property
     def stations(self) -> list[str]:

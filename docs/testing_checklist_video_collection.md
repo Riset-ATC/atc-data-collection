@@ -2,6 +2,8 @@
 
 Jalankan setelah C1–C11 siap. Pengujian mode dev dan penerimaan Fedora dibedakan. Simpan bukti dan catatan; jangan tandai lulus hanya karena UI tampil.
 
+> **Model shift (rev. 2026-11-19):** 1 shift = 2 sesi × 60 menit. Start shift menyalakan rekaman kedua meja. Di menit 60 subjek ditukar otomatis tanpa menghentikan rekaman. Di menit 120 rekaman berhenti otomatis. Lihat arsitektur §5 dan §17.5.
+
 ## Data uji
 
 - Tanggal/pelaksana:
@@ -23,45 +25,50 @@ Jalankan setelah C1–C11 siap. Pengujian mode dev dan penerimaan Fedora dibedak
 - [ ] A3. Control API, FastAPI internal, dan RTSP tidak terekspos ke LAN.
 - [ ] A4. `recordDeleteAfter: 0s`; file tidak terhapus otomatis setelah 24 jam.
 - [ ] A5. `.env`, sandi, token, video/data riset tidak masuk Git.
-- [ ] A6. Sesi/event tetap benar setelah refresh dan restart backend.
+- [ ] A6. Shift, penugasan, dan event tetap benar setelah refresh dan restart backend.
 
-## B. Sesi dan kontrol
+## B. Shift dan kontrol
 
 - [ ] B1. Login valid berhasil, sandi salah ditolak, logout mengakhiri akses.
-- [ ] B2. Buat peserta dan sesi prepared; kode duplikat/tidak valid ditolak.
-- [ ] B3. Start ditolak jika stream meja belum tersedia atau disk di bawah ambang.
-- [ ] B4. Bentrok peserta/meja aktif ditolak server-side.
-- [ ] B5. Start mencatat waktu server; timer 2 jam mulai saat rekaman benar-benar aktif/segmen pertama, bukan klik.
-- [ ] B6. Stop manual lebih awal bekerja dan menyimpan durasi aktual.
-- [ ] B7. Uji auto-stop dengan timer dipercepat di dev, lalu verifikasi sekali dengan durasi penuh sebelum sesi riset.
-- [ ] B8. Tutup/refresh browser admin setelah start: timer dan recording server tetap bekerja.
-- [ ] B9. Request start/stop berulang tidak menduplikasi finalisasi, event, file, atau manifest.
-- [ ] B10. “Mulai keduanya” diuji saat satu meja gagal; UI menunjukkan hasil parsial dan kebijakan yang dijalankan.
+- [ ] B2. Buat subjek (`subject_id` dibuat sistem) dan shift `prepared` (subjek A → meja 1, B → meja 2); penugasan sesi 2 otomatis kebalikannya.
+- [ ] B3. Shift ditolak bila subjek yang sama dipilih untuk kedua meja, atau subjek tidak terdaftar.
+- [ ] B4. Start shift ditolak bila stream salah satu meja belum tersedia, disk di bawah ambang, atau ada shift lain yang sedang merekam.
+- [ ] B5. Start mencatat waktu server; timer tukar (menit 60) dan auto-stop (menit 120) dihitung dari segmen pertama, bukan klik.
+- [ ] B6. Uji tukar subjek dengan mode uji (mis. 2 × 1 menit): event `assignment_swapped` tercatat di menit 1, kartu meja menampilkan subjek baru, rekaman **tidak** berhenti.
+- [ ] B7. Uji auto-stop dengan mode uji, lalu verifikasi sekali dengan durasi penuh (2 × 60 menit) sebelum shift riset.
+- [ ] B8. Stop manual lebih awal bekerja (sebelum dan sesudah menit 60), menutup penugasan yang terbuka, dan menyimpan waktu aktual.
+- [ ] B9. Tutup/refresh browser admin setelah start: timer tukar, auto-stop, dan rekaman server tetap bekerja.
+- [ ] B10. Request start/stop berulang tidak menduplikasi finalisasi, event, file, atau manifest.
+- [ ] B11. PATCH salah satu meja gagal saat Start: shift dibatalkan, meja yang sempat merekam dihentikan, alasan tampil jelas di UI (arsitektur §17.5).
+- [ ] B12. Penugasan subjek tidak bisa diubah setelah shift `recording` (UI dan API menolak).
 
 ## C. File, segmen, dan metadata
 
-- [ ] C1. Rekam sumber virtual 10 menit; fMP4 ada di folder kode peserta/UUID sesi yang tepat.
-- [ ] C2. File bisa dibuka/diproses dengan ffprobe dan tool analisis yang dituju.
-- [ ] C3. Per segmen periksa resolusi, FPS aktual, durasi, frame count, ukuran, PTS dan interval antar-frame.
-- [ ] C4. Pastikan pipeline tidak memaksa CFR sehingga menyamarkan frame drop/gap.
-- [ ] C5. Hook create/complete tercatat satu kali dan terkait sesi yang benar.
-- [ ] C6. Stop menunggu segmen akhir; sesi tidak `finalized` sebelum file dan manifest siap.
-- [ ] C7. Cocokkan waktu nama segmen, PTS, event, `started_at` dan `stopped_at`; catat selisih.
-- [ ] C8. Manifest memuat sesi, meja, peserta, waktu, event dan segmen; path tidak memuat nama asli.
-- [ ] C9. Rekaman tetap ada setelah restart dan lebih dari 24 jam.
+- [ ] C1. Rekam shift uji dengan sumber virtual; fMP4 kedua meja ada di folder `<shift_id>/` yang tepat.
+- [ ] C2. Rekaman tiap meja menerus melewati titik tukar subjek: tidak ada jeda frame di sekitar menit 60 (cek PTS/interval antar-frame).
+- [ ] C3. File bisa dibuka/diproses dengan ffprobe dan tool analisis yang dituju.
+- [ ] C4. Per segmen periksa resolusi, FPS aktual, durasi, frame count, ukuran, PTS dan interval antar-frame.
+- [ ] C5. Pastikan pipeline tidak memaksa CFR sehingga menyamarkan frame drop/gap.
+- [ ] C6. Hook create/complete tercatat satu kali dan terkait shift + meja yang benar.
+- [ ] C7. Stop menunggu segmen akhir kedua meja; shift tidak `finalized` sebelum file dan manifest siap.
+- [ ] C8. Cocokkan waktu nama segmen, PTS, event, `first_segment_at`, waktu tukar, dan waktu stop; catat selisih.
+- [ ] C9. Manifest memuat shift, penugasan subjek per meja per waktu, event dan segmen; path tidak memuat nama asli.
+- [ ] C10. Dari manifest, potongan "subjek X di meja Y" dapat dihitung tepat (offset dalam file) untuk kedua sesi.
+- [ ] C11. Rekaman tetap ada setelah restart dan lebih dari 24 jam.
 
 ## D. Gangguan dan pemulihan
 
 - [ ] D1. Putus WiFi admin saat rekam: live view boleh berhenti, rekaman lokal berlanjut.
 - [ ] D2. Pulihkan WiFi: live view reconnect tanpa mengubah recording.
-- [ ] D3. Restart/putus WiFi tablet tidak memengaruhi video. (KSS offline diuji pada fase KSS.)
+- [ ] D3. Restart/putus WiFi tablet tidak memengaruhi video, tukar subjek, maupun auto-stop.
 - [ ] D4. Cabut kamera saat rekam: alarm/event, file sebelum putus utuh, jeda tercatat, stream pulih setelah kamera kembali.
 - [ ] D5. Restart FFmpeg: gap tercatat dan stream kembali.
-- [ ] D6. Restart FastAPI saat rekam: MediaMTX tetap merekam; sesi pulih dari DB.
-- [ ] D7. Restart MediaMTX: segmen lengkap sebelumnya utuh; status sesi direkonsiliasi; gap tercatat.
-- [ ] D8. Ganggu finalisasi: sistem tidak melaporkan sukses prematur.
-- [ ] D9. Simulasikan disk rendah/penuh secara aman di dev: start baru ditolak dan error tulis terlihat.
-- [ ] D10. Service systemd pulih otomatis tanpa menghapus konfigurasi/rekaman.
+- [ ] D6. Restart FastAPI saat rekam: MediaMTX tetap merekam; shift dan timer pulih dari DB.
+- [ ] D7. FastAPI mati melewati jadwal tukar atau stop: setelah hidup, aksi dijalankan dengan waktu efektif = waktu terjadwal, dan keterlambatan tercatat di event.
+- [ ] D8. Restart MediaMTX: segmen lengkap sebelumnya utuh; rekaman di-PATCH ulang dan status direkonsiliasi; gap tercatat.
+- [ ] D9. Ganggu finalisasi: sistem tidak melaporkan sukses prematur.
+- [ ] D10. Simulasikan disk rendah/penuh secara aman di dev: start baru ditolak dan error tulis terlihat.
+- [ ] D11. Service systemd pulih otomatis tanpa menghapus konfigurasi/rekaman.
 
 ## E. HTTPS, WHEP, dan akses
 
@@ -73,6 +80,7 @@ Jalankan setelah C1–C11 siap. Pengujian mode dev dan penerimaan Fedora dibedak
 - [ ] E6. Endpoint admin terlindungi; endpoint internal tidak dapat dipanggil dari LAN.
 - [ ] E7. Token WHEP salah/kedaluwarsa ditolak.
 - [ ] E8. Port Control API dan RTSP tidak dapat dijangkau lewat WiFi.
+- [ ] E9. Token tablet hanya bisa membaca/menjawab untuk meja-nya sendiri; kode PVT yang diganti mencabut semua perangkat lama.
 
 ## F. Kamera Obsbot di Fedora
 
@@ -83,7 +91,7 @@ Uji Rexus/kamera virtual membuktikan pipeline dasar, bukan kompatibilitas dua Ob
 - [ ] F3. Dua kamera berjalan bersamaan minimal 30 menit; catat error USB, FPS dan frame drop.
 - [ ] F4. Verifikasi mode 16:9 sekitar 480p dan ≥20 FPS aktual.
 - [ ] F5. Uji di pencahayaan lokasi: eksposur, blur, FPS dan kualitas mata/wajah.
-- [ ] F6. AI tracking tetap aktif setelah cabut-pasang/reboot; tim ML menilai framing dan blur.
+- [ ] F6. AI tracking tetap aktif setelah cabut-pasang/reboot; tim ML menilai framing dan blur, termasuk saat operator bertukar meja di menit 60.
 - [ ] F7. FFmpeg menggunakan `libx264`; hasil kompatibel dengan fMP4 dan WebRTC.
 - [ ] F8. Catat CPU, RAM, suhu, disk I/O, bitrate dan ukuran data dua kamera.
 
@@ -95,13 +103,27 @@ Uji Rexus/kamera virtual membuktikan pipeline dasar, bukan kompatibilitas dua Ob
 - [ ] G4. Catat selisih timestamp empiris serta delay capture/driver/encode yang terukur.
 - [ ] G5. Tim analisis menilai sampel pada resolusi asli dan menyetujui kualitas/bitrate.
 - [ ] G6. Gap kamera/restart dapat ditemukan berdasarkan event bertimestamp.
+- [ ] G7. Waktu prompt/jawaban KSS/SP7 (waktu server) dapat dipetakan ke posisi di video meja dan subjek yang tepat.
+
+## K. Tablet, kuesioner, dan PVT
+
+Tampilan halaman tablet (`/p/`) dan PVT (`/pvt/`) mengikuti branch kuesioner dan tidak diubah; yang diuji adalah perilakunya dengan backend FastAPI.
+
+- [ ] K1. Tautan tablet per meja dibuka sekali; tablet tetap berfungsi lintas shift tanpa login ulang.
+- [ ] K2. Setelah Start shift, tablet tiap meja menampilkan subjek yang benar dan jadwal KSS/SP7 berjalan sesuai aturan branch kuesioner.
+- [ ] K3. Di menit 60, tablet otomatis melayani subjek baru di meja itu tanpa tindakan peneliti; jawaban sebelum dan sesudah tukar tercatat ke subjek yang benar.
+- [ ] K4. Tunda, reminder, dan slot terlewat tercatat dengan status dan waktu server yang benar.
+- [ ] K5. Tablet putus WiFi lalu kembali: status pulih, tanpa form menumpuk; slot selama terputus tercatat sesuai aturan.
+- [ ] K6. Akhir shift (auto-stop atau manual): form yang belum dimulai menjadi `MISSED`, yang sedang diisi diberi masa tenggang sesuai aturan.
+- [ ] K7. PVT PRE hanya bisa dikerjakan sebelum shift dimulai, PVT POST hanya setelah shift selesai; hasil tersimpan per `subject_id` + shift + fase.
+- [ ] K8. Ekspor kuesioner dan PVT per shift lengkap dan cocok dengan dashboard.
 
 ## H. Penerimaan lapangan
 
-- [ ] H1. Satu sesi dua kamera penuh selama 2 jam pada setup lapangan.
+- [ ] H1. Satu shift dua kamera penuh (2 × 60 menit) pada setup lapangan, termasuk tukar subjek di menit 60.
 - [ ] H2. Soak tambahan sesuai kebutuhan; target desain dua kamera serentak, cadangan hingga 4 jam.
 - [ ] H3. Admin/tablet di WiFi lokasi; putus-pulihkan WiFi dan pastikan rekaman aman.
-- [ ] H4. Satu sesi stop manual dan satu auto-stop; file, event, durasi, manifest benar.
+- [ ] H4. Satu shift stop manual dan satu auto-stop; file, event, penugasan, durasi, manifest benar.
 - [ ] H5. Semua segmen dari dua meja dapat dibuka dan memenuhi target atau penyimpangannya dicatat.
 - [ ] H6. Hitung kapasitas dan pastikan tidak ada auto-delete.
 - [ ] H7. Buat backup salinan video/metadata dan pastikan salinan dapat dibaca.
@@ -110,10 +132,11 @@ Uji Rexus/kamera virtual membuktikan pipeline dasar, bukan kompatibilitas dua Ob
 ## Kriteria lulus
 
 - Tidak ada kehilangan rekaman tanpa terdeteksi; gangguan punya event/gap yang bisa ditinjau.
-- Stop manual dan auto-stop dua jam menghasilkan finalisasi yang benar.
+- Tukar subjek di menit 60 tidak memutus rekaman dan tercatat tepat.
+- Stop manual dan auto-stop di menit 120 menghasilkan finalisasi yang benar.
 - WiFi monitoring terputus tidak menghentikan rekaman lokal.
-- Segmen dapat diputar dan dipetakan ke sesi/meja yang tepat.
+- Segmen dapat diputar dan dipetakan ke shift, meja, dan subjek yang tepat.
 - Dua Obsbot berjalan serentak di Fedora pada target yang disepakati dan kualitasnya diterima tim analisis.
 - Backup dan bukti pengujian tersedia.
 
-Jika gagal pada integritas data, pemetaan sesi, atau auto-stop, platform belum siap mengumpulkan dataset riset.
+Jika gagal pada integritas data, pemetaan subjek/shift, tukar subjek, atau auto-stop, platform belum siap mengumpulkan dataset riset.
