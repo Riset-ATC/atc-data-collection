@@ -6,7 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.models import SessionEvent, Shift, Subject
+from app.models import RecordingSegment, SessionEvent, Shift, Subject
 
 
 class SubjectOut(BaseModel):
@@ -47,10 +47,16 @@ class ShiftOut(BaseModel):
     stop_reason: str | None
     error_message: str | None
     recording_dir: str | None
+    # session_1 | handover (masa pergantian operator) | session_2 | None (belum/tidak merekam)
+    phase: str | None
+    # Batas otomatis masa pergantian (akhir sesi 1 + ATC_HANDOVER_TIMEOUT_S)
+    handover_deadline_at: datetime | None
     assignments: list[AssignmentOut]
 
     @classmethod
     def of(cls, shift: Shift) -> ShiftOut:
+        from app.services.lifecycle import handover_deadline, shift_phase  # hindari impor melingkar
+
         return cls(
             shift_id=shift.shift_id,
             label=shift.label,
@@ -69,6 +75,8 @@ class ShiftOut(BaseModel):
             stop_reason=shift.stop_reason,
             error_message=shift.error_message,
             recording_dir=shift.recording_dir,
+            phase=shift_phase(shift.assignments),
+            handover_deadline_at=handover_deadline(shift),
             assignments=[
                 AssignmentOut(
                     seq=a.seq,
@@ -105,4 +113,28 @@ class EventOut(BaseModel):
             server_ts=event.server_ts,
             client_ts=event.client_ts,
             payload=event.payload,
+        )
+
+
+class SegmentOut(BaseModel):
+    station: str
+    file_path: str
+    status: str
+    file_start_at: datetime | None
+    created_at: datetime
+    completed_at: datetime | None
+    duration_s: float | None
+    size_bytes: int | None
+
+    @classmethod
+    def of(cls, segment: RecordingSegment) -> SegmentOut:
+        return cls(
+            station=segment.station.name,
+            file_path=segment.file_path,
+            status=segment.status,
+            file_start_at=segment.file_start_at,
+            created_at=segment.created_at,
+            completed_at=segment.completed_at,
+            duration_s=segment.duration_s,
+            size_bytes=segment.size_bytes,
         )

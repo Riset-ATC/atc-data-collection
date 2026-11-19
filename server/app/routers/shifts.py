@@ -4,17 +4,21 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy.orm import Session
 
+from fastapi.responses import JSONResponse
+
 from app.auth import require_admin
 from app.config import get_settings
-from app.db import get_db
-from app.models import SHIFT_LABEL_MAX, SHIFT_NOTE_MAX, SUBJECT_NOTE_MAX, ShiftStatus
-from app.schemas import EventOut, ShiftOut, SubjectOut
+from app.db import get_db, get_engine
+from app.models import SHIFT_LABEL_MAX, SHIFT_NOTE_MAX, SUBJECT_NOTE_MAX, ShiftStatus, StopReason
+from app.schemas import EventOut, SegmentOut, ShiftOut, SubjectOut
 from app.services import shifts as shift_service
 from app.services import subjects as subject_service
+from app.services.lifecycle import Lifecycle, build_manifest
 from app.services.shifts import ShiftError
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -105,6 +109,72 @@ def cancel_shift(shift_id: str, db: Session = Depends(get_db)):
         return ShiftOut.of(shift_service.cancel_shift(db, shift_id))
     except ShiftError as exc:
         raise _http_error(exc) from exc
+
+
+# ---- Lifecycle rekaman (C7) ---------------------------------------------------------
+
+
+def _lifecycle(request: Request) -> Lifecycle:
+    return request.app.state.lifecycle
+
+
+def _reload(shift_id: str) -> ShiftOut:
+    with Session(get_engine()) as db:
+        return ShiftOut.of(shift_service.get_shift(db, shift_id))
+
+
+@router.post("/shifts/{shift_id}/start", response_model=ShiftOut)
+async def start_shift(shift_id: str, lifecycle: Lifecycle = Depends(_lifecycle)):
+    """Start shift: kedua meja mulai merekam. Timer tukar & stop dipasang saat segmen pertama tiba."""
+    try:
+        await lifecycle.start(shift_id)
+    except ShiftError as exc:
+        raise _http_error(exc) from exc
+    return await run_in_threadpool(_reload, shift_id)
+
+
+@router.post("/shifts/{shift_id}/stop", response_model=ShiftOut)
+async def stop_shift(shift_id: str, lifecycle: Lifecycle = Depends(_lifecycle)):
+    """Stop manual (idempoten). Finalisasi & manifest diselesaikan loop server setelah segmen akhir tiba."""
+    try:
+        await lifecycle.stop(shift_id, StopReason.MANUAL)
+    except ShiftError as exc:
+        raise _http_error(exc) from exc
+    return await run_in_threadpool(_reload, shift_id)
+
+
+@router.post("/shifts/{shift_id}/handover-done", response_model=ShiftOut)
+async def handover_done(shift_id: str, lifecycle: Lifecycle = Depends(_lifecycle)):
+    """Peneliti menandai operator sudah bertukar meja: sesi 2 dimulai sekarang (idempoten).
+
+    Bila tidak ditekan, sesi 2 dimulai otomatis setelah ATC_HANDOVER_TIMEOUT_S.
+    """
+    try:
+        await lifecycle.complete_handover(shift_id)
+    except ShiftError as exc:
+        raise _http_error(exc) from exc
+    return await run_in_threadpool(_reload, shift_id)
+
+
+@router.get("/shifts/{shift_id}/segments", response_model=list[SegmentOut])
+def list_segments(shift_id: str, db: Session = Depends(get_db)):
+    try:
+        shift = shift_service.get_shift(db, shift_id)
+    except ShiftError as exc:
+        raise _http_error(exc) from exc
+    return [SegmentOut.of(s) for s in shift.segments]
+
+
+@router.get("/shifts/{shift_id}/manifest")
+def shift_manifest(shift_id: str, db: Session = Depends(get_db)):
+    """Manifest JSON (sama dengan manifest.json di folder rekaman setelah finalisasi)."""
+    try:
+        manifest = build_manifest(db, shift_id)
+    except ShiftError as exc:
+        raise _http_error(exc) from exc
+    return JSONResponse(
+        manifest, headers={"Content-Disposition": f'attachment; filename="{shift_id}_manifest.json"'}
+    )
 
 
 # ---- Event modul lain -----------------------------------------------------------

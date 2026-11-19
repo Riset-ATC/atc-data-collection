@@ -123,6 +123,9 @@ export interface Shift {
   stop_reason: string | null
   error_message: string | null
   recording_dir: string | null
+  /** session_1 | handover (masa pergantian operator) | session_2 | null */
+  phase: 'session_1' | 'handover' | 'session_2' | null
+  handover_deadline_at: string | null
   assignments: Assignment[]
 }
 
@@ -135,4 +138,15 @@ export interface ShiftEvent {
   server_ts: string
   client_ts: string | null
   payload: Record<string, unknown> | null
+}
+
+export interface Segment {
+  station: string
+  file_path: string
+  status: 'writing' | 'complete'
+  file_start_at: string | null
+  created_at: string
+  completed_at: string | null
+  duration_s: number | null
+  size_bytes: number | null
 }

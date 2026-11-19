@@ -267,7 +267,7 @@ def test_segment_create_and_complete(local_client, shift_id):
     assert row.status == "complete" and row.size_bytes == 1234
     assert row.duration_s == pytest.approx(5.3)
     assert row.completed_at is not None
-    assert [e.type for e in events() if e.shift_id == shift_id][-2:] == ["segment_created", "segment_completed"]
+    assert [e.type for e in events() if e.type.startswith("segment")] == ["segment_created", "segment_completed"]
 
 
 def test_segment_hooks_idempotent(local_client, shift_id):
@@ -289,7 +289,7 @@ def test_complete_without_create_still_records_segment(local_client, shift_id):
     [row] = segments()
     assert row.status == "complete" and row.duration_s == 12.5
     assert row.size_bytes is None  # file tidak ada di disk -> diberi peringatan, bukan dibuang
-    assert [e.type for e in events() if e.shift_id == shift_id][-2:] == ["segment_created_late", "segment_completed"]
+    assert [e.type for e in events() if e.type.startswith("segment")] == ["segment_created_late", "segment_completed"]
     assert "file tidak ditemukan" in events("segment_completed")[0].payload["warnings"][0]
 
 

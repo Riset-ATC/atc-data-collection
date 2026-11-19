@@ -44,10 +44,14 @@ class Settings(BaseSettings):
     display_tz: str = Field(default="Asia/Jakarta", alias="ATC_DISPLAY_TZ")
     min_free_disk_gb: float = Field(default=20.0, alias="ATC_MIN_FREE_DISK_GB")
     # Model shift (arsitektur §5, §17.5): 1 shift = 2 sesi × ATC_SESSION_MIN menit.
-    # Tukar subjek di 1 × nilai ini, auto-stop di 2 × nilai ini (dihitung sejak segmen pertama).
+    # Sesi 1 berakhir di menit ke-N (sejak segmen pertama); sesi 2 berjalan N menit sejak
+    # pergantian selesai, lalu auto-stop (keputusan 19/11).
     session_min: int = Field(default=60, gt=0, le=720, alias="ATC_SESSION_MIN")
     # Mode uji: izinkan durasi sesi dipercepat per shift; shift seperti itu diberi label uji.
     test_mode: bool = Field(default=False, alias="ATC_TEST_MODE")
+    # Masa pergantian operator di akhir sesi 1 (keputusan 19/11): sesi 2 dimulai saat peneliti
+    # menekan "Pergantian selesai", atau otomatis setelah batas ini (detik). Auto-stop = awal sesi 2 + N.
+    handover_timeout_s: int = Field(default=120, ge=10, le=1800, alias="ATC_HANDOVER_TIMEOUT_S")
 
     @field_validator("data_dir", "recordings_dir", "db_path", mode="after")
     @classmethod

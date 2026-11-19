@@ -298,3 +298,28 @@ ul.plain {
   color: var(--warn);
   border: 1px solid var(--warn);
 }
+
+.countdown {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--rec);
+  border-radius: 6px;
+}
+
+.handover {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.handover button {
+  white-space: nowrap;
+}

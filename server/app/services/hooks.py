@@ -8,7 +8,7 @@ Prinsip:
   `recording_segments.file_path` unik, dan status `complete` tidak ditimpa.
 - Shift dibaca dari path segmen (`<ATC_RECORDINGS_DIR>/<shift_id>/<meja>_<waktu>.mp4`),
   meja dari `MTX_PATH`. Cara ini lebih andal daripada menebak dari meja saja.
-- Mengisi `first_segment_at` dan menjalankan timer tukar/stop adalah tugas C7.
+- Segmen pertama shift yang sedang merekam memasang jadwal tukar & stop (C7, `lifecycle`).
 """
 
 from __future__ import annotations
@@ -221,7 +221,18 @@ def handle_segment_create(db: Session, settings: Settings, station_name: str, se
     ref, shift = _map_segment(db, settings, station, segment_path, "create")
     if shift is None or _existing_segment(db, ref.rel_path) is not None:
         return
-    _insert_segment(db, ref, shift, station, "segment_created")
+    segment = _insert_segment(db, ref, shift, station, "segment_created")
+    if segment is not None:
+        _start_timers(db, shift, segment)
+
+
+def _start_timers(db: Session, shift: Shift, segment: RecordingSegment) -> None:
+    """Segmen pertama shift yang merekam memasang jadwal tukar & stop (C7)."""
+    from app.services.lifecycle import mark_first_segment  # hindari impor melingkar
+
+    at = segment.file_start_at or segment.created_at
+    if mark_first_segment(db, shift, at, source="hook_segment_create"):
+        db.commit()
 
 
 def handle_segment_complete(
@@ -236,6 +247,8 @@ def handle_segment_complete(
         # Hook create terlewat (mis. FastAPI sedang restart): segmen tetap dicatat.
         _insert_segment(db, ref, shift, station, "segment_created_late")
         segment = _existing_segment(db, ref.rel_path)
+        if segment is not None:
+            _start_timers(db, shift, segment)
     if segment is None or segment.status == SegmentStatus.COMPLETE.value:
         return  # idempoten
 

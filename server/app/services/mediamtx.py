@@ -80,6 +80,17 @@ class MediaMTXClient:
             raise MediaMTXError(f"Gagal membaca path {name}: {self._error_detail(response)}")
         return response.json()
 
+    async def get_path_config(self, name: str) -> dict[str, Any]:
+        """Konfigurasi path yang sedang berlaku (mis. `record`, `recordPath`).
+
+        PATCH tidak ditulis ke file konfigurasi (spike C2): setelah MediaMTX restart,
+        `record` kembali `false`. Nilai ini dipakai untuk mendeteksi hal itu.
+        """
+        response = await self._request("GET", f"/v3/config/paths/get/{quote(name, safe='')}")
+        if response.status_code != 200:
+            raise MediaMTXError(f"Gagal membaca konfigurasi path {name}: {self._error_detail(response)}")
+        return response.json()
+
     async def patch_path_config(self, name: str, changes: dict[str, Any]) -> None:
         """Ubah konfigurasi path yang sedang berjalan (mis. record/recordPath; dipakai C7).
 

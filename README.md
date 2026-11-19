@@ -89,6 +89,8 @@ Migrasi `0002` (model shift) **menolak berjalan** bila tabel model lama (`partic
 - Cek: <http://127.0.0.1:8000/api/health>
 - Dokumentasi API: <http://127.0.0.1:8000/api/docs>. Di sana Anda bisa mencoba `POST /api/auth/login`; cookie tersimpan otomatis, lalu `GET /api/admin/system` bisa dipanggil.
 
+**Merekam (C7).** Di web admin: buat subjek → buat shift → buka detail shift → **Mulai shift**. Kedua meja merekam sekaligus. Di menit `ATC_SESSION_MIN` (default 60) sesi 1 berakhir dan muncul tombol **Pergantian selesai**: tekan saat operator sudah bertukar meja. Kalau tidak ditekan, sesi 2 dimulai otomatis setelah `ATC_HANDOVER_TIMEOUT_S` (default 120 detik). Rekaman tidak berhenti selama pergantian, dan berhenti otomatis `ATC_SESSION_MIN` menit setelah sesi 2 dimulai (kedua sesi sama panjang). Sebelum sesi 2 dimulai, waktu auto-stop ditampilkan sebagai perkiraan. Timer berjalan di server, jadi browser boleh ditutup. Untuk mencoba cepat, set `ATC_TEST_MODE=true` di `.env` lalu buat shift dengan durasi sesi 1 menit lewat API (`"session_duration_min": 1`); shift seperti itu diberi label MODE UJI. Hasil rekaman ada di `var/recordings/<shift_id>/` beserta `manifest.json`.
+
 ### 4. Frontend
 
 Di terminal lain:

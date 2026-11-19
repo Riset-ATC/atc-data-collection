@@ -4,7 +4,7 @@ Dokumen ini memecah Fase 1 menjadi unit kecil untuk ditinjau, di-commit, dan di-
 
 ## Cakupan
 
-Pipeline video saja: kamera USB di server → FFmpeg → MediaMTX → rekaman lokal dan live view → sesi, event, segmen, manifest, status melalui FastAPI dan web admin. Target Fedora; pengembangan Windows memakai kamera virtual. MediaMTX v1.21.3. PC ATC tidak disentuh. WiFi putus boleh menghilangkan live view sementara, tetapi rekaman lokal harus berlanjut. **Model shift (rev. 2026-11-19):** 1 shift = 2 sesi × 60 menit. Peneliti memulai shift dari satu dashboard admin, dan kedua meja mulai merekam. Di menit 60 server menukar subjek antar-meja secara otomatis tanpa menghentikan rekaman. Di menit 120 rekaman berhenti otomatis (dihitung sejak rekaman terbukti aktif); stop manual tetap tersedia. FastAPI menjadi backend induk (satu DB, satu login). Halaman tablet (KSS/SP7) dan PVT diambil dari branch `test-questionnaire` tanpa mengubah tampilannya, lalu backend-nya dipindah ke FastAPI di branch ini (K1–K3). Audio di branch audio. Pembagian kerja ada di arsitektur §18.
+Pipeline video saja: kamera USB di server → FFmpeg → MediaMTX → rekaman lokal dan live view → sesi, event, segmen, manifest, status melalui FastAPI dan web admin. Target Fedora; pengembangan Windows memakai kamera virtual. MediaMTX v1.21.3. PC ATC tidak disentuh. WiFi putus boleh menghilangkan live view sementara, tetapi rekaman lokal harus berlanjut. **Model shift (rev. 2026-11-19):** 1 shift = 2 sesi × 60 menit. Peneliti memulai shift dari satu dashboard admin, dan kedua meja mulai merekam. Di menit 60 sesi 1 berakhir dan masa pergantian operator dimulai tanpa menghentikan rekaman; sesi 2 dimulai saat peneliti klik "Pergantian selesai" (atau otomatis setelah batas waktu). Rekaman berhenti otomatis 60 menit setelah sesi 2 dimulai, sehingga kedua sesi 60 menit penuh; stop manual tetap tersedia. FastAPI menjadi backend induk (satu DB, satu login). Halaman tablet (KSS/SP7) dan PVT diambil dari branch `test-questionnaire` tanpa mengubah tampilannya, lalu backend-nya dipindah ke FastAPI di branch ini (K1–K3). Audio di branch audio. Pembagian kerja ada di arsitektur §18.
 
 ## Aturan review agent
 
@@ -59,11 +59,11 @@ Klien async `httpx2` (penerus `httpx`) ke Control API; status path; auth interna
 **Review:** tidak memblokir event loop; API hanya loopback; event hook divalidasi/idempotent dan dipetakan ke shift + meja dari path segmen; error terlihat jelas; pytest lulus.
 
 ### C7 — Lifecycle shift: rekam, tukar subjek, auto-stop (rev. 19/11)
-State machine shift (arsitektur §17.5): cek stream kedua meja/disk, PATCH `record:true` kedua meja (`recordPath` di `<shift_id>/`), **tukar subjek otomatis di menit 60 tanpa PATCH**, auto-stop di menit 120, stop manual, finalisasi, manifest per shift, **rekonsiliasi saat startup** (shift `recording`/`stopping` dicocokkan dengan MediaMTX + file di disk, timer tukar dan auto-stop dipasang ulang). Mode uji dengan durasi sesi dipercepat.
+State machine shift (arsitektur §17.5): cek stream kedua meja/disk, PATCH `record:true` kedua meja (`recordPath` di `<shift_id>/`), **akhir sesi 1 di menit 60 lalu masa pergantian operator (sesi 2 mulai saat peneliti klik "Pergantian selesai" atau otomatis setelah `ATC_HANDOVER_TIMEOUT_S`), tanpa PATCH**, auto-stop 60 menit setelah sesi 2 dimulai, stop manual, finalisasi, manifest per shift, **rekonsiliasi saat startup** (shift `recording`/`stopping` dicocokkan dengan MediaMTX + file di disk, timer tukar dan auto-stop dipasang ulang). Mode uji dengan durasi sesi dipercepat.
 
 **Aturan wajib:** timer mulai dari rekaman terkonfirmasi aktif/segmen pertama, bukan klik. Timer berjalan server-side walau browser admin ditutup. Stop manual dan otomatis menggunakan finalisasi yang sama. Status `stopping` bertahan sampai segmen akhir kedua meja dan manifest selesai. Request berulang aman/idempotent.
 
-**Review:** start ditolak bila prasyarat gagal; kegagalan PATCH di salah satu meja ditangani sesuai §17.5; shift uji 2 × 1 menit di kamera virtual menghasilkan rekaman menerus per meja tanpa jeda di menit 1, event `assignment_swapped`, dan auto-stop di menit 2; stop manual menyimpan waktu aktual; `stop_reason` tercatat; restart FastAPI saat rekam memulihkan timer dan status; manifest mencantumkan penugasan/event/segmen; finalisasi gagal tidak dilaporkan sukses; pytest lulus.
+**Review:** start ditolak bila prasyarat gagal; kegagalan PATCH di salah satu meja ditangani sesuai §17.5; shift uji 2 × 1 menit di kamera virtual menghasilkan rekaman menerus per meja tanpa jeda di menit 1, event `handover_started`, sesi 2 dimulai saat "Pergantian selesai" diklik atau batas waktu habis (`handover_completed`), dan auto-stop 1 menit setelah sesi 2 dimulai (kedua sesi sama panjang); stop manual menyimpan waktu aktual; `stop_reason` tercatat; restart FastAPI saat rekam memulihkan timer dan status; manifest mencantumkan penugasan/event/segmen; finalisasi gagal tidak dilaporkan sukses; pytest lulus.
 
 ### C8 — Dashboard admin
 Login, subjek, shift, kepala shift (hitung mundur tukar & auto-stop), dua kartu meja (subjek saat ini), WHEP, status, durasi, segmen, event, ruang disk, start/stop shift. Fitur dashboard peneliti branch kuesioner (tablet, KSS/SP7, PVT, ekspor) dilebur bertahap setelah logikanya tersedia di FastAPI.
@@ -114,7 +114,7 @@ Status yang disarankan: Belum mulai / Dikerjakan / Siap review / Lulus review / 
 | C4 | Siap review | `d577158` + perbaikan review | Docstring disesuaikan model tanpa login tablet; pembatas login tidak menumpuk entri IP; 72 tes lulus |
 | C5 | Siap review | (belum di-commit) | Migrasi `0002`, API & UI subjek/shift, 130 tes lulus |
 | C6 | Siap review | (belum di-commit) | Uji langsung dengan MediaMTX dev + kamera virtual; 164 tes lulus |
-| C7 | Belum mulai | | |
+| C7 | Siap review | (belum di-commit) | Uji E2E 2×1 menit dengan MediaMTX dev lulus; race jadwal ditemukan & diperbaiki; masa pergantian (klik/otomatis) diuji E2E; 189 tes lulus |
 | C8 | Belum mulai | | |
 | K1 | Belum mulai | | Port tablet & KSS/SP7 |
 | K2 | Belum mulai | | Port PVT |

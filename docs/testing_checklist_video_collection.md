@@ -2,7 +2,7 @@
 
 Jalankan setelah C1–C11 siap. Pengujian mode dev dan penerimaan Fedora dibedakan. Simpan bukti dan catatan; jangan tandai lulus hanya karena UI tampil.
 
-> **Model shift (rev. 2026-11-19):** 1 shift = 2 sesi × 60 menit. Start shift menyalakan rekaman kedua meja. Di menit 60 subjek ditukar otomatis tanpa menghentikan rekaman. Di menit 120 rekaman berhenti otomatis. Lihat arsitektur §5 dan §17.5.
+> **Model shift (rev. 2026-11-19):** 1 shift = 2 sesi × 60 menit. Start shift menyalakan rekaman kedua meja. Di menit 60 sesi 1 berakhir dan masa pergantian operator dimulai tanpa menghentikan rekaman. Sesi 2 berjalan 60 menit sejak pergantian selesai, lalu rekaman berhenti otomatis. Lihat arsitektur §5 dan §17.5.
 
 ## Data uji
 
@@ -33,9 +33,9 @@ Jalankan setelah C1–C11 siap. Pengujian mode dev dan penerimaan Fedora dibedak
 - [ ] B2. Buat subjek (`subject_id` dibuat sistem) dan shift `prepared` (subjek A → meja 1, B → meja 2); penugasan sesi 2 otomatis kebalikannya.
 - [ ] B3. Shift ditolak bila subjek yang sama dipilih untuk kedua meja, atau subjek tidak terdaftar.
 - [ ] B4. Start shift ditolak bila stream salah satu meja belum tersedia, disk di bawah ambang, atau ada shift lain yang sedang merekam.
-- [ ] B5. Start mencatat waktu server; timer tukar (menit 60) dan auto-stop (menit 120) dihitung dari segmen pertama, bukan klik.
-- [ ] B6. Uji tukar subjek dengan mode uji (mis. 2 × 1 menit): event `assignment_swapped` tercatat di menit 1, kartu meja menampilkan subjek baru, rekaman **tidak** berhenti.
-- [ ] B7. Uji auto-stop dengan mode uji, lalu verifikasi sekali dengan durasi penuh (2 × 60 menit) sebelum shift riset.
+- [ ] B5. Start mencatat waktu server; akhir sesi 1 (menit 60) dihitung dari segmen pertama, bukan klik; auto-stop = awal sesi 2 + 60 menit (sebelum itu tampil sebagai perkiraan).
+- [ ] B6. Uji masa pergantian dengan mode uji (mis. 2 × 1 menit): di menit 1 sesi 1 berakhir (`handover_started`) dan tombol "Pergantian selesai" muncul; klik tombol → sesi 2 mulai pada waktu klik (`handover_completed`, lama pergantian tercatat); ulangi tanpa klik → sesi 2 mulai otomatis setelah `ATC_HANDOVER_TIMEOUT_S`; rekaman **tidak** berhenti.
+- [ ] B7. Uji auto-stop dengan mode uji (sesi 1 dan sesi 2 sama panjang di manifest), lalu verifikasi sekali dengan durasi penuh (2 × 60 menit + pergantian) sebelum shift riset.
 - [ ] B8. Stop manual lebih awal bekerja (sebelum dan sesudah menit 60), menutup penugasan yang terbuka, dan menyimpan waktu aktual.
 - [ ] B9. Tutup/refresh browser admin setelah start: timer tukar, auto-stop, dan rekaman server tetap bekerja.
 - [ ] B10. Request start/stop berulang tidak menduplikasi finalisasi, event, file, atau manifest.
@@ -111,7 +111,7 @@ Tampilan halaman tablet (`/p/`) dan PVT (`/pvt/`) mengikuti branch kuesioner dan
 
 - [ ] K1. Tautan tablet per meja dibuka sekali; tablet tetap berfungsi lintas shift tanpa login ulang.
 - [ ] K2. Setelah Start shift, tablet tiap meja menampilkan subjek yang benar dan jadwal KSS/SP7 berjalan sesuai aturan branch kuesioner.
-- [ ] K3. Di menit 60, tablet otomatis melayani subjek baru di meja itu tanpa tindakan peneliti; jawaban sebelum dan sesudah tukar tercatat ke subjek yang benar.
+- [ ] K3. Selama masa pergantian tablet menampilkan layar tunggu; setelah sesi 2 dimulai (klik atau batas waktu), tablet melayani subjek baru di meja itu; jawaban sebelum dan sesudah pergantian tercatat ke subjek yang benar.
 - [ ] K4. Tunda, reminder, dan slot terlewat tercatat dengan status dan waktu server yang benar.
 - [ ] K5. Tablet putus WiFi lalu kembali: status pulih, tanpa form menumpuk; slot selama terputus tercatat sesuai aturan.
 - [ ] K6. Akhir shift (auto-stop atau manual): form yang belum dimulai menjadi `MISSED`, yang sedang diisi diberi masa tenggang sesuai aturan.
@@ -120,7 +120,7 @@ Tampilan halaman tablet (`/p/`) dan PVT (`/pvt/`) mengikuti branch kuesioner dan
 
 ## H. Penerimaan lapangan
 
-- [ ] H1. Satu shift dua kamera penuh (2 × 60 menit) pada setup lapangan, termasuk tukar subjek di menit 60.
+- [ ] H1. Satu shift dua kamera penuh (2 × 60 menit) pada setup lapangan, termasuk masa pergantian di menit 60; catat lama pergantian sebenarnya untuk menilai `ATC_HANDOVER_TIMEOUT_S`.
 - [ ] H2. Soak tambahan sesuai kebutuhan; target desain dua kamera serentak, cadangan hingga 4 jam.
 - [ ] H3. Admin/tablet di WiFi lokasi; putus-pulihkan WiFi dan pastikan rekaman aman.
 - [ ] H4. Satu shift stop manual dan satu auto-stop; file, event, penugasan, durasi, manifest benar.
@@ -132,8 +132,8 @@ Tampilan halaman tablet (`/p/`) dan PVT (`/pvt/`) mengikuti branch kuesioner dan
 ## Kriteria lulus
 
 - Tidak ada kehilangan rekaman tanpa terdeteksi; gangguan punya event/gap yang bisa ditinjau.
-- Tukar subjek di menit 60 tidak memutus rekaman dan tercatat tepat.
-- Stop manual dan auto-stop di menit 120 menghasilkan finalisasi yang benar.
+- Masa pergantian di menit 60 tidak memutus rekaman; akhir sesi 1 dan awal sesi 2 tercatat tepat.
+- Stop manual dan auto-stop (60 menit setelah sesi 2 dimulai) menghasilkan finalisasi yang benar.
 - WiFi monitoring terputus tidak menghentikan rekaman lokal.
 - Segmen dapat diputar dan dipetakan ke shift, meja, dan subjek yang tepat.
 - Dua Obsbot berjalan serentak di Fedora pada target yang disepakati dan kualitasnya diterima tim analisis.
