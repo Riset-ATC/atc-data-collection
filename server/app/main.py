@@ -13,7 +13,7 @@ from sqlalchemy.exc import OperationalError
 from app import __version__
 from app.auth import LoginRateLimiter
 from app.config import get_settings
-from app.routers import admin, auth, system
+from app.routers import admin, auth, shifts, system
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +42,8 @@ def create_app() -> FastAPI:
     app.include_router(system.router)
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(shifts.router)
+    app.include_router(shifts.events_router)
     return app
 
 

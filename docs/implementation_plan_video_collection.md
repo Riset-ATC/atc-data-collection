@@ -112,7 +112,7 @@ Status yang disarankan: Belum mulai / Dikerjakan / Siap review / Lulus review / 
 | C2 | Lulus review | `9afa3b9` | Spike PATCH: desain per sesi dipakai (arsitektur §5) |
 | C3 | Lulus review | `c0dbe99` | |
 | C4 | Siap review | `d577158` + perbaikan review | Docstring disesuaikan model tanpa login tablet; pembatas login tidak menumpuk entri IP; 72 tes lulus |
-| C5 | Belum mulai | | |
+| C5 | Siap review | (belum di-commit) | Migrasi `0002`, API & UI subjek/shift, 130 tes lulus |
 | C6 | Belum mulai | | |
 | C7 | Belum mulai | | |
 | C8 | Belum mulai | | |

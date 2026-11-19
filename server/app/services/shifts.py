@@ -1,0 +1,247 @@
+"""Shift & penugasan meja (C5; arsitektur §5, §8, §17.5).
+
+1 shift = 2 sesi × `session_duration_min` menit di kedua meja. Saat shift dibuat,
+peneliti menentukan subjek untuk tiap meja di sesi 1; sesi 2 dibuat otomatis
+sebagai kebalikannya (operator bertukar meja). Start, tukar subjek di menit N,
+dan stop dikerjakan di C7.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from threading import Lock
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
+
+from app.config import Settings
+from app.models import (
+    OPEN_STATUSES,
+    SESSIONS_PER_SHIFT,
+    EventSource,
+    SessionEvent,
+    Shift,
+    ShiftAssignment,
+    ShiftStatus,
+    Station,
+    Subject,
+    new_shift_id,
+)
+from app.services.events import record_event
+from app.services.stations import sync_stations
+
+# Durasi sesi yang boleh dipakai di mode uji (menit).
+TEST_DURATION_RANGE = (1, 240)
+_MAX_ID_ATTEMPTS = 5
+
+# Satu worker Uvicorn (arsitektur §17.1): kunci proses cukup untuk membuat cek
+# "subjek belum dipakai shift lain" + insert menjadi satu langkah atomik.
+_create_lock = Lock()
+
+
+class ShiftError(Exception):
+    """Kesalahan yang ditampilkan ke peneliti. `status` mengikuti kode HTTP."""
+
+    status = 400
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+class ShiftNotFound(ShiftError):
+    status = 404
+
+
+class ShiftConflict(ShiftError):
+    status = 409
+
+
+class ShiftInvalid(ShiftError):
+    status = 422
+
+
+def _load_options():
+    return (
+        selectinload(Shift.assignments).selectinload(ShiftAssignment.station),
+        selectinload(Shift.assignments).selectinload(ShiftAssignment.subject),
+    )
+
+
+def list_shifts(db: Session, status: ShiftStatus | None = None) -> list[Shift]:
+    query = select(Shift).options(*_load_options()).order_by(Shift.created_at.desc(), Shift.shift_id)
+    if status is not None:
+        query = query.where(Shift.status == status.value)
+    return list(db.scalars(query))
+
+
+def get_shift(db: Session, shift_id: str) -> Shift:
+    shift = db.scalars(select(Shift).options(*_load_options()).where(Shift.shift_id == shift_id)).first()
+    if shift is None:
+        raise ShiftNotFound(f"Shift {shift_id} tidak ditemukan")
+    return shift
+
+
+def list_shift_events(db: Session, shift_id: str) -> list[SessionEvent]:
+    get_shift(db, shift_id)
+    return list(
+        db.scalars(select(SessionEvent).where(SessionEvent.shift_id == shift_id).order_by(SessionEvent.id))
+    )
+
+
+def configured_stations(db: Session, settings: Settings) -> list[Station]:
+    """Meja dari `ATC_STATIONS`, disinkronkan ke database (meja lama tidak dihapus)."""
+    return sync_stations(db, settings.stations)
+
+
+def _resolve_duration(settings: Settings, requested: int | None) -> tuple[int, bool]:
+    """Durasi sesi + penanda uji. Durasi selain ATC_SESSION_MIN hanya boleh di mode uji."""
+    if requested is None or requested == settings.session_min:
+        return settings.session_min, False
+    if not settings.test_mode:
+        raise ShiftInvalid(
+            f"Durasi sesi ditetapkan {settings.session_min} menit. "
+            "Durasi lain hanya boleh di mode uji (ATC_TEST_MODE=true)."
+        )
+    low, high = TEST_DURATION_RANGE
+    if not low <= requested <= high:
+        raise ShiftInvalid(f"Durasi sesi mode uji harus {low}–{high} menit")
+    return requested, True
+
+
+def _subjects_in_open_shifts(db: Session, subject_ids: list[str]) -> dict[str, str]:
+    rows = db.execute(
+        select(ShiftAssignment.subject_id, Shift.shift_id)
+        .join(Shift, Shift.shift_id == ShiftAssignment.shift_id)
+        .where(ShiftAssignment.subject_id.in_(subject_ids))
+        .where(Shift.status.in_([s.value for s in OPEN_STATUSES]))
+    )
+    return {subject_id: shift_id for subject_id, shift_id in rows}
+
+
+def create_shift(
+    db: Session,
+    settings: Settings,
+    *,
+    label: str,
+    assignments: dict[str, str],
+    note: str | None = None,
+    session_duration_min: int | None = None,
+) -> Shift:
+    """Buat shift `prepared` beserta penugasan sesi 1 dan sesi 2 (kebalikannya).
+
+    `assignments` = {nama meja: subject_id} untuk sesi 1.
+    """
+    stations = configured_stations(db, settings)
+    if len(stations) != SESSIONS_PER_SHIFT:
+        raise ShiftInvalid(
+            f"Model shift membutuhkan tepat {SESSIONS_PER_SHIFT} meja; konfigurasi ATC_STATIONS "
+            f"berisi {len(stations)}."
+        )
+    names = [s.name for s in stations]
+    if set(assignments) != set(names):
+        raise ShiftInvalid(f"Isi subjek untuk setiap meja: {', '.join(names)}")
+    subject_ids = [assignments[name].strip().upper() for name in names]
+    if len(set(subject_ids)) != len(subject_ids):
+        raise ShiftInvalid("Satu subjek tidak boleh berada di dua meja sekaligus")
+
+    duration, test_mode = _resolve_duration(settings, session_duration_min)
+
+    with _create_lock:
+        known = set(db.scalars(select(Subject.subject_id).where(Subject.subject_id.in_(subject_ids))))
+        unknown = [s for s in subject_ids if s not in known]
+        if unknown:
+            raise ShiftInvalid(f"Subjek tidak terdaftar: {', '.join(unknown)}")
+        busy = _subjects_in_open_shifts(db, subject_ids)
+        if busy:
+            detail = ", ".join(f"{subj} (shift {shift})" for subj, shift in busy.items())
+            raise ShiftConflict(f"Subjek masih terdaftar di shift yang belum selesai: {detail}")
+
+        for _ in range(_MAX_ID_ATTEMPTS):
+            try:
+                shift = Shift(
+                    shift_id=new_shift_id(),
+                    label=label,
+                    note=note,
+                    status=ShiftStatus.PREPARED.value,
+                    session_duration_min=duration,
+                    sessions_per_shift=SESSIONS_PER_SHIFT,
+                    test_mode=test_mode,
+                )
+            except ValueError as exc:  # validasi label/catatan
+                raise ShiftInvalid(str(exc)) from exc
+            # Sesi 1 sesuai pilihan peneliti; sesi 2 = subjek bertukar meja.
+            session_subjects = {1: subject_ids, 2: list(reversed(subject_ids))}
+            for seq, subjects in session_subjects.items():
+                for station, subject_id in zip(stations, subjects, strict=True):
+                    shift.assignments.append(
+                        ShiftAssignment(seq=seq, station_id=station.id, subject_id=subject_id)
+                    )
+            db.add(shift)
+            record_event(
+                db,
+                type="shift_created",
+                source=EventSource.ADMIN,
+                shift_id=shift.shift_id,
+                payload={
+                    "label": shift.label,
+                    "session_duration_min": duration,
+                    "test_mode": test_mode,
+                    "assignments": {
+                        str(seq): dict(zip(names, subjects, strict=True))
+                        for seq, subjects in session_subjects.items()
+                    },
+                },
+            )
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()  # tabrakan shift_id acak (sangat jarang): coba ID lain
+                continue
+            return get_shift(db, shift.shift_id)
+    raise RuntimeError("Gagal membuat shift_id unik")
+
+
+def cancel_shift(db: Session, shift_id: str) -> Shift:
+    """Batalkan shift yang belum direkam. Subjeknya bebas dipakai shift lain."""
+    shift = get_shift(db, shift_id)
+    if shift.status == ShiftStatus.CANCELLED.value:
+        return shift  # idempoten
+    if shift.status != ShiftStatus.PREPARED.value:
+        raise ShiftConflict(f"Shift berstatus {shift.status}; hanya shift prepared yang bisa dibatalkan")
+    shift.status = ShiftStatus.CANCELLED.value
+    record_event(db, type="shift_cancelled", source=EventSource.ADMIN, shift_id=shift.shift_id)
+    db.commit()
+    return shift
+
+
+def add_external_event(
+    db: Session,
+    settings: Settings,
+    shift_id: str,
+    *,
+    type: str,
+    station: str | None = None,
+    payload: dict | None = None,
+    client_ts: datetime | None = None,
+) -> SessionEvent:
+    """Event generik dari modul lain (mis. audio) dengan waktu server (arsitektur §13, §18)."""
+    shift = get_shift(db, shift_id)
+    station_id = None
+    if station is not None:
+        by_name = {s.name: s for s in configured_stations(db, settings)}
+        if station not in by_name:
+            raise ShiftInvalid(f"Meja {station} tidak dikenal")
+        station_id = by_name[station].id
+    event = record_event(
+        db,
+        type=type,
+        source=EventSource.EXTERNAL,
+        shift_id=shift.shift_id,
+        station_id=station_id,
+        payload=payload,
+        client_ts=client_ts,
+    )
+    db.commit()
+    return event

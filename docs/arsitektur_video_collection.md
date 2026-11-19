@@ -40,7 +40,7 @@ Label yang dipakai:
 | PVT | Halaman web dalam repo ini, dikerjakan **di luar jam rekaman**: sebelum shift dimulai dan sesudah shift selesai. PVT akhir shift boleh memakai perangkat peneliti (mis. HP) karena tablet dipakai shift berikutnya. PVT tidak menentukan start/stop. Hasilnya terhubung ke video lewat `subject_id` + shift |
 | Kepemilikan (rev. 19/11) | **Backend induk = FastAPI** (satu DB, satu login, satu deploy). **Seluruh sistem dikembangkan pemilik proyek di branch ini:** pipeline video, subjek, shift, dashboard admin, serta logika kuesioner/PVT yang dipindah dari Node. Kode branch `test-questionnaire` (dibuat anggota tim yang nantinya memegang model & labeling) menjadi **referensi**. Tujuannya agar kedua branch cocok saat di-merge ke `main`. **Yang disesuaikan ke video collection hanya sisi admin** (subjek, shift, pengelolaan tablet, start/stop, login, dashboard, tautan rekaman). **Semua yang berhubungan dengan tablet/PVT tetap mengikuti branch kuesioner**, baik tampilan maupun perilakunya (jadwal KSS/SP7, reminder, tunda, alur PVT). Arah utama tetap mengikuti dokumen ini serta referensi PLTU & multimodal (§18) |
 | AI tracking Obsbot | **ON**, agar kamera mengikuti wajah operator |
-| Audio | Dikerjakan anggota tim lain, desain bebas, di **branch terpisah** repo ini (§13) |
+| Audio | **Kemungkinan batal, belum final (19/11).** Bila jadi: dikerjakan anggota tim lain di branch terpisah (§13) |
 | Repo | **Satu repo (monorepo, repo ini)**: server + web admin + web tablet |
 | Jaringan | Laptop admin & tablet memakai **WiFi lokasi** |
 | Stack | FastAPI + SQLite + React/Vite, **MediaMTX v1.21.3**, Caddy (HTTPS) |
@@ -59,7 +59,7 @@ Di luar scope (TRL 5): model ML, training, inferensi, dashboard prediksi.
 |---|---|---|
 | **Fase 1 — fokus sekarang** | Pipeline video lengkap: capture kamera, rekam, live view admin, sesi & start/stop, event log, timestamp | Dikerjakan |
 | Kuesioner & PVT | Halaman tablet (KSS, SP7) dan halaman PVT | Tampilan diambil dari branch `test-questionnaire`; backend dipindah ke FastAPI di branch ini (K1–K3, §18) |
-| Modul terpisah | Audio collection | Dikerjakan anggota tim lain di branch terpisah (§13) |
+| Modul terpisah | Audio collection | Kemungkinan batal, belum final (§13) |
 
 ### Mengapa tidak meniru pola PLTU apa adanya
 
@@ -465,15 +465,16 @@ Subjek **tidak** dipakai sebagai nama folder, karena satu file meja berisi dua s
 | `admin_account` | **satu akun bersama** (username + hash password Argon2) — dibuat lewat CLI *(tetap)* |
 | `subjects` | `subject_id` (`SUB-XXXXXX`, anonim, permanen lintas shift), `note` non-PII *(menggantikan `participants`)* |
 | `stations` | `meja1`/`meja2` ↔ port USB ↔ path MediaMTX *(tetap)* |
-| `shifts` | label, status (`prepared`/`recording`/`stopping`/`finalized`/`cancelled`/`error`), `session_duration_min` (60), `sessions_per_shift` (2), `start_requested_at`, `first_segment_at`, `swap_at`, `auto_stop_at`, `stop_requested_at`, `finalized_at`, `stop_reason`, `recording_dir` *(menggantikan `sessions`)* |
+| `shifts` | `shift_id` (`SH-XXXXXXXX`, Crockford base32 seperti branch kuesioner), label, catatan, `test_mode`, status (`prepared`/`recording`/`stopping`/`finalized`/`cancelled`/`error`), `session_duration_min` (60), `sessions_per_shift` (2), `start_requested_at`, `first_segment_at`, `swap_at`, `auto_stop_at`, `stop_requested_at`, `finalized_at`, `stop_reason`, `recording_dir` *(menggantikan `sessions`)* |
 | `shift_assignments` | `shift_id`, `seq` (1/2), meja, `subject_id`, `starts_at`, `ends_at`. Seq 2 = kebalikan seq 1 dan dibuat otomatis saat shift dibuat. Unik: (shift, seq, meja) dan (shift, seq, subjek) |
 | `session_events` | `shift_id`, meja, `type`, `server_ts` (UTC, µs), `source` (admin/mediamtx/tablet/system/external), `payload` JSON |
 | `recording_segments` | `shift_id`, meja, path file, waktu mulai, durasi, ukuran, status |
 
 Aturan penting (ditegakkan di database, seperti C3):
 
-- maksimal satu shift `recording`/`stopping` pada satu waktu (kedua meja dipakai bersama);
+- maksimal satu shift `recording`/`stopping` pada satu waktu (kedua meja dipakai bersama). **[Fakta C5]** Ditegakkan lewat kolom `recording_lock` yang unik dan terikat ke status oleh CHECK;
 - satu subjek tidak boleh berada di dua meja pada seq yang sama;
+- satu subjek tidak boleh terdaftar di dua shift yang belum selesai (`prepared`/`recording`/`stopping`). **[Fakta C5]** Ditegakkan di service karena melibatkan dua tabel;
 - penugasan tidak bisa diubah setelah shift `recording`.
 
 **Tablet dan kuesioner (dipindah dari branch kuesioner ke DB yang sama di K1–K2; §18).** **[Fakta]** Branch kuesioner saat ini punya `tablets`, `station_tokens`, `session_participants`, `assessments` (KSS 1–9, SP7 1–7, status DUE/DEFERRED/IN_PROGRESS/SUBMITTED/MISSED/INCOMPLETE), `reminders`, `pvt_results`, `pvt_trials`, `pvt_access_codes`, `device_tokens`, `audit_events` (`origin/test-questionnaire:migrations/*.sql`). **[Usulan]** Saat dipindah ke Alembic, **tablet diikat ke meja** (`stations`). Penghuni tablet = penugasan aktif meja itu, sehingga tukar subjek di menit 60 otomatis berlaku juga untuk kuesioner tanpa langkah "tukar tablet" manual.
@@ -575,6 +576,8 @@ Semua jeda punya timestamp server, sehingga saat labeling diketahui persis bagia
 ---
 
 ## 13. Titik integrasi modul audio
+
+> **Status 19/11:** audio kemungkinan batal, tetapi belum final. Tidak ada pekerjaan khusus audio di branch video. Endpoint event generik `POST /api/shifts/{id}/events` (C5) tetap dipertahankan karena tidak khusus audio; untuk sementara wajib login admin.
 
 **[Keputusan]** Audio collection dikerjakan anggota tim lain dengan desain bebas, dan kodenya masuk repo ini di branch terpisah.
 
@@ -843,11 +846,12 @@ stateDiagram-v2
 | `GET /api/auth/me` | → `{username, role}` (cek status login) |
 | `GET /api/time` | → `{t1, t2}` (UTC ms; dipakai juga oleh tablet nanti) |
 | `GET/POST /api/admin/subjects` | `{note?}` → `{subject_id: "SUB-XXXXXX", ...}` |
-| `GET/POST /api/admin/shifts` | `{label, assignments: {meja1: subject_id, meja2: subject_id}, session_duration_min?}` → shift `prepared` + penugasan seq 1 & 2 |
+| `GET/POST /api/admin/shifts` | `{label, note?, assignments: {meja1: subject_id, meja2: subject_id}, session_duration_min?}` → shift `prepared` + penugasan seq 1 & 2. `GET ?status=` untuk filter. `session_duration_min` selain `ATC_SESSION_MIN` hanya diterima di mode uji (shift diberi `test_mode`) |
 | `GET /api/admin/shifts/{id}` | → detail, status, penugasan, `swap_at`, `auto_stop_at` |
-| `POST /api/admin/shifts/{id}/start` · `/stop` · `/cancel` | → status baru / error berisi alasan (mis. "stream meja1 belum tersedia") |
+| `POST /api/admin/shifts/{id}/cancel` | → `cancelled` (hanya dari `prepared`; idempoten) — C5 |
+| `POST /api/admin/shifts/{id}/start` · `/stop` (C7) | → status baru / error berisi alasan (mis. "stream meja1 belum tersedia") |
 | `GET /api/admin/shifts/{id}/events` · `/segments` · `/manifest` | → daftar / file JSON |
-| `GET /api/admin/stations` | → per meja: `available`, subjek saat ini, shift aktif, durasi, segmen, `inboundBytes`, FPS terukur |
+| `GET /api/admin/stations` | C5: `{name, label}` dari `ATC_STATIONS`. Mulai C6 ditambah per meja: `available`, subjek saat ini, shift aktif, durasi, segmen, `inboundBytes`, FPS terukur |
 | `GET /api/admin/system` | → disk, versi, jam server |
 | `GET /api/admin/events?after_id=` | → event terbaru untuk panel |
 | `POST /api/admin/live-token` | → `{token, expires_at}` untuk WHEP |

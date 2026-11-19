@@ -8,7 +8,7 @@ Dokumen acuan:
 - [`docs/implementation_plan_video_collection.md`](docs/implementation_plan_video_collection.md) — tahapan C1–C11
 - [`docs/testing_checklist_video_collection.md`](docs/testing_checklist_video_collection.md) — checklist pengujian
 
-> Status: C1–C3 selesai. **C4 (login admin)** kodenya sudah ada tetapi belum di-commit. Desain direvisi 2026-11-19 ke **model shift** (1 shift = 2 sesi × 60 menit, subjek ditukar otomatis di menit 60, rekaman menerus per meja); kode masih memakai model lama sampai C5.
+> Status: C1–C4 selesai. **C5 (subjek & shift prepared) siap review.** Desain direvisi 2026-11-19 ke **model shift** (1 shift = 2 sesi × 60 menit, subjek ditukar otomatis di menit 60, rekaman menerus per meja); mulai C5 kode memakai model ini (migrasi `0002`).
 >
 > FastAPI menjadi backend induk (satu DB, satu login, satu dashboard admin). Halaman tablet (KSS/SP7) dan PVT diambil dari branch `test-questionnaire` tanpa mengubah tampilannya, dan backend-nya dipindah ke FastAPI (K1–K3); lihat arsitektur §18.
 
@@ -81,6 +81,8 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 **Akun admin.** Hanya ada satu akun bersama, dan sandinya disimpan sebagai hash Argon2id. Perintah `python -m app.cli set-admin-password` juga dipakai untuk mengganti sandi atau username (`--username`). Setiap kali sandi diganti, semua sesi login lama otomatis tidak berlaku. Login berlaku `ATC_SESSION_HOURS` jam (default 12) lewat cookie `HttpOnly`. Setelah 10 kali gagal login dari IP yang sama, login diblokir selama 15 menit.
 
 Database **tidak** dimigrasikan otomatis oleh aplikasi. Setelah menarik perubahan yang berisi migrasi baru, jalankan lagi `alembic upgrade head`. Status skema terlihat di `/api/health` (`database.status`) dan di halaman admin. Setelah mengubah `app/models.py`, buat migrasi dengan `alembic revision --autogenerate -m "..."`, tinjau hasilnya, lalu pastikan `alembic check` bersih.
+
+Migrasi `0002` (model shift) **menolak berjalan** bila tabel model lama (`participants`, `sessions`, `session_events`, `recording_segments`) masih berisi data, karena datanya tidak bisa dipetakan otomatis ke subjek/shift. Begitu pula downgrade-nya.
 
 - Cek: <http://127.0.0.1:8000/api/health>
 - Dokumentasi API: <http://127.0.0.1:8000/api/docs>. Di sana Anda bisa mencoba `POST /api/auth/login`; cookie tersimpan otomatis, lalu `GET /api/admin/system` bisa dipanggil.

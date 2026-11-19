@@ -1,9 +1,11 @@
+import io
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -56,3 +58,49 @@ def migrated_engine(db_path: Path) -> Iterator[Engine]:
 def db(migrated_engine: Engine) -> Iterator[Session]:
     with sessionmaker(bind=migrated_engine, expire_on_commit=False)() as session:
         yield session
+
+
+# ---- Aplikasi + login admin (dipakai test API) ------------------------------
+
+SECRET = "s" * 48
+PASSWORD = "sandi-rahasia-123"
+
+
+@pytest.fixture
+def app_db(monkeypatch):
+    """Database aplikasi (sesuai settings) yang sudah dimigrasikan + secret key."""
+    from app.config import get_settings
+
+    monkeypatch.setenv("ATC_SECRET_KEY", SECRET)
+    get_settings.cache_clear()
+    command.upgrade(alembic_config(get_settings().resolved_db_path), "head")
+
+
+@pytest.fixture
+def client(app_db) -> TestClient:
+    from app.main import create_app
+
+    return TestClient(create_app())
+
+
+def run_cli(monkeypatch, argv: list[str], stdin: str = "") -> int:
+    from app import cli
+
+    monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
+    return cli.main(argv)
+
+
+@pytest.fixture
+def admin(app_db, monkeypatch) -> None:
+    assert run_cli(monkeypatch, ["set-admin-password", "--password-stdin"], PASSWORD + "\n") == 0
+
+
+def login(client: TestClient, username: str = "admin", password: str = PASSWORD):
+    return client.post("/api/auth/login", json={"username": username, "password": password})
+
+
+@pytest.fixture
+def admin_client(client, admin) -> TestClient:
+    """Klien yang sudah login sebagai admin."""
+    assert login(client).status_code == 200
+    return client

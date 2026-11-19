@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import io
 import time
 
 import pytest
-from alembic import command
 from fastapi.testclient import TestClient
 from itsdangerous import TimestampSigner
 from sqlalchemy.orm import Session
@@ -25,38 +23,7 @@ from app.security import (
     read_token,
     verify_password,
 )
-from tests.conftest import alembic_config
-
-SECRET = "s" * 48
-PASSWORD = "sandi-rahasia-123"
-
-
-@pytest.fixture
-def app_db(monkeypatch):
-    """Database aplikasi (sesuai settings) yang sudah dimigrasikan + secret key."""
-    monkeypatch.setenv("ATC_SECRET_KEY", SECRET)
-    get_settings.cache_clear()
-    command.upgrade(alembic_config(get_settings().resolved_db_path), "head")
-
-
-@pytest.fixture
-def client(app_db) -> TestClient:
-    return TestClient(create_app())
-
-
-def run_cli(monkeypatch, argv: list[str], stdin: str = "") -> int:
-    monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
-    return cli.main(argv)
-
-
-@pytest.fixture
-def admin(app_db, monkeypatch) -> None:
-    assert run_cli(monkeypatch, ["set-admin-password", "--password-stdin"], PASSWORD + "\n") == 0
-
-
-def login(client: TestClient, username: str = "admin", password: str = PASSWORD):
-    return client.post("/api/auth/login", json={"username": username, "password": password})
-
+from tests.conftest import PASSWORD, SECRET, login, run_cli
 
 def admin_row() -> AdminAccount:
     with Session(get_engine()) as db:

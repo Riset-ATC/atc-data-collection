@@ -25,8 +25,8 @@ function DatabaseBadge({ db }: { db: DatabaseStatus }) {
   return <span className="error">Error ({db.detail})</span>
 }
 
-// Halaman awal admin (C1–C2): status server, jam server, dan live view tiap meja.
-// Login, sesi, dan kontrol rekaman menyusul (C4–C8).
+// Halaman Monitor (sementara): status server, jam server, dan live view tiap meja.
+// Kepala shift dan kontrol rekaman menyusul (C7–C8). Header & login ada di AdminLayout.
 export default function AdminHome() {
   const [health, setHealth] = useState<Health | null>(null)
   const [uiConfig, setUiConfig] = useState<UiConfig | null>(null)
@@ -66,12 +66,7 @@ export default function AdminHome() {
   const tz = uiConfig?.display_tz ?? 'Asia/Jakarta'
 
   return (
-    <div className="page">
-      <header className="header">
-        <h1>ATC Video Collection</h1>
-        <span className="muted">Panel peneliti</span>
-      </header>
-
+    <>
       <section className="card">
         <h2>Status server</h2>
         {error && <p className="error">Tidak dapat terhubung ke server: {error}</p>}
@@ -109,6 +104,6 @@ export default function AdminHome() {
           </p>
         </section>
       )}
-    </div>
+    </>
   )
 }
