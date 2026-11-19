@@ -9,3 +9,5 @@ alembic==1.20.1
 # Login admin (C4): hash sandi Argon2id + cookie sesi bertanda tangan
 argon2-cffi==25.1.0
 itsdangerous==2.2.0
+# Klien async Control API MediaMTX (C6). httpx2 = penerus httpx (juga dipakai TestClient).
+httpx2==2.16.0

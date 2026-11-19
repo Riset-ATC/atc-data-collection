@@ -6,16 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.models import SessionEvent, Shift, Station, Subject
-
-
-class StationOut(BaseModel):
-    name: str
-    label: str
-
-    @classmethod
-    def of(cls, station: Station) -> StationOut:
-        return cls(name=station.name, label=station.label)
+from app.models import SessionEvent, Shift, Subject
 
 
 class SubjectOut(BaseModel):

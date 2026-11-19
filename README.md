@@ -53,13 +53,15 @@ Unduh MediaMTX v1.21.3 (SHA-256 diverifikasi otomatis) ke `bin/` (di-ignore git)
 python tools/fetch_mediamtx.py
 ```
 
+Mulai C6, MediaMTX menanyakan izin publish/baca ke FastAPI dan mengirim hook ke FastAPI, jadi **backend (langkah 3) harus berjalan di `127.0.0.1:8000`**. Urutan menyalakan bebas: bila FastAPI belum siap, publish kamera virtual ditolak lalu dicoba ulang otomatis.
+
 Jalankan **dari akar repo** (`recordPath` relatif terhadap direktori kerja):
 
 ```bash
 bin/mediamtx/v1.21.3/mediamtx.exe deploy/mediamtx.dev.yml      # Windows
 ```
 
-Dua meja (`meja1`, `meja2`) langsung publish dari kamera virtual FFmpeg (`testsrc2` 848×480@30 + overlay nama meja, jam, dan nomor frame). Rekaman **mati** sampai dinyalakan per sesi (C7). Pada run pertama Windows mungkin menampilkan prompt firewall untuk `mediamtx.exe` (UDP 8189 untuk media WebRTC); izinkan untuk jaringan privat.
+Dua meja (`meja1`, `meja2`) langsung publish dari kamera virtual FFmpeg (`testsrc2` 848×480@30 + overlay nama meja, jam, dan nomor frame). Rekaman **mati** sampai dinyalakan per shift (C7). Live view di web admin memakai token berumur pendek dari `/api/admin/live-token` (C6). Pada run pertama Windows mungkin menampilkan prompt firewall untuk `mediamtx.exe` (UDP 8189 untuk media WebRTC); izinkan untuk jaringan privat.
 
 Port (dev): RTSP `127.0.0.1:8554`, WHEP `127.0.0.1:8889`, Control API `127.0.0.1:9997`, ICE UDP `:8189`.
 

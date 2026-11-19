@@ -54,7 +54,7 @@ Skema disusun agar tabel kuesioner (K1) bisa menempel lewat FK ke `subjects`/`sh
 **Review:** validasi duplikasi dan bentrok di backend (subjek ganda dalam satu seq, shift ganda yang merekam); refresh/restart tidak menghilangkan data; aksi penting masuk event log; migrasi `0002` upgrade/downgrade lulus; pytest lulus.
 
 ### C6 — Integrasi MediaMTX dan hooks
-Klien async `httpx` ke Control API; status path; auth internal; hook available/unavailable, segment create/complete.
+Klien async `httpx2` (penerus `httpx`) ke Control API; status path; auth internal; hook available/unavailable, segment create/complete.
 
 **Review:** tidak memblokir event loop; API hanya loopback; event hook divalidasi/idempotent dan dipetakan ke shift + meja dari path segmen; error terlihat jelas; pytest lulus.
 
@@ -113,7 +113,7 @@ Status yang disarankan: Belum mulai / Dikerjakan / Siap review / Lulus review / 
 | C3 | Lulus review | `c0dbe99` | |
 | C4 | Siap review | `d577158` + perbaikan review | Docstring disesuaikan model tanpa login tablet; pembatas login tidak menumpuk entri IP; 72 tes lulus |
 | C5 | Siap review | (belum di-commit) | Migrasi `0002`, API & UI subjek/shift, 130 tes lulus |
-| C6 | Belum mulai | | |
+| C6 | Siap review | (belum di-commit) | Uji langsung dengan MediaMTX dev + kamera virtual; 164 tes lulus |
 | C7 | Belum mulai | | |
 | C8 | Belum mulai | | |
 | K1 | Belum mulai | | Port tablet & KSS/SP7 |

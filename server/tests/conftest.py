@@ -76,11 +76,25 @@ def app_db(monkeypatch):
     command.upgrade(alembic_config(get_settings().resolved_db_path), "head")
 
 
+def offline_mediamtx():
+    """MediaMTX tiruan yang selalu gagal dihubungi: test tidak boleh menyentuh MediaMTX asli."""
+    import httpx2
+
+    from app.services.mediamtx import MediaMTXClient
+
+    def refuse(request):
+        raise httpx2.ConnectError("MediaMTX tidak dipakai dalam test ini")
+
+    return MediaMTXClient("http://mediamtx.test", transport=httpx2.MockTransport(refuse))
+
+
 @pytest.fixture
 def client(app_db) -> TestClient:
     from app.main import create_app
 
-    return TestClient(create_app())
+    app = create_app()
+    app.state.mediamtx = offline_mediamtx()
+    return TestClient(app)
 
 
 def run_cli(monkeypatch, argv: list[str], stdin: str = "") -> int:

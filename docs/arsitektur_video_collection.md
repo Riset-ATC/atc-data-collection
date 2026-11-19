@@ -369,7 +369,7 @@ authHTTPExclude:
   - action: pprof
 
 pathDefaults:
-  record: no                     # dinyalakan per sesi oleh FastAPI
+  record: no                     # dinyalakan per shift oleh FastAPI (C7)
   recordFormat: fmp4
   recordPartDuration: 1s
   recordSegmentDuration: 15m     # selaras siklus KSS
@@ -378,8 +378,9 @@ pathDefaults:
   overridePublisher: no
   runOnAvailable: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/available?path=$MTX_PATH"
   runOnUnavailable: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/unavailable?path=$MTX_PATH"
-  runOnRecordSegmentCreate: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-create?path=$MTX_PATH&segment=$MTX_SEGMENT_PATH"
-  runOnRecordSegmentComplete: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-complete?path=$MTX_PATH&segment=$MTX_SEGMENT_PATH&duration=$MTX_SEGMENT_DURATION"
+  # Path segmen di-URL-encode oleh curl (--data-urlencode); berisi ':' dan '/' (Windows) atau spasi.
+  runOnRecordSegmentCreate: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-create" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH"
+  runOnRecordSegmentComplete: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-complete" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH" --data-urlencode "duration=$MTX_SEGMENT_DURATION"
 
 paths:
   meja1:
@@ -389,6 +390,17 @@ paths:
     runOnInit: ffmpeg ... /dev/v4l/by-path/<port-meja2> ... rtsp://localhost:$RTSP_PORT/$MTX_PATH
     runOnInitRestart: yes
 ```
+
+**[Fakta — uji langsung C6, MediaMTX v1.21.3, Windows, 2026-11-19]**
+
+| Hal | Hasil |
+|---|---|
+| Variabel hook | `MTX_PATH`, `MTX_SEGMENT_PATH`, `MTX_SEGMENT_DURATION` ada di binary v1.21.3 |
+| `MTX_SEGMENT_PATH` | Path **absolut** bila `recordPath` absolut, dengan garis miring maju di Windows, mis. `C:/…/recordings/SH-BKKS7989/meja1_2026-11-19_14-16-38-651332_+0700.mp4` |
+| `MTX_SEGMENT_DURATION` | **Detik desimal** (mis. `5.299999999`), bukan format durasi Go. Parser FastAPI menerima keduanya |
+| Waktu di nama file | **Jam lokal server**; `%z` menuliskan zonanya (`+0700`). Karena itu `recordPath` wajib memuat `_%z` (§17.5). Tanpa `%z`, FastAPI tidak menyimpan `file_start_at` agar tidak salah tafsir |
+| Token WHEP | `Authorization: Bearer <token>` diteruskan sebagai field `token` ke `/internal/mediamtx/auth`. Tanpa token / token palsu → 401; token sah → lolos auth |
+| Publish dengan auth HTTP | FFmpeg `runOnInit` lolos auth karena publish dari 127.0.0.1; bila FastAPI belum menyala, publish ditolak lalu dicoba ulang otomatis |
 
 **[Fakta]** Aturan autentikasi HTTP (mediamtx.org, *Authentication*):
 
@@ -707,7 +719,7 @@ Versi pustaka dipin saat implementasi.
 |---|---|---|
 | Backend | Python 3 + **FastAPI** + Uvicorn (**1 worker**) | Pola tim (PLTU/multimodal). Satu worker cukup untuk 2 meja dan menghindari konflik state & tulis SQLite |
 | Database | **SQLite** (mode WAL) + SQLAlchemy 2 + Alembic | Keputusan. Satu server, beban kecil; skema bisa dimigrasikan |
-| Client MediaMTX | `httpx` ke Control API `127.0.0.1:9997` | Async, tidak memblokir event loop (kebalikan P9) |
+| Client MediaMTX | `httpx2` (penerus `httpx`) ke Control API `127.0.0.1:9997` | Async, tidak memblokir event loop (kebalikan P9) |
 | Frontend | **React + Vite + TypeScript**, react-router | Keputusan; pola PLTU |
 | Live view | Klien WHEP minimal (`RTCPeerConnection` + `fetch` SDP) | Tanpa dependensi tambahan |
 | Media | **MediaMTX v1.21.3**, **FFmpeg** dengan `libx264` | Keputusan. Di Fedora, cek dengan `ffmpeg -encoders \| grep libx264`; paket FFmpeg bawaan Fedora mungkin tanpa encoder H.264, sehingga perlu paket dari repositori lain (mis. RPM Fusion) |
@@ -806,7 +818,7 @@ stateDiagram-v2
 
 1. Validasi aturan di atas + cek disk + cek stream **kedua** meja `available`.
 2. Catat event `shift_start_requested`.
-3. PATCH tiap meja: `record: true` dan `recordPath` = `<ATC_RECORDINGS_DIR>/<shift_id>/%path_%Y-%m-%d_%H-%M-%S-%f` (wajib memuat `%path`, §5).
+3. PATCH tiap meja: `record: true` dan `recordPath` = `<ATC_RECORDINGS_DIR>/<shift_id>/%path_%Y-%m-%d_%H-%M-%S-%f_%z` (wajib memuat `%path`, §5; `_%z` agar jam lokal di nama file punya zona waktu, §6 hasil uji C6).
 4. Bila PATCH salah satu meja gagal: batalkan meja yang sudah merekam (`record: false`), catat error, dan tampilkan alasannya. Shift tidak berjalan dengan satu meja saja. **[Keputusan 19/11]**
 5. Status menjadi `recording`, `start_requested_at` diisi waktu server.
 6. Hook `segment-create` pertama menetapkan `first_segment_at`, `swap_at = first_segment_at + ATC_SESSION_MIN`, dan `auto_stop_at = first_segment_at + 2 × ATC_SESSION_MIN`.

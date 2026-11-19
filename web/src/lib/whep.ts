@@ -9,7 +9,7 @@ export interface WhepOptions {
   url: string
   /** Prefix yang ditambahkan ke header Location relatif (mis. "/live"). */
   locationPrefix?: string
-  /** Header tambahan, mis. Authorization (dipakai mulai C6). */
+  /** Header tambahan, mis. Authorization Bearer token live view (C6). */
   headers?: () => Promise<Record<string, string>> | Record<string, string>
   onStream: (stream: MediaStream) => void
   onState?: (state: WhepState, detail?: string) => void

@@ -48,9 +48,10 @@ def test_routes_require_login(client, admin):
 
 
 def test_stations_follow_configuration(admin_client):
+    # Status stream MediaMTX diuji di test_mediamtx_integration.py (C6).
     r = admin_client.get("/api/admin/stations")
     assert r.status_code == 200
-    assert r.json() == [{"name": "meja1", "label": "Meja 1"}, {"name": "meja2", "label": "Meja 2"}]
+    assert [(s["name"], s["label"]) for s in r.json()] == [("meja1", "Meja 1"), ("meja2", "Meja 2")]
 
 
 def test_create_and_list_subjects(admin_client):

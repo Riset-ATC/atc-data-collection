@@ -153,3 +153,38 @@ class LoginRateLimiter:
 
 def client_key(request: Request) -> str:
     return request.client.host if request.client else "unknown"
+
+
+# ---------------------------------------------------------------------------
+# Token live view (WHEP) — C6, arsitektur §6
+# ---------------------------------------------------------------------------
+
+LIVE_ROLE = "live"
+# Token hanya dipakai saat membuka sesi WHEP; sesi yang sudah berjalan tidak diputus
+# ketika token kedaluwarsa. Web admin mengambil token baru setiap kali menyambung.
+LIVE_TOKEN_TTL_S = 120
+
+
+def issue_live_token(settings: Settings, account: AdminAccount) -> str:
+    principal = Principal(
+        role=LIVE_ROLE,
+        subject=account.username,
+        fingerprint=credential_fingerprint(account.password_hash),
+    )
+    return issue_token(settings.secret_key, principal)
+
+
+def live_token_valid(db: Session, settings: Settings, token: str | None) -> bool:
+    """Token sah, belum kedaluwarsa, dan diterbitkan untuk kredensial admin yang berlaku."""
+    try:
+        principal = read_token(settings.secret_key, token, LIVE_TOKEN_TTL_S)
+    except AuthConfigError:
+        return False
+    if principal is None or principal.role != LIVE_ROLE:
+        return False
+    account = get_admin_account(db)
+    if account is None:
+        return False
+    return principal.subject == account.username and principal.fingerprint == credential_fingerprint(
+        account.password_hash
+    )

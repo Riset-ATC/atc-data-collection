@@ -13,7 +13,8 @@ from sqlalchemy.exc import OperationalError
 from app import __version__
 from app.auth import LoginRateLimiter
 from app.config import get_settings
-from app.routers import admin, auth, shifts, system
+from app.routers import admin, auth, internal, shifts, system
+from app.services.mediamtx import MediaMTXClient
 
 logger = logging.getLogger(__name__)
 
@@ -38,12 +39,14 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json" if is_development else None,
     )
     app.state.login_limiter = LoginRateLimiter()
+    app.state.mediamtx = MediaMTXClient(settings.mediamtx_api_url)
     app.add_exception_handler(OperationalError, _database_unavailable)
     app.include_router(system.router)
     app.include_router(auth.router)
     app.include_router(admin.router)
     app.include_router(shifts.router)
     app.include_router(shifts.events_router)
+    app.include_router(internal.router)
     return app
 
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { apiPost } from '../lib/api'
 import { startWhep, type WhepState } from '../lib/whep'
 
 const STATE_LABEL: Record<WhepState, string> = {
@@ -26,6 +27,12 @@ export default function LiveView({ path, title }: Props) {
     const conn = startWhep({
       url: `/live/${encodeURIComponent(path)}/whep`,
       locationPrefix: '/live',
+      // MediaMTX menanyakan izin baca ke FastAPI (C6): token berumur pendek diambil
+      // ulang setiap kali menyambung, sehingga reconnect tetap jalan setelah token lama habis.
+      headers: async () => {
+        const { token } = await apiPost<{ token: string }>('/api/admin/live-token')
+        return { Authorization: `Bearer ${token}` }
+      },
       onStream: (stream) => {
         if (videoRef.current) videoRef.current.srcObject = stream
       },

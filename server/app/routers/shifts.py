@@ -12,7 +12,7 @@ from app.auth import require_admin
 from app.config import get_settings
 from app.db import get_db
 from app.models import SHIFT_LABEL_MAX, SHIFT_NOTE_MAX, SUBJECT_NOTE_MAX, ShiftStatus
-from app.schemas import EventOut, ShiftOut, StationOut, SubjectOut
+from app.schemas import EventOut, ShiftOut, SubjectOut
 from app.services import shifts as shift_service
 from app.services import subjects as subject_service
 from app.services.shifts import ShiftError
@@ -27,14 +27,6 @@ events_router = APIRouter(prefix="/api/shifts", tags=["events"], dependencies=[D
 
 def _http_error(exc: ShiftError) -> HTTPException:
     return HTTPException(exc.status, detail=exc.message)
-
-
-# ---- Meja ---------------------------------------------------------------------
-
-
-@router.get("/stations", response_model=list[StationOut])
-def list_stations(db: Session = Depends(get_db)):
-    return [StationOut.of(s) for s in shift_service.configured_stations(db, get_settings())]
 
 
 # ---- Subjek -------------------------------------------------------------------

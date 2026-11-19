@@ -5,6 +5,7 @@
 #   bin/mediamtx/v1.21.3/mediamtx.exe deploy/mediamtx.dev.yml
 #
 # Rujukan: docs/arsitektur_video_collection.md §6 (konfigurasi), §17.4 (mode dev).
+# Mulai C6: autentikasi lewat FastAPI + hook. Jalankan FastAPI di 127.0.0.1:8000.
 # Kunci yang tidak ditulis di sini memakai default bawaan v1.21.3.
 ###############################################################################
 
@@ -44,25 +45,28 @@ webrtcTrustedProxies: [127.0.0.1]
 webrtcLocalUDPAddress: :8189
 webrtcIPsFromInterfaces: yes
 
-# ---- Autentikasi ------------------------------------------------------------
-# C2: internal, hanya dari localhost. C6 menggantinya dengan authMethod: http
-# ke FastAPI (publish hanya lokal, read/WHEP dengan token admin).
-authMethod: internal
-authInternalUsers:
-  - user: any
-    pass:
-    ips: ["127.0.0.1", "::1"]
-    permissions:
-      - action: publish
-      - action: read
-      - action: api
+# ---- Autentikasi (C6) ---------------------------------------------------------
+# Setiap publish/read ditanyakan ke FastAPI (arsitektur §6):
+#   - publish: hanya FFmpeg lokal ke meja1/meja2;
+#   - read WHEP (live view): wajib token dari /api/admin/live-token;
+#   - read RTSP: hanya dari localhost (alat pemeriksa).
+# FastAPI harus berjalan di 127.0.0.1:8000. Bila belum menyala, publish FFmpeg
+# ditolak dan dicoba ulang otomatis (runOnInitRestart) sampai FastAPI siap.
+authMethod: http
+authHTTPAddress: http://127.0.0.1:8000/internal/mediamtx/auth
+# Control API hanya loopback; metrics/pprof/playback dimatikan di atas.
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
 
 # ---- Default semua path ------------------------------------------------------
 pathDefaults:
-  # Rekaman dimatikan; FastAPI menyalakannya per sesi lewat Control API (C7).
+  # Rekaman dimatikan; FastAPI menyalakannya per shift lewat Control API (C7).
   record: no
-  # recordPath default; per sesi akan di-PATCH ke <kode_peserta>/<session_id>/.
-  recordPath: ./var/recordings/_unassigned/%path/%Y-%m-%d_%H-%M-%S-%f
+  # recordPath default; per shift akan di-PATCH ke <ATC_RECORDINGS_DIR>/<shift_id>/ (C7).
+  # Segmen di _unassigned tercatat sebagai event segment_unmapped (file tetap ada).
+  recordPath: ./var/recordings/_unassigned/%path_%Y-%m-%d_%H-%M-%S-%f_%z
   recordFormat: fmp4
   recordPartDuration: 1s
   recordSegmentDuration: 15m
@@ -72,6 +76,11 @@ pathDefaults:
   useAbsoluteTimestamp: no
   # Jangan izinkan publisher lain mengambil alih path meja.
   overridePublisher: no
+  # Hook ke FastAPI (C6). curl bawaan Windows 10+/Fedora. $MTX_* diisi MediaMTX.
+  runOnAvailable: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/available?path=$MTX_PATH"
+  runOnUnavailable: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/unavailable?path=$MTX_PATH"
+  runOnRecordSegmentCreate: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-create" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH"
+  runOnRecordSegmentComplete: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-complete" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH" --data-urlencode "duration=$MTX_SEGMENT_DURATION"
 
 # ---- Meja: kamera virtual ---------------------------------------------------
 # testsrc2 848x480@30 fps (16:9 ~480p) + overlay nama meja, jam lokal, nomor frame.
