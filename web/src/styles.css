@@ -323,3 +323,106 @@ ul.plain {
 .handover button {
   white-space: nowrap;
 }
+
+/* ---- Monitor (C8) ---- */
+.statusbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: center;
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.statusbar.rec {
+  border-color: var(--rec);
+}
+
+.rec-dot {
+  color: var(--rec);
+  font-weight: 700;
+  text-decoration: none;
+  animation: blink 1.2s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.station-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 16px;
+}
+
+.station-recording {
+  border-color: var(--rec);
+}
+
+.station-disconnected-recording {
+  border-color: var(--rec);
+  box-shadow: 0 0 0 2px rgba(248, 81, 73, 0.35);
+}
+
+.state-badge {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.state-recording,
+.state-disconnected-recording {
+  color: var(--rec);
+}
+
+.state-ready {
+  color: var(--ok);
+}
+
+.state-no-camera,
+.state-unknown {
+  color: var(--warn);
+}
+
+.station .kv {
+  margin-top: 12px;
+}
+
+.inline-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+
+ul.events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+ul.events li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+ul.events li.alert,
+tr.alert td {
+  color: var(--rec);
+}
+
+.tag-station {
+  font-size: 0.75rem;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+}

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { apiGet, apiPost, type Segment, type Shift, type ShiftEvent } from '../../lib/api'
-import { formatBytes, formatCountdown, formatDateTime, SHIFT_STATUS_LABEL } from '../../lib/format'
-import { estimateClock } from '../../lib/time'
+import ShiftControls from '../../components/ShiftControls'
+import { apiGet, type Segment, type Shift, type ShiftEvent } from '../../lib/api'
+import { eventLabel, isAlert } from '../../lib/events'
+import { formatBytes, formatDateTime } from '../../lib/format'
+import { useServerClock } from '../../lib/useServerClock'
 import { useAdmin } from './AdminLayout'
 
 const LIVE_STATUSES = new Set(['recording', 'stopping'])
@@ -18,9 +20,7 @@ export default function ShiftDetailPage() {
   const [events, setEvents] = useState<ShiftEvent[]>([])
   const [segments, setSegments] = useState<Segment[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [offsetMs, setOffsetMs] = useState(0)
-  const [now, setNow] = useState(Date.now())
+  const { serverNow } = useServerClock()
 
   const load = useCallback(async () => {
     try {
@@ -40,11 +40,6 @@ export default function ShiftDetailPage() {
 
   useEffect(() => {
     load()
-    estimateClock()
-      .then((c) => setOffsetMs(c.offsetMs))
-      .catch(() => {})
-    const tick = setInterval(() => setNow(Date.now()), 500)
-    return () => clearInterval(tick)
   }, [load])
 
   // Selama merekam/menghentikan, segarkan dari server tiap 2 detik.
@@ -54,22 +49,6 @@ export default function ShiftDetailPage() {
     const poll = setInterval(load, 2000)
     return () => clearInterval(poll)
   }, [live, load])
-
-  async function act(action: 'start' | 'stop' | 'cancel' | 'handover-done', confirmText?: string) {
-    if (!shift || (confirmText && !window.confirm(confirmText))) return
-    setBusy(true)
-    setError(null)
-    try {
-      await apiPost<Shift>(`/api/admin/shifts/${shift.shift_id}/${action}`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-      await load()
-    }
-  }
-
-  const serverNow = now + offsetMs
 
   return (
     <>
@@ -81,72 +60,7 @@ export default function ShiftDetailPage() {
       {shift && (
         <>
           <section className="card">
-            <div className="row">
-              <h2>{shift.label}</h2>
-              <span className={`status status-${shift.status}`}>{SHIFT_STATUS_LABEL[shift.status] ?? shift.status}</span>
-              {shift.test_mode && <span className="tag">MODE UJI</span>}
-              <span className="spacer" />
-              {shift.status === 'prepared' && (
-                <>
-                  <button onClick={() => act('start')} disabled={busy}>
-                    {busy ? 'Memproses…' : 'Mulai shift'}
-                  </button>
-                  <button
-                    className="danger"
-                    onClick={() => act('cancel', `Batalkan shift "${shift.label}"? Subjeknya bisa dipakai shift lain.`)}
-                    disabled={busy}
-                  >
-                    Batalkan shift
-                  </button>
-                </>
-              )}
-              {shift.status === 'recording' && (
-                <button
-                  className="danger"
-                  onClick={() => act('stop', `Hentikan rekaman shift "${shift.label}" sekarang, sebelum jadwal auto-stop?`)}
-                  disabled={busy}
-                >
-                  Hentikan shift
-                </button>
-              )}
-            </div>
-            {shift.status === 'recording' && (
-              <div className="countdown">
-                {!shift.first_segment_at ? (
-                  <span className="warn">Menunggu segmen pertama dari MediaMTX… timer belum berjalan.</span>
-                ) : (
-                  <>
-                    {shift.phase === 'session_1' && (
-                      <>
-                        <span>Sesi 1 dari {shift.sessions_per_shift}</span>
-                        <span>
-                          Sesi 1 berakhir dalam <strong className="mono">{formatCountdown(shift.swap_at, serverNow)}</strong>
-                        </span>
-                      </>
-                    )}
-                    {shift.phase === 'session_2' && <span>Sesi 2 dari {shift.sessions_per_shift}</span>}
-                    <span>
-                      Auto-stop{shift.phase !== 'session_2' && ' (perkiraan)'} dalam{' '}
-                      <strong className="mono">{formatCountdown(shift.auto_stop_at, serverNow)}</strong>
-                    </span>
-                  </>
-                )}
-              </div>
-            )}
-            {shift.status === 'recording' && shift.phase === 'handover' && (
-              <div className="handover">
-                <div>
-                  <strong>Masa pergantian operator.</strong> Sesi 1 sudah berakhir; rekaman tetap berjalan. Tekan tombol
-                  ini saat operator sesi 2 sudah duduk di mejanya. Bila tidak ditekan, sesi 2 dimulai otomatis dalam{' '}
-                  <strong className="mono">{formatCountdown(shift.handover_deadline_at, serverNow)}</strong>.
-                </div>
-                <button onClick={() => act('handover-done')} disabled={busy}>
-                  Pergantian selesai
-                </button>
-              </div>
-            )}
-            {shift.status === 'stopping' && <p className="warn">Menunggu segmen terakhir kedua meja dan menulis manifest…</p>}
-            {shift.error_message && <p className="error">{shift.error_message}</p>}
+            <ShiftControls shift={shift} serverNow={serverNow} onChanged={load} />
             <dl className="kv">
               <dt>ID shift</dt>
               <dd className="mono">{shift.shift_id}</dd>
@@ -166,7 +80,7 @@ export default function ShiftDetailPage() {
               <dd>{formatDateTime(shift.created_at, tz)}</dd>
               <dt>Segmen pertama</dt>
               <dd>{formatDateTime(shift.first_segment_at, tz)}</dd>
-              <dt>Tukar subjek</dt>
+              <dt>Sesi 1 berakhir</dt>
               <dd>{formatDateTime(shift.swap_at, tz)}</dd>
               <dt>Auto-stop</dt>
               <dd>
@@ -257,15 +171,17 @@ export default function ShiftDetailPage() {
                   <tr>
                     <th>Waktu server</th>
                     <th>Event</th>
+                    <th>Kode</th>
                     <th>Sumber</th>
                     <th>Meja</th>
                   </tr>
                 </thead>
                 <tbody>
                   {events.map((e) => (
-                    <tr key={e.id}>
+                    <tr key={e.id} className={isAlert(e) ? 'alert' : undefined}>
                       <td>{formatDateTime(e.server_ts, tz)}</td>
-                      <td className="mono">{e.type}</td>
+                      <td>{eventLabel(e)}</td>
+                      <td className="mono small muted">{e.type}</td>
                       <td>{e.source}</td>
                       <td>{e.station ?? '—'}</td>
                     </tr>

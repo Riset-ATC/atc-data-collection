@@ -708,6 +708,12 @@ Sudah terjawab (rev. 19/11):
 | **Tablet & PVT** *(dari branch kuesioner)* | Tautan tablet per meja (dibuat ulang bila hilang), status online, kode akses PVT |
 | **Sistem** | Status path MediaMTX (`available`, `inboundBytes`, `readers`), ruang disk, versi komponen, jam server |
 
+**[Fakta C8] Implementasi Monitor:**
+- **Kartu meja:** status dihitung dari stream MediaMTX dan shift aktif: `Kamera tidak terhubung` / `Siap` / `Merekam` / `Terputus saat merekam` (disertai waktu `stream_unavailable` terakhir). Isi kartu: subjek saat ini (atau "Masa pergantian operator"), durasi rekam sejak segmen pertama, jumlah segmen & ukuran, codec/resolusi, **bitrate** masuk dan frame error.
+- **FPS:** Control API MediaMTX v1.21.3 **tidak menyediakan penghitung frame** (hanya `inboundBytes`, `inboundFramesInError`, `inboundRTPPackets*`). Karena itu Monitor menampilkan bitrate (dari selisih `inboundBytes`) sebagai indikator kesehatan, dan FPS diukur dari file segmen dengan ffprobe di C10.
+- **Kolom tablet & KSS/SP7** di kartu meja diisi di K1–K3.
+- **Uji E2E 2026-11-19:** FFmpeg meja2 dimatikan dua kali saat merekam. Kartu berubah menjadi "Terputus saat merekam" lalu kembali "Merekam" setelah ±5 dtk (FFmpeg dinyalakan ulang MediaMTX). Meja1 tidak terganggu. Segmen meja2 terpecah tiga dengan jeda tercatat (`stream_unavailable`/`stream_available`) di event log dan manifest.
+
 **Aturan tombol & penguncian [Usulan]:**
 
 - **Mulai shift** nonaktif bila: stream salah satu meja belum `available`, belum ada shift `prepared`, ada shift lain yang sedang merekam, atau sisa disk di bawah ambang.
@@ -885,6 +891,7 @@ stateDiagram-v2
 | `POST /api/auth/logout` | — |
 | `GET /api/auth/me` | → `{username, role}` (cek status login) |
 | `GET /api/time` | → `{t1, t2}` (UTC ms; dipakai juga oleh tablet nanti) |
+| `GET /api/ui-config` | → `{stations, display_tz, session_min, handover_timeout_s, test_mode}` (publik, tidak rahasia; C8) |
 | `GET/POST /api/admin/subjects` | `{note?}` → `{subject_id: "SUB-XXXXXX", ...}` |
 | `GET/POST /api/admin/shifts` | `{label, note?, assignments: {meja1: subject_id, meja2: subject_id}, session_duration_min?}` → shift `prepared` + penugasan seq 1 & 2. `GET ?status=` untuk filter. `session_duration_min` selain `ATC_SESSION_MIN` hanya diterima di mode uji (shift diberi `test_mode`) |
 | `GET /api/admin/shifts/{id}` | → detail, status, penugasan, `swap_at`, `auto_stop_at` |
@@ -894,7 +901,7 @@ stateDiagram-v2
 | `GET /api/admin/shifts/{id}/events` · `/segments` · `/manifest` | → daftar / file JSON |
 | `GET /api/admin/stations` | C5: `{name, label}` dari `ATC_STATIONS`. Mulai C6 ditambah per meja: `available`, subjek saat ini, shift aktif, durasi, segmen, `inboundBytes`, FPS terukur |
 | `GET /api/admin/system` | → disk, versi, jam server |
-| `GET /api/admin/events?after_id=` | → event terbaru untuk panel |
+| `GET /api/admin/events?after_id=&limit=` | → event semua shift & meja, urut naik menurut id. Tanpa `after_id`: `limit` event terakhir (default 50). Dipakai panel event Monitor (polling 2 dtk, C8) |
 | `POST /api/admin/live-token` | → `{token, expires_at}` untuk WHEP |
 | `POST /api/shifts/{id}/events` | Event modul lain (audio, kuesioner), dengan waktu server. Otorisasi untuk tablet/modul ditambahkan oleh modul pemakainya (§18) |
 | Endpoint kuesioner/PVT | Lihat §18.3 |

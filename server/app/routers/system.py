@@ -32,7 +32,14 @@ def health() -> dict:
 def ui_config() -> dict:
     """Konfigurasi tampilan yang tidak rahasia untuk frontend."""
     settings = get_settings()
-    return {"stations": settings.stations, "display_tz": settings.display_tz}
+    return {
+        "stations": settings.stations,
+        "display_tz": settings.display_tz,
+        # Model shift (C5–C8): dipakai form & teks UI; tidak rahasia.
+        "session_min": settings.session_min,
+        "handover_timeout_s": settings.handover_timeout_s,
+        "test_mode": settings.test_mode,
+    }
 
 
 @router.get("/time")

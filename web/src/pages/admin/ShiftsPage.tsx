@@ -30,6 +30,8 @@ export function SessionPlan({ shift }: { shift: Shift }) {
 }
 
 function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[]; subjects: Subject[]; onCreated: (s: Shift) => void }) {
+  const { uiConfig } = useAdmin()
+  const [duration, setDuration] = useState(String(uiConfig.session_min))
   const [label, setLabel] = useState('')
   const [note, setNote] = useState('')
   const [picked, setPicked] = useState<Record<string, string>>({})
@@ -51,6 +53,8 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
         label,
         note: note.trim() || null,
         assignments: picked,
+        // Durasi lain hanya diterima server di mode uji (ATC_TEST_MODE).
+        session_duration_min: uiConfig.test_mode ? Number(duration) : undefined,
       })
       setLabel('')
       setNote('')
@@ -91,6 +95,12 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
           </label>
         ))}
       </div>
+      {uiConfig.test_mode && (
+        <label>
+          Durasi tiap sesi (menit) — MODE UJI aktif; selain {uiConfig.session_min} menit shift diberi label MODE UJI
+          <input type="number" min={1} max={240} value={duration} onChange={(e) => setDuration(e.target.value)} />
+        </label>
+      )}
       <label>
         Catatan (opsional)
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />

@@ -101,7 +101,14 @@ npm install
 npm run dev
 ```
 
-Buka <http://127.0.0.1:5173/admin>. Halaman menampilkan status server, jam server, dan **live view tiap meja** (WHEP). Vite mem-proxy `/api` ke FastAPI dan `/live` ke MediaMTX.
+Buka <http://127.0.0.1:5173/admin> lalu login. Vite mem-proxy `/api` ke FastAPI dan `/live` ke MediaMTX.
+
+| Halaman | Isi |
+|---|---|
+| **Monitor** (`/admin`) | Jam server, indikator REC, sisa disk, status MediaMTX; kepala shift (Mulai/Hentikan, hitung mundur, tombol **Pergantian selesai**); dua kartu meja (live view, status kamera/rekaman, subjek saat ini, durasi, segmen, bitrate); panel event terbaru |
+| **Shift** | Buat shift (pilih subjek per meja; durasi sesi bisa diubah hanya di mode uji), daftar & detail shift, segmen, timeline, unduh manifest |
+| **Subjek** | Buat & lihat `subject_id` |
+| **Sistem** | Status API/database, selisih jam laptop vs server, disk, status path MediaMTX |
 
 ### 5. Pengujian & build
 

@@ -70,6 +70,9 @@ export interface Health {
 export interface UiConfig {
   stations: string[]
   display_tz: string
+  session_min: number
+  handover_timeout_s: number
+  test_mode: boolean
 }
 
 export interface ServerTime {
@@ -149,4 +152,45 @@ export interface Segment {
   completed_at: string | null
   duration_s: number | null
   size_bytes: number | null
+}
+
+export interface StreamStatus {
+  known: boolean
+  available: boolean
+  available_since?: string | null
+  online?: boolean
+  tracks?: { codec: string | null; width: number | null; height: number | null }[]
+  inbound_bytes?: number | null
+  inbound_frames_in_error?: number | null
+  readers?: number
+}
+
+export interface StationStatus {
+  name: string
+  label: string
+  current: {
+    shift_id: string
+    shift_label: string
+    shift_status: ShiftStatus
+    phase: Shift['phase']
+    seq: number | null
+    subject_id: string | null
+  } | null
+  recording: {
+    shift_id: string
+    first_segment_at: string | null
+    segments: number
+    writing: number
+    completed_bytes: number
+    last_segment_at: string | null
+  } | null
+  last_stream_event: { type: 'stream_available' | 'stream_unavailable'; at: string } | null
+  stream: StreamStatus | null
+  stream_error: string | null
+}
+
+export interface SystemStatus {
+  version: string
+  server_time_utc: string
+  disk: { recordings_dir: string; total_gb: number; free_gb: number; min_free_gb: number; enough: boolean }
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { NavLink, Outlet, useOutletContext } from 'react-router'
-import { ApiError, apiGet, apiPost, type Me, type UiConfig } from '../../lib/api'
+import { ApiError, apiGet, apiPost, type Me, type Shift, type UiConfig } from '../../lib/api'
 
 export interface AdminContext {
   me: Me
@@ -60,6 +60,30 @@ function LoginForm({ onLoggedIn }: { onLoggedIn: (me: Me) => void }) {
   )
 }
 
+// Indikator REC global di header (§16): terlihat dari halaman mana pun.
+function RecIndicator() {
+  const [recording, setRecording] = useState<Shift | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    const poll = () =>
+      apiGet<Shift[]>('/api/admin/shifts?status=recording')
+        .then((r) => !cancelled && setRecording(r[0] ?? null))
+        .catch(() => {})
+    poll()
+    const timer = setInterval(poll, 5000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [])
+  if (!recording) return null
+  return (
+    <NavLink to="/admin" className="rec-dot" title={`${recording.label} (${recording.shift_id})`}>
+      ● REC
+    </NavLink>
+  )
+}
+
 // Semua halaman /admin wajib login (C4–C5). State login dibaca dari server (/api/auth/me).
 export default function AdminLayout() {
   const [me, setMe] = useState<Me | null>(null)
@@ -116,7 +140,9 @@ export default function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/shift">Shift</NavLink>
           <NavLink to="/admin/subjek">Subjek</NavLink>
+          <NavLink to="/admin/sistem">Sistem</NavLink>
         </nav>
+        <RecIndicator />
         <span className="spacer" />
         <span className="muted small">{me.username}</span>
         <button className="link" onClick={logout}>

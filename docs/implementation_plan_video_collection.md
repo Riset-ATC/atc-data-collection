@@ -115,7 +115,7 @@ Status yang disarankan: Belum mulai / Dikerjakan / Siap review / Lulus review / 
 | C5 | Siap review | (belum di-commit) | Migrasi `0002`, API & UI subjek/shift, 130 tes lulus |
 | C6 | Siap review | (belum di-commit) | Uji langsung dengan MediaMTX dev + kamera virtual; 164 tes lulus |
 | C7 | Siap review | (belum di-commit) | Uji E2E 2×1 menit dengan MediaMTX dev lulus; race jadwal ditemukan & diperbaiki; masa pergantian (klik/otomatis) diuji E2E; 189 tes lulus |
-| C8 | Belum mulai | | |
+| C8 | Siap review | (belum di-commit) | Monitor, Sistem, kontrol shift bersama; uji E2E kamera putus saat merekam; 195 tes lulus |
 | K1 | Belum mulai | | Port tablet & KSS/SP7 |
 | K2 | Belum mulai | | Port PVT |
 | K3 | Belum mulai | | Dashboard kuesioner/PVT/ekspor |

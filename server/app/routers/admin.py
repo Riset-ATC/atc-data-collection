@@ -4,20 +4,21 @@ Endpoint subjek dan shift ada di `routers/shifts.py` (C5).
 """
 
 import shutil
-from datetime import timedelta
+from datetime import timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import case, func, select
+from sqlalchemy.orm import Session, selectinload
 
 from app import __version__
 from app.auth import LIVE_TOKEN_TTL_S, ensure_auth_configured, issue_live_token, require_admin
 from app.config import get_settings
 from app.db import get_engine
-from app.models import AdminAccount, ShiftAssignment
+from app.models import AdminAccount, RecordingSegment, SegmentStatus, SessionEvent, ShiftAssignment
+from app.schemas import EventOut
 from app.services.hooks import recording_shift
 from app.services.mediamtx import MediaMTXClient, MediaMTXError, summarize_path
 from app.services.stations import sync_stations
@@ -91,7 +92,60 @@ def _stations_snapshot() -> list[dict]:
                     "seq": a.seq,
                     "subject_id": a.subject_id,
                 }
-        return [{"name": s.name, "label": s.label, "current": current.get(s.id)} for s in stations]
+        recording: dict[int, dict] = {}
+        if shift is not None:
+            # Statistik segmen per meja untuk shift yang sedang merekam (kartu meja di Monitor).
+            rows = db.execute(
+                select(
+                    RecordingSegment.station_id,
+                    func.count(RecordingSegment.id),
+                    func.coalesce(func.sum(RecordingSegment.size_bytes), 0),
+                    func.sum(case((RecordingSegment.status == SegmentStatus.WRITING.value, 1), else_=0)),
+                    func.max(RecordingSegment.created_at),
+                )
+                .where(RecordingSegment.shift_id == shift.shift_id)
+                .group_by(RecordingSegment.station_id)
+            )
+            for station_id, count, total, writing, last in rows:
+                recording[station_id] = {
+                    "segments": count,
+                    "completed_bytes": int(total or 0),
+                    "writing": int(writing or 0),
+                    "last_segment_at": last.replace(tzinfo=timezone.utc).isoformat() if last else None,
+                }
+        # Event stream terakhir per meja: dipakai untuk menampilkan "terputus sejak ...".
+        last_stream = {}
+        for station in stations:
+            ev = db.scalars(
+                select(SessionEvent)
+                .where(
+                    SessionEvent.station_id == station.id,
+                    SessionEvent.type.in_(["stream_available", "stream_unavailable"]),
+                )
+                .order_by(SessionEvent.id.desc())
+                .limit(1)
+            ).first()
+            if ev is not None:
+                last_stream[station.id] = {"type": ev.type, "at": ev.server_ts.isoformat()}
+        return [
+            {
+                "name": s.name,
+                "label": s.label,
+                "current": current.get(s.id),
+                "recording": (
+                    {"shift_id": shift.shift_id, "first_segment_at": _iso(shift.first_segment_at)}
+                    | recording.get(s.id, {"segments": 0, "completed_bytes": 0, "writing": 0, "last_segment_at": None})
+                    if shift is not None
+                    else None
+                ),
+                "last_stream_event": last_stream.get(s.id),
+            }
+            for s in stations
+        ]
+
+
+def _iso(value) -> str | None:  # noqa: ANN001
+    return value.isoformat() if value else None
 
 
 def get_mediamtx(request: Request) -> MediaMTXClient:
@@ -115,6 +169,30 @@ async def stations_status(mediamtx: MediaMTXClient = Depends(get_mediamtx)) -> l
         station["stream"] = None if error else summarize_path(paths.get(station["name"]))
         station["stream_error"] = error
     return stations
+
+
+# ---- Event terbaru (panel Monitor, C8) ------------------------------------------------
+
+
+def _recent_events(after_id: int | None, limit: int) -> list[EventOut]:
+    with Session(get_engine()) as db:
+        query = select(SessionEvent).options(selectinload(SessionEvent.station))
+        if after_id is not None:
+            # Polling: hanya event baru, urut naik agar tidak ada yang terlewat.
+            query = query.where(SessionEvent.id > after_id).order_by(SessionEvent.id).limit(limit)
+            events = list(db.scalars(query))
+        else:
+            events = list(reversed(list(db.scalars(query.order_by(SessionEvent.id.desc()).limit(limit)))))
+        return [EventOut.of(e) for e in events]
+
+
+@router.get("/events", response_model=list[EventOut])
+async def recent_events(
+    after_id: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=50, ge=1, le=500),
+) -> list[EventOut]:
+    """Event semua shift & meja, urut naik menurut id. Tanpa `after_id`: `limit` event terakhir."""
+    return await run_in_threadpool(_recent_events, after_id, limit)
 
 
 # ---- Token live view (C6) -----------------------------------------------------------
