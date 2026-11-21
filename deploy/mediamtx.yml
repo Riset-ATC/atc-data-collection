@@ -1,0 +1,80 @@
+###############################################################################
+# MediaMTX v1.21.3 — konfigurasi PRODUKSI (Fedora, kamera USB di server)
+#
+# Dijalankan oleh systemd (deploy/systemd/atc-mediamtx.service) sebagai user `atc`:
+#   /opt/atc-data-collection/bin/mediamtx/v1.21.3/mediamtx /opt/atc-data-collection/deploy/mediamtx.yml
+#
+# Sama dengan deploy/mediamtx.dev.yml, KECUALI:
+#   - sumber video = kamera USB lewat deploy/atc-camera.sh (bukan testsrc2);
+#   - recordPath absolut di /var/lib/atc/recordings (data persisten, bukan ./var).
+# Rujukan: docs/arsitektur_video_collection.md §6, §11; docs/deploy_fedora.md.
+###############################################################################
+
+logLevel: info
+
+# ---- Protokol yang tidak dipakai: dimatikan --------------------------------
+rtmp: no
+hls: no
+srt: no
+moq: no
+playback: no
+metrics: no
+pprof: no
+
+# ---- RTSP: hanya untuk FFmpeg lokal -> MediaMTX ----------------------------
+rtsp: yes
+rtspAddress: 127.0.0.1:8554
+rtspTransports: [tcp]
+
+# ---- Control API: hanya loopback (dipakai FastAPI) ---------------------------
+api: yes
+apiAddress: 127.0.0.1:9997
+
+# ---- WebRTC (WHEP live view) ------------------------------------------------
+# Signaling HTTP hanya loopback; browser mengaksesnya lewat Caddy (/live).
+webrtc: yes
+webrtcAddress: 127.0.0.1:8889
+webrtcTrustedProxies: [127.0.0.1]
+# Media WebRTC lewat UDP 8189 di semua interface (LAN/WiFi lokasi dan Tailscale):
+# browser tidak menawarkan kandidat loopback. Port ini dibuka di firewalld.
+# Media hanya mengalir setelah signaling WHEP sah (token admin), dan signaling-nya loopback.
+webrtcLocalUDPAddress: :8189
+webrtcIPsFromInterfaces: yes
+
+# ---- Autentikasi lewat FastAPI ----------------------------------------------
+authMethod: http
+authHTTPAddress: http://127.0.0.1:8000/internal/mediamtx/auth
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
+
+# ---- Default semua path ------------------------------------------------------
+pathDefaults:
+  # Rekaman dimatikan; FastAPI menyalakannya per shift lewat Control API.
+  record: no
+  # Default; per shift di-PATCH ke <ATC_RECORDINGS_DIR>/<shift_id>/.
+  recordPath: /var/lib/atc/recordings/_unassigned/%path_%Y-%m-%d_%H-%M-%S-%f_%z
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 15m
+  # WAJIB: default v1.21.3 adalah 1d (hapus otomatis). 0s = tidak pernah hapus.
+  recordDeleteAfter: 0s
+  useAbsoluteTimestamp: no
+  overridePublisher: no
+  runOnAvailable: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/available?path=$MTX_PATH"
+  runOnUnavailable: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/unavailable?path=$MTX_PATH"
+  runOnRecordSegmentCreate: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-create" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH"
+  runOnRecordSegmentComplete: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-complete" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH" --data-urlencode "duration=$MTX_SEGMENT_DURATION"
+
+# ---- Meja: kamera USB --------------------------------------------------------
+# Perangkat & mode kamera per meja diatur di /etc/atc/cameras.env (lihat
+# deploy/cameras.env.example), dibaca oleh deploy/atc-camera.sh. Bila kamera
+# dicabut, FFmpeg berhenti dan MediaMTX menyalakannya ulang (runOnInitRestart).
+paths:
+  meja1:
+    runOnInit: /opt/atc-data-collection/deploy/atc-camera.sh $MTX_PATH $RTSP_PORT
+    runOnInitRestart: yes
+  meja2:
+    runOnInit: /opt/atc-data-collection/deploy/atc-camera.sh $MTX_PATH $RTSP_PORT
+    runOnInitRestart: yes

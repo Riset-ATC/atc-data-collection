@@ -1,0 +1,43 @@
+# Caddy — HTTPS satu origin (arsitektur §11, §17.1).
+# Dipasang sebagai /etc/caddy/Caddyfile.d/atc.caddyfile (paket caddy Fedora mengimpor folder itu).
+#
+# Alamat situs dari /etc/atc/caddy.env (drop-in systemd caddy), mis.:
+#   ATC_SITE_ADDRESSES="https://192.168.1.2, https://100.94.202.60, https://nuc-riset"
+# `tls internal`: sertifikat dari CA lokal Caddy. Root CA dipasang HANYA di laptop admin
+# dan tablet tim (lihat docs/deploy_fedora.md). PC ATC tidak disentuh.
+{$ATC_SITE_ADDRESSES} {
+	tls internal
+	encode gzip
+
+	# Hook & autentikasi MediaMTX hanya loopback langsung ke FastAPI; JANGAN pernah diteruskan.
+	handle /internal* {
+		respond 404
+	}
+
+	# API (admin, tablet, PVT).
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Halaman tablet & PVT milik branch kuesioner: disajikan FastAPI (header keamanan dari sana).
+	@pages path /p /p/* /pvt /pvt/* /shared/*
+	handle @pages {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Live view WHEP -> signaling MediaMTX (loopback). Media mengalir lewat UDP 8189.
+	handle_path /live/* {
+		reverse_proxy 127.0.0.1:8889
+	}
+
+	handle / {
+		redir /admin
+	}
+
+	# Dashboard admin (build React di web/dist): rute SPA jatuh ke index.html.
+	handle {
+		root * /opt/atc-data-collection/web/dist
+		try_files {path} /index.html
+		file_server
+	}
+}

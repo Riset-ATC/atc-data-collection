@@ -1,0 +1,114 @@
+# Deploy di Fedora (C9)
+
+Panduan memasang dan memperbarui sistem di server GEEKOM (`nuc-riset`). Melengkapi arsitektur §11 (jaringan & HTTPS) dan §17 (implementasi).
+
+Label: **[Fakta]** dari pemeriksaan server/kode, **[Keputusan]** pemilik proyek, **[Usulan]** belum disetujui.
+
+## 1. Kondisi server (dicek 21/11) **[Fakta]**
+
+| Hal | Kondisi |
+|---|---|
+| OS | Fedora 44, kernel 7.1, SELinux **Enforcing**, firewalld aktif |
+| Akses | SSH lewat Tailscale (`nuc-riset`, `100.94.202.60`), user `admin` (grup `wheel`) |
+| Jaringan | WiFi `192.168.1.2` (kabel LAN tidak tersambung). Arsitektur §11 menyarankan kabel LAN di lokasi bila ada |
+| Jam | chronyd aktif dan tersinkron, zona `Asia/Jakarta`. RTC disetel ke waktu lokal (lihat §5) |
+| Disk | ±241 GB kosong |
+| Python / Node | 3.14 / 22 |
+| FFmpeg | 8.1 dari **RPM Fusion** (21/11), dengan `libx264`, `h264_qsv`, `h264_vaapi` |
+
+## 2. Keputusan 21/11 **[Keputusan]**
+
+- **Langsung deploy ke Fedora.** Uji deploy di Windows tidak dilakukan.
+- **Update manual, bukan CI/CD.** Kode diubah di laptop → commit → push → di server jalankan `deploy/update.sh`. Update otomatis berisiko me-restart layanan saat shift merekam, dan jaringan lokasi tidak bisa dijangkau GitHub. Akses server lewat SSH / VS Code Remote-SSH. Kode **tidak** diedit langsung di server.
+- **FFmpeg dari RPM Fusion** (repo `rpmfusion-free` + `dnf swap ffmpeg-free ffmpeg`), agar pipeline `libx264` sama dengan yang diuji di dev. Encoder hardware Intel menjadi cadangan bila CPU berat (arsitektur §12).
+- **Aplikasi di `/opt/atc-data-collection`**, dijalankan user layanan `atc` (tanpa login, tanpa sudo). Data di `/var/lib/atc`, konfigurasi di `/etc/atc`. Folder `/home` tidak dipakai layanan (SELinux).
+
+Efek samping yang tercatat: transaksi dnf saat memasang RPM Fusion membatalkan update offline yang sebelumnya dijadwalkan GNOME Software. Update sistem dijalankan manual (`sudo dnf upgrade`) di luar jadwal pengambilan data.
+
+## 3. Susunan di server
+
+| Lokasi | Isi | Pemilik |
+|---|---|---|
+| `/opt/atc-data-collection` | Clone repo (branch `video-collection`, detached), `server/.venv`, `web/dist`, `bin/mediamtx` | `admin` (layanan hanya membaca) |
+| `/var/lib/atc/data/atc.sqlite3` | Database | `atc` |
+| `/var/lib/atc/recordings/<shift_id>/` | Rekaman fMP4 + manifest | `atc` |
+| `/etc/atc/atc.env` | Environment produksi + `ATC_SECRET_KEY` (rahasia, 640 `root:atc`) | root |
+| `/etc/atc/cameras.env` | Perangkat & mode kamera per meja | root |
+| `/etc/atc/caddy.env` | Alamat situs Caddy | root |
+
+| Layanan systemd | Isi |
+|---|---|
+| `atc-api.service` | FastAPI di `127.0.0.1:8000` (1 worker: timer shift & scheduler kuesioner) |
+| `atc-mediamtx.service` | MediaMTX + FFmpeg per meja (`deploy/atc-camera.sh`), rekaman di `/var/lib/atc/recordings` |
+| `caddy.service` | Paket Fedora; konfigurasi `deploy/Caddyfile` → `/etc/caddy/Caddyfile.d/atc.caddyfile` |
+
+Port **[Fakta, dari konfigurasi]**:
+- Publik: **443/tcp** (Caddy) dan **8189/udp** (media WebRTC live view).
+- Loopback saja: 8000 (API), 8554 (RTSP), 8889 (signaling WebRTC), 9997 (Control API MediaMTX).
+- `/internal/*` (hook MediaMTX) tidak diteruskan Caddy. FastAPI juga menolaknya bila ada header proxy.
+
+Alamat yang dipakai:
+
+| Untuk | Alamat |
+|---|---|
+| Dashboard admin | `https://<server>/admin` |
+| Tablet KSS/SP-7 | QR / tautan dari halaman **Tablet & PVT**, lalu `https://<server>/p/` |
+| PVT | `https://<server>/pvt/` + kode dari halaman Tablet & PVT |
+
+## 4. Pemasangan pertama
+
+1. FFmpeg dari RPM Fusion (sudah dilakukan 21/11):
+   ```
+   sudo dnf install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+   sudo dnf swap ffmpeg-free ffmpeg --allowerasing
+   ffmpeg -encoders | grep libx264
+   ```
+2. Dari clone mana pun (mis. `~/atc-data-collection`), sebagai `admin`:
+   ```
+   bash deploy/setup-server.sh "https://192.168.1.2, https://100.94.202.60, https://nuc-riset"
+   ```
+   Skrip ini idempoten. Ia memasang paket (`caddy`, `v4l-utils`, …), membuat user `atc` dan direktori, membuat `/etc/atc/*.env` (secret dibuat acak dan tidak ditampilkan), meng-clone `/opt/atc-data-collection`, lalu menjalankan `deploy/update.sh`.
+
+**Dijalankan pemilik server sendiri** (pengaturan keamanan sistem):
+
+3. Firewall:
+   ```
+   sudo firewall-cmd --permanent --add-service=https --add-port=8189/udp
+   sudo firewall-cmd --reload
+   ```
+4. Akun admin dashboard:
+   ```
+   sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli set-admin-password'
+   ```
+5. Root CA Caddy dipasang di **laptop admin dan tablet tim saja** (PC ATC tidak disentuh), agar HTTPS tidak memunculkan peringatan. Lokasi berkasnya dicatat di §7 setelah Caddy berjalan.
+
+## 5. Jam
+
+- **[Fakta]** Semua timestamp (video, KSS/SP-7, PVT, event) memakai jam server. chronyd menjaga jam selama ada sumber waktu.
+- **[Usulan]** RTC disetel ke UTC karena server tidak dual-boot. Dijalankan pemilik server: `sudo timedatectl set-local-rtc 0`. Bila di lokasi tidak ada internet, jam sistem setelah reboot bergantung pada RTC.
+
+## 6. Kamera
+
+1. Pasang kedua Obsbot ke port USB yang diberi label "Meja 1" / "Meja 2".
+2. Cek perangkat dan mode:
+   ```
+   ls -l /dev/v4l/by-path/
+   v4l2-ctl -d /dev/v4l/by-path/<...>-video-index0 --list-formats-ext
+   ```
+3. Isi `/etc/atc/cameras.env` (`ATC_CAM_MEJA1`, `ATC_CAM_MEJA2`, format/ukuran), lalu `sudo systemctl restart atc-mediamtx`.
+4. Verifikasi wajib dari arsitektur §6: mode 16:9 ±480p, dua kamera bersamaan tanpa error bandwidth USB, eksposur di ruang redup, dan AI tracking aktif.
+
+## 7. Update rutin
+
+Di laptop: commit → push ke `video-collection`. Di server (SSH, sebagai `admin`):
+```
+/opt/atc-data-collection/deploy/update.sh
+```
+Urutannya:
+1. **menolak jalan bila ada shift yang merekam** (`python -m app.cli recording-status`, exit 3);
+2. `git fetch` + checkout `origin/video-collection`;
+3. `pip install`, MediaMTX (versi dipin, SHA-256), `npm ci` + build;
+4. hentikan layanan, `alembic upgrade head`, pasang unit systemd dan Caddyfile;
+5. nyalakan API (cek `/api/health`), MediaMTX, lalu reload Caddy.
+
+Log layanan: `journalctl -u atc-api -f`, `journalctl -u atc-mediamtx -f`, `journalctl -u caddy -f`.
