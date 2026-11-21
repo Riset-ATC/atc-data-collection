@@ -31,7 +31,7 @@
 	}
 
 	handle / {
-		redir /admin
+		redir * /admin
 	}
 
 	# Dashboard admin (build React di web/dist): rute SPA jatuh ke index.html.
