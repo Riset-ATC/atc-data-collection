@@ -1,0 +1,492 @@
+/* Tema gelap (acuan warna dari PLTU, arsitektur §15.1). Font sistem saja:
+   WiFi lokasi belum tentu punya internet, jadi tidak memuat font eksternal. */
+:root {
+  --bg: #0d1117;
+  --panel: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --ok: #3fb950;
+  --rec: #f85149;
+  --warn: #d29922;
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+
+.header h1 {
+  font-size: 1.4rem;
+  margin: 0 0 12px;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+
+.card h2 {
+  font-size: 1.05rem;
+  margin: 0 0 12px;
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 24px;
+  margin: 0;
+}
+
+.kv dt {
+  color: var(--muted);
+}
+
+.kv dd {
+  margin: 0;
+}
+
+.mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.ok {
+  color: var(--ok);
+}
+
+.error {
+  color: var(--rec);
+}
+
+.warn {
+  color: var(--warn);
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+/* Live view per meja (16:9) */
+.liveview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+.liveview {
+  margin: 0;
+}
+
+.liveview-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.liveview-frame video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.liveview figcaption {
+  margin-top: 6px;
+}
+
+.badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.badge-ok {
+  color: var(--ok);
+}
+
+.badge-warn {
+  color: var(--warn);
+}
+
+/* ---- Layout admin, form, tabel (C5) ---- */
+.page.narrow {
+  max-width: 420px;
+}
+
+.header .nav {
+  display: flex;
+  gap: 4px;
+  margin-left: 16px;
+}
+
+.nav a {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+.nav a.active {
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.row h2 {
+  margin: 0;
+}
+
+a {
+  color: #58a6ff;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+.form.inline {
+  grid-template-columns: 1fr max-content;
+  align-items: end;
+}
+
+.form label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+input,
+select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 10px;
+  font: inherit;
+}
+
+button {
+  background: #238636;
+  color: #fff;
+  border: 1px solid rgba(240, 246, 252, 0.1);
+  border-radius: 6px;
+  padding: 7px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+button.danger {
+  background: #da3633;
+}
+
+button.link {
+  background: none;
+  border: none;
+  color: #58a6ff;
+  padding: 0;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.table th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.85rem;
+}
+
+ul.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.status {
+  font-weight: 600;
+}
+
+.status-prepared {
+  color: var(--ok);
+}
+
+.status-recording,
+.status-stopping,
+.status-error {
+  color: var(--rec);
+}
+
+.status-finalized,
+.status-cancelled {
+  color: var(--muted);
+}
+
+.tag {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  color: var(--warn);
+  border: 1px solid var(--warn);
+}
+
+.countdown {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--rec);
+  border-radius: 6px;
+}
+
+.handover {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.handover button {
+  white-space: nowrap;
+}
+
+/* ---- Monitor (C8) ---- */
+.statusbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: center;
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.statusbar.rec {
+  border-color: var(--rec);
+}
+
+.rec-dot {
+  color: var(--rec);
+  font-weight: 700;
+  text-decoration: none;
+  animation: blink 1.2s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.station-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 16px;
+}
+
+.station-recording {
+  border-color: var(--rec);
+}
+
+.station-disconnected-recording {
+  border-color: var(--rec);
+  box-shadow: 0 0 0 2px rgba(248, 81, 73, 0.35);
+}
+
+.state-badge {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.state-recording,
+.state-disconnected-recording {
+  color: var(--rec);
+}
+
+.state-ready {
+  color: var(--ok);
+}
+
+.state-no-camera,
+.state-unknown {
+  color: var(--warn);
+}
+
+.station .kv {
+  margin-top: 12px;
+}
+
+.inline-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+
+ul.events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+ul.events li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+ul.events li.alert,
+tr.alert td {
+  color: var(--rec);
+}
+
+.tag-station {
+  font-size: 0.75rem;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+input.wide {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+
+/* ---- Tablet, kuesioner & PVT (K3) ---- */
+.pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.pill-ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.pill-warn {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.pvt-code {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+}
+
+.row.wrap {
+  flex-wrap: wrap;
+}
+
+a.button {
+  display: inline-block;
+  background: #21262d;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 12px;
+  text-decoration: none;
+}
+
+a.button:hover {
+  border-color: #58a6ff;
+}
+
+td ul.small {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.qr-box {
+  margin: 10px 0;
+}
+
+img.qr {
+  display: block;
+  border-radius: 6px;
+}

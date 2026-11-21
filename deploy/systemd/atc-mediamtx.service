@@ -1,0 +1,26 @@
+# MediaMTX: kamera (FFmpeg) -> RTSP lokal -> rekaman fMP4 + live view WebRTC.
+# Butuh atc-api (autentikasi & hook); bila API belum siap, publish ditolak lalu dicoba ulang otomatis.
+[Unit]
+Description=ATC Data Collection MediaMTX
+After=network-online.target atc-api.service
+Wants=network-online.target atc-api.service
+
+[Service]
+Type=simple
+User=atc
+Group=atc
+# Akses kamera USB (/dev/video*).
+SupplementaryGroups=video
+WorkingDirectory=/var/lib/atc
+EnvironmentFile=-/etc/atc/cameras.env
+ExecStart=/opt/atc-data-collection/bin/mediamtx/v1.21.3/mediamtx /opt/atc-data-collection/deploy/mediamtx.yml
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/atc
+
+[Install]
+WantedBy=multi-user.target

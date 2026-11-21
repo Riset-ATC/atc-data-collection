@@ -1,0 +1,144 @@
+# Deploy di Fedora (C9)
+
+Panduan memasang dan memperbarui sistem di server GEEKOM (`nuc-riset`). Melengkapi arsitektur §11 (jaringan & HTTPS) dan §17 (implementasi).
+
+Label: **[Fakta]** dari pemeriksaan server/kode, **[Keputusan]** pemilik proyek, **[Usulan]** belum disetujui.
+
+## 1. Kondisi server (dicek 21/11) **[Fakta]**
+
+| Hal | Kondisi |
+|---|---|
+| OS | Fedora 44, kernel 7.1, SELinux **Enforcing**, firewalld aktif |
+| Akses | SSH lewat Tailscale (`nuc-riset`, `100.94.202.60`), user `admin` (grup `wheel`) |
+| Jaringan | WiFi `192.168.1.2` (kabel LAN tidak tersambung). Arsitektur §11 menyarankan kabel LAN di lokasi bila ada |
+| Jam | chronyd aktif dan tersinkron, zona `Asia/Jakarta`. RTC diubah ke UTC oleh pemilik server (21/11) |
+| Disk | ±241 GB kosong |
+| Python / Node | 3.14 / 22 |
+| FFmpeg | 8.1 dari **RPM Fusion** (21/11), dengan `libx264`, `h264_qsv`, `h264_vaapi` |
+
+## 2. Keputusan 21/11 **[Keputusan]**
+
+- **Langsung deploy ke Fedora.** Uji deploy di Windows tidak dilakukan.
+- **Update manual, bukan CI/CD.** Kode diubah di laptop → commit → push → di server jalankan `deploy/update.sh`. Update otomatis berisiko me-restart layanan saat shift merekam, dan jaringan lokasi tidak bisa dijangkau GitHub. Akses server lewat SSH / VS Code Remote-SSH. Kode **tidak** diedit langsung di server.
+- **FFmpeg dari RPM Fusion** (repo `rpmfusion-free` + `dnf swap ffmpeg-free ffmpeg`), agar pipeline `libx264` sama dengan yang diuji di dev. Encoder hardware Intel menjadi cadangan bila CPU berat (arsitektur §12).
+- **Tablet & PVT lewat HTTP biasa (opsi A).** Tablet dan HP tidak perlu memasang root CA. Halaman tablet/PVT hanya memakai `fetch`, `localStorage`, dan `crypto.getRandomValues`, yang semuanya jalan tanpa HTTPS. Yang lewat HTTP hanya `/p/`, `/pvt/`, `/shared/`, `/api/participant/*`, `/api/pvt/*` (skor dengan ID pseudonim). Dashboard admin, login, API admin, dan live view tetap HTTPS saja (alamat lain di HTTP dialihkan ke HTTPS). Alasan pemilik proyek: jaringan lokal ATC, data pseudonim. Server dan tablet memakai WiFi ATC; *client isolation* WiFi ATC harus dicek di lokasi (arsitektur §11).
+- **Alamat server tidak didaftarkan.** IP nuc-riset berbeda di tiap WiFi (rumah, ATC). Caddy melayani IP/nama apa pun yang dipakai untuk mengakses server; sertifikat HTTPS `tls internal` dibuat otomatis saat alamat itu pertama kali dipakai, setelah FastAPI mengizinkan namanya (`/internal/caddy/ask`, loopback). Di lokasi tidak ada yang perlu diubah.
+- **[Usulan] IP tetap di WiFi ATC** (reservasi DHCP oleh IT ATC). Tablet menyimpan aksesnya per alamat (`localStorage`), jadi bila IP berubah, tablet harus memindai QR lagi.
+- **Kamera dipilih dari dashboard** (Sistem → Kamera per meja). Server mendaftar kamera di `/dev/v4l/by-path`; yang dipilih hanya perangkatnya. Mode (±480p 16:9, 30 fps, bitrate) tetap di `/etc/atc/cameras.env`.
+- **Aplikasi di `/opt/atc-data-collection`**, dijalankan user layanan `atc` (tanpa login, tanpa sudo). Data di `/var/lib/atc`, konfigurasi di `/etc/atc`. Folder `/home` tidak dipakai layanan (SELinux).
+
+Efek samping yang tercatat: transaksi dnf saat memasang RPM Fusion membatalkan update offline yang sebelumnya dijadwalkan GNOME Software. Update sistem dijalankan manual (`sudo dnf upgrade`) di luar jadwal pengambilan data.
+
+## 3. Susunan di server
+
+| Lokasi | Isi | Pemilik |
+|---|---|---|
+| `/opt/atc-data-collection` | Clone repo (branch `video-collection`, detached), `server/.venv`, `web/dist`, `bin/mediamtx` | `admin` (layanan hanya membaca) |
+| `/var/lib/atc/data/atc.sqlite3` | Database | `atc` |
+| `/var/lib/atc/recordings/<shift_id>/` | Rekaman fMP4 + manifest | `atc` |
+| `/etc/atc/atc.env` | Environment produksi + `ATC_SECRET_KEY` (rahasia, 640 `root:atc`) | root |
+| `/var/lib/atc/camera-devices.env` | Kamera per meja yang dipilih di dashboard | `atc` |
+| `/etc/atc/cameras.env` | Mode kamera (format, ukuran, FPS, bitrate); perangkat bila diisi manual | root |
+
+| Layanan systemd | Isi |
+|---|---|
+| `atc-api.service` | FastAPI di `127.0.0.1:8000` (1 worker: timer shift & scheduler kuesioner) |
+| `atc-mediamtx.service` | MediaMTX + FFmpeg per meja (`deploy/atc-camera.sh`), rekaman di `/var/lib/atc/recordings` |
+| `caddy.service` | Paket Fedora; konfigurasi `deploy/Caddyfile` → `/etc/caddy/Caddyfile` (bawaan Fedora dicadangkan sebagai `Caddyfile.fedora-orig`) |
+
+Port **[Fakta, dari konfigurasi]**:
+- Publik: **443/tcp** (HTTPS admin + semua), **80/tcp** (HTTP: tablet & PVT saja), dan **8189/udp** (media WebRTC live view).
+- Loopback saja: 8000 (API), 8554 (RTSP), 8889 (signaling WebRTC), 9997 (Control API MediaMTX).
+- `/internal/*` (hook MediaMTX) tidak diteruskan Caddy. FastAPI juga menolaknya bila ada header proxy.
+
+Alamat yang dipakai:
+
+| Untuk | Alamat |
+|---|---|
+| Dashboard admin | `https://<server>/admin` |
+| Tablet KSS/SP-7 | QR / tautan dari halaman **Tablet & PVT** (`http://`), lalu `http://<server>/p/` |
+| PVT | `http://<server>/pvt/` + kode dari halaman Tablet & PVT |
+
+## 4. Pemasangan pertama
+
+1. FFmpeg dari RPM Fusion (sudah dilakukan 21/11):
+   ```
+   sudo dnf install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+   sudo dnf swap ffmpeg-free ffmpeg --allowerasing
+   ffmpeg -encoders | grep libx264
+   ```
+2. Dari clone mana pun (mis. `~/atc-data-collection`), sebagai `admin`:
+   ```
+   bash deploy/setup-server.sh
+   ```
+   Skrip ini idempoten. Ia memasang paket (`caddy`, `v4l-utils`, …), membuat user `atc` dan direktori, membuat `/etc/atc/*.env` (secret dibuat acak dan tidak ditampilkan), meng-clone `/opt/atc-data-collection`, lalu menjalankan `deploy/update.sh`.
+
+**Dijalankan pemilik server sendiri** (pengaturan keamanan sistem):
+
+3. Firewall:
+   ```
+   sudo firewall-cmd --permanent --add-service=http --add-service=https --add-port=8189/udp
+   sudo firewall-cmd --reload
+   ```
+4. Akun admin dashboard:
+   ```
+   sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli set-admin-password'
+   ```
+5. Root CA Caddy dipasang di **laptop admin saja** (tablet/PVT lewat HTTP; PC ATC tidak disentuh), agar HTTPS dashboard tidak memunculkan peringatan. Berkasnya: `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt` (milik user `caddy`). Salin dengan `sudo cat … > ~/atc-root-ca.crt`, lalu pasang di perangkat (§8).
+
+### Hasil pemasangan 21/11 **[Fakta]**
+
+- `setup-server.sh` + `update.sh` berhasil:
+  - MediaMTX v1.21.3 terunduh (SHA-256 cocok);
+  - dashboard ter-build;
+  - migrasi `0001 → 0004`;
+  - `atc-api`, `atc-mediamtx`, `caddy` aktif dan menyala otomatis saat boot.
+- Uji HTTPS di server (`https://192.168.1.2`):
+  - `/api/health` 200;
+  - `/` → 302 `/admin`;
+  - `/admin`, `/p/`, `/pvt/`, `/shared/*` 200;
+  - **`/internal/*` 404**;
+  - `/live/<meja>/whep` diteruskan ke MediaMTX.
+- SELinux: Caddy berjalan sebagai `httpd_t`, API/MediaMTX sebagai `unconfined_service_t`. **Tidak ada penolakan AVC**, sehingga tidak perlu boolean/port SELinux tambahan.
+- Saat itu situs masih per IP (`/etc/atc/caddy.env`). Sejak 21/11 malam diganti menjadi tanpa daftar IP. `update.sh` memasang `deploy/Caddyfile` sebagai `/etc/caddy/Caddyfile` (blok sambutan bawaan Fedora di port 80 ikut diganti) dan menghapus `caddy.env` serta drop-in lama.
+- Tiga perbaikan saat pemasangan, sudah di-commit:
+  - bit eksekusi skrip;
+  - cek `libx264` yang gagal karena `grep -q` + `pipefail`;
+  - `redir * /admin` di Caddyfile.
+- Catatan: menjalankan `caddy validate` sebagai `admin` membuat CA terpisah di `~/.local/share/caddy`. Validasi sebaiknya dijalankan sebagai user `caddy`, atau CA sisa itu dihapus. Sisa dari 21/11 sudah dihapus.
+
+## 5. Jam
+
+- **[Fakta]** Semua timestamp (video, KSS/SP-7, PVT, event) memakai jam server. chronyd menjaga jam selama ada sumber waktu.
+- RTC disetel ke UTC (server tidak dual-boot), dijalankan pemilik server 21/11 (`sudo timedatectl set-local-rtc 0`). Bila di lokasi tidak ada internet, jam sistem setelah reboot bergantung pada RTC.
+
+## 6. Kamera
+
+1. Pasang kedua Obsbot ke port USB yang diberi label "Meja 1" / "Meja 2".
+2. Dashboard → **Sistem → Kamera per meja**: pilih kamera tiap meja dari daftar yang terdeteksi server (nama + port USB), lalu **Simpan**.
+   - FFmpeg meja itu tersambung ulang dalam beberapa detik. Cek kecocokan meja lewat live view di Monitor.
+   - Pilihan dikunci selama shift merekam. Satu kamera tidak bisa dipakai dua meja.
+   - Kamera identik hanya bisa dibedakan dari **port USB**-nya, jadi label fisik port sangat penting.
+3. Mode kamera (sekali, setelah verifikasi): cek `v4l2-ctl -d <perangkat> --list-formats-ext`, lalu sesuaikan `ATC_CAM_INPUT_FORMAT`, `ATC_CAM_CAPTURE_SIZE`, `ATC_CAM_OUTPUT_SIZE`, `ATC_CAM_FRAMERATE`, `ATC_CAM_BITRATE` di `/etc/atc/cameras.env`, lalu `sudo systemctl restart atc-mediamtx`.
+4. Verifikasi wajib dari arsitektur §6: mode 16:9 ±480p, dua kamera bersamaan tanpa error bandwidth USB, eksposur di ruang redup, dan AI tracking aktif.
+
+## 7. Update rutin
+
+Di laptop: commit → push ke `video-collection`. Di server (SSH, sebagai `admin`):
+```
+/opt/atc-data-collection/deploy/update.sh
+```
+Urutannya:
+1. **menolak jalan bila ada shift yang merekam** (`python -m app.cli recording-status`, exit 3);
+2. `git fetch` + checkout `origin/video-collection`;
+3. `pip install`, MediaMTX (versi dipin, SHA-256), `npm ci` + build;
+4. hentikan layanan, `alembic upgrade head`, pasang unit systemd dan Caddyfile;
+5. nyalakan API (cek `/api/health`), MediaMTX, lalu restart Caddy (menerapkan Caddyfile sepenuhnya).
+
+Log layanan: `journalctl -u atc-api -f`, `journalctl -u atc-mediamtx -f`, `journalctl -u caddy -f`.
+
+## 8. Memasang root CA di laptop admin
+
+Hanya di laptop admin. Tablet dan HP untuk PVT tidak perlu (opsi A). PC ATC tidak disentuh. Tanpa CA, dashboard tetap bisa dibuka dengan menerima peringatan sertifikat.
+- **Windows (laptop admin):** klik ganda `atc-root-ca.crt` → *Install Certificate* → *Current User* → *Trusted Root Certification Authorities*.
+- Sertifikat untuk tiap alamat (IP rumah, IP ATC, Tailscale) dibuat otomatis oleh CA yang sama, jadi CA cukup dipasang sekali.

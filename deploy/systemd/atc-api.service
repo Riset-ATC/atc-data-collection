@@ -1,0 +1,27 @@
+# FastAPI (backend induk): API admin, tablet, PVT, lifecycle shift, scheduler kuesioner.
+# Hanya loopback; diakses lewat Caddy. Dipasang oleh deploy/setup-server.sh.
+[Unit]
+Description=ATC Data Collection API (FastAPI)
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=atc
+Group=atc
+WorkingDirectory=/opt/atc-data-collection/server
+EnvironmentFile=/etc/atc/atc.env
+# Satu worker: timer shift & scheduler kuesioner berjalan di proses ini (jangan pakai --workers).
+# --proxy-headers + --forwarded-allow-ips: IP klien asli dari Caddy (pembatas login per IP).
+ExecStart=/opt/atc-data-collection/server/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=always
+RestartSec=2
+# Pengamanan: hanya /var/lib/atc yang boleh ditulis.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/atc
+
+[Install]
+WantedBy=multi-user.target
