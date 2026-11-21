@@ -59,6 +59,7 @@ def list_devices(settings: Settings) -> list[CameraDevice]:
     if not folder.is_dir():
         return []
     out = []
+    seen: set[Path] = set()
     for link in sorted(folder.iterdir()):
         if not link.name.endswith("-video-index0"):
             continue
@@ -66,6 +67,11 @@ def list_devices(settings: Settings) -> list[CameraDevice]:
             target = link.resolve(strict=True)
         except OSError:
             continue  # symlink rusak (kamera baru dicabut)
+        # udev baru membuat dua symlink per port (`...-usb-0:2:1.0` dan `...-usbv2-0:2:1.0`) ke node
+        # yang sama. Satu kamera fisik = satu pilihan; urutan sort menyimpan nama lama (`usb-`) lebih dulu.
+        if target in seen:
+            continue
+        seen.add(target)
         name_file = settings.sysfs_video_dir / target.name / "name"
         try:
             name = name_file.read_text(encoding="utf-8", errors="replace").strip() or target.name

@@ -35,6 +35,8 @@ def fake_v4l(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
         (sysfs / node.name).mkdir()
         (sysfs / node.name / "name").write_text(name + "\n")
         _link(by_path / f"{port}-video-index0", node)
+        # udev baru: symlink kedua (`usbv2`) ke node yang sama — harus tidak muncul dua kali.
+        _link(by_path / f"{port.replace('-usb-', '-usbv2-')}-video-index0", node)
         meta = dev / f"video{idx * 2 + 1}"
         meta.write_text("")
         _link(by_path / f"{port}-video-index1", meta)  # node metadata: diabaikan
