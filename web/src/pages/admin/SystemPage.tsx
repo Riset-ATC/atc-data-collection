@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import CameraAssignments from '../../components/CameraAssignments'
 import { apiGet, type DatabaseStatus, type Health, type StationStatus, type SystemStatus } from '../../lib/api'
 import { formatBytes, formatDateTime } from '../../lib/format'
 import { formatClock, useServerClock } from '../../lib/useServerClock'
@@ -86,6 +87,8 @@ export default function SystemPage() {
           <p className="muted">Memuat…</p>
         )}
       </section>
+
+      <CameraAssignments stations={stations} />
 
       <section className="card">
         <h2>MediaMTX</h2>

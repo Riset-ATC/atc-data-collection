@@ -1,17 +1,25 @@
 # Caddy — satu server untuk admin (HTTPS) dan tablet/PVT (HTTP) (arsitektur §11, §17.1).
-# Dipasang sebagai /etc/caddy/Caddyfile.d/atc.caddyfile (paket caddy Fedora mengimpor folder itu).
+# Dipasang oleh deploy/update.sh sebagai /etc/caddy/Caddyfile (menggantikan bawaan paket Fedora;
+# aslinya disimpan sebagai /etc/caddy/Caddyfile.fedora-orig).
 #
-# Alamat situs dari /etc/atc/caddy.env (drop-in systemd caddy), mis.:
-#   ATC_SITE_ADDRESSES="https://192.168.1.2, https://100.94.202.60, https://nuc-riset"
-#   ATC_HTTP_SITE_ADDRESSES="http://192.168.1.2, http://100.94.202.60, http://nuc-riset"
-# `tls internal`: sertifikat dari CA lokal Caddy; root CA cukup di laptop admin.
+# Tidak bergantung pada IP (keputusan 21/11): IP nuc-riset berbeda di tiap WiFi (rumah, ATC).
+# Caddy melayani alamat apa pun yang dipakai untuk mengakses server, dan sertifikat `tls internal`
+# dibuat saat pertama kali diakses (on-demand) setelah FastAPI mengizinkan namanya.
+# Root CA lokal Caddy cukup dipasang di laptop admin (opsional).
 #
-# Keputusan 21/11 (opsi A): halaman tablet & PVT juga dilayani lewat HTTP biasa, agar tablet/HP
-# tidak perlu memasang root CA. Yang lewat HTTP hanya halaman tablet/PVT + API-nya (skor dengan ID
-# pseudonim); dashboard admin, login, dan live view tetap HTTPS saja.
+# Keputusan 21/11 (opsi A): halaman tablet & PVT juga lewat HTTP biasa, agar tablet/HP tidak perlu
+# memasang root CA. Yang lewat HTTP hanya halaman tablet/PVT + API-nya (skor dengan ID pseudonim);
+# dashboard admin, login, dan live view tetap HTTPS saja.
+
+{
+	on_demand_tls {
+		# Loopback langsung ke FastAPI (bukan lewat situs di bawah, jadi /internal tetap tertutup dari luar).
+		ask http://127.0.0.1:8000/internal/caddy/ask
+	}
+}
 
 # ---- HTTP: hanya tablet & PVT; selain itu dialihkan ke HTTPS -------------------
-{$ATC_HTTP_SITE_ADDRESSES:http://localhost} {
+http:// {
 	@tablet path /p /p/* /pvt /pvt/* /shared/* /api/participant/* /api/pvt/*
 	handle @tablet {
 		reverse_proxy 127.0.0.1:8000
@@ -22,8 +30,10 @@
 }
 
 # ---- HTTPS: semua (admin, API, tablet, PVT, live view) --------------------------
-{$ATC_SITE_ADDRESSES} {
-	tls internal
+https:// {
+	tls internal {
+		on_demand
+	}
 	encode gzip
 
 	# Hook & autentikasi MediaMTX hanya loopback langsung ke FastAPI; JANGAN pernah diteruskan.

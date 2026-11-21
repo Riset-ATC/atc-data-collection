@@ -40,6 +40,8 @@ export const EVENT_LABEL: Record<string, string> = {
   pvt_access_code_rotated: 'Kode PVT dibuat/diganti',
   pvt_device_opened: 'Perangkat PVT masuk',
   pvt_result_recorded: 'Hasil PVT diterima',
+  // Kamera per meja (C9)
+  camera_assigned: 'Kamera meja dipilih/diganti',
 }
 
 const ALERT_TYPES = new Set([

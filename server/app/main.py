@@ -18,7 +18,7 @@ from sqlalchemy.exc import OperationalError
 from app import __version__
 from app.auth import LoginRateLimiter
 from app.config import REPO_ROOT, get_settings
-from app.routers import admin, auth, internal, participant, pvt, reporting, shifts, system, tablets
+from app.routers import admin, auth, cameras, internal, participant, pvt, reporting, shifts, system, tablets
 from app.services.lifecycle import Lifecycle, run_loop
 from app.services.mediamtx import MediaMTXClient
 
@@ -94,11 +94,13 @@ def create_app() -> FastAPI:
     app.include_router(shifts.router)
     app.include_router(shifts.events_router)
     app.include_router(internal.router)
+    app.include_router(internal.caddy_router)
     app.include_router(tablets.router)
     app.include_router(participant.router)
     app.include_router(pvt.router)
     app.include_router(pvt.admin_router)
     app.include_router(reporting.router)
+    app.include_router(cameras.router)
     app.middleware("http")(_tablet_headers)
     for prefix, folder in STATIC_MOUNTS.items():
         if folder.is_dir():

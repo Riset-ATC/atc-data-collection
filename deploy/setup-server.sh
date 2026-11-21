@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Persiapan server Fedora SEKALI SAJA (C9). Jalankan sebagai admin (bukan root), dari clone mana pun:
-#   bash deploy/setup-server.sh "https://192.168.1.2, https://100.94.202.60, https://nuc-riset"
-# Argumen = alamat situs Caddy (dipisah koma). Bisa diubah nanti di /etc/atc/caddy.env.
+#   bash deploy/setup-server.sh
+# Alamat server tidak perlu didaftarkan: Caddy melayani IP/nama apa pun (deploy/Caddyfile).
 #
 # Yang dilakukan (idempoten, aman diulang):
 #   paket (caddy, v4l-utils, sqlite), user layanan `atc`, /var/lib/atc, /etc/atc/*.env,
@@ -10,7 +10,6 @@
 #   membuka port firewalld, boolean SELinux, set-local-rtc, memasang root CA di laptop admin.
 set -euo pipefail
 
-SITES="${1:-}"
 APP=/opt/atc-data-collection
 ME="$(id -un)"
 [[ "$ME" != root ]] || { echo "Jalankan sebagai admin (bukan root); sudo dipakai bila perlu." >&2; exit 1; }
@@ -55,17 +54,6 @@ if ! sudo test -f /etc/atc/cameras.env; then
   sudo install -m 640 -o root -g atc "$APP/deploy/cameras.env.example" /etc/atc/cameras.env
   echo "Dibuat /etc/atc/cameras.env — isi ATC_CAM_MEJA1/2 setelah kamera dipasang."
 fi
-if [[ -n "$SITES" ]] || ! sudo test -f /etc/atc/caddy.env; then
-  [[ -n "$SITES" ]] || SITES="https://$(hostname)"
-  # Alamat HTTP (tablet & PVT saja, keputusan 21/11) = alamat yang sama dengan skema http://.
-  HTTP_SITES="${SITES//https:\/\//http://}"
-  printf 'ATC_SITE_ADDRESSES="%s"\nATC_HTTP_SITE_ADDRESSES="%s"\n' "$SITES" "$HTTP_SITES" \
-    | put_file 644 root:root /etc/atc/caddy.env
-  echo "Alamat situs: $SITES (tablet & PVT juga: $HTTP_SITES)"
-fi
-sudo install -d -m 755 /etc/systemd/system/caddy.service.d
-printf '[Service]\nEnvironmentFile=/etc/atc/caddy.env\n' | put_file 644 root:root /etc/systemd/system/caddy.service.d/atc.conf
-sudo install -d -m 755 /etc/caddy/Caddyfile.d
 sudo systemctl daemon-reload
 sudo systemctl enable caddy.service
 
@@ -77,6 +65,6 @@ cat <<'NEXT'
 == Langkah berikutnya (dijalankan pemilik server sendiri; lihat docs/deploy_fedora.md):
   1. Firewall:  sudo firewall-cmd --permanent --add-service=http --add-service=https --add-port=8189/udp && sudo firewall-cmd --reload
   2. Akun admin: sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli set-admin-password'
-  3. Kamera: isi /etc/atc/cameras.env lalu  sudo systemctl restart atc-mediamtx
+  3. Kamera: pilih kamera per meja di dashboard (Sistem → Kamera per meja)
   4. Root CA Caddy untuk laptop admin saja (tablet/PVT lewat HTTP): /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
 NEXT

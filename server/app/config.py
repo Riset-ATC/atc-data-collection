@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     # PVT (K2): durasi tes selain 180 dtk HANYA berlaku bila ATC_TEST_MODE aktif (protokol diberi
     # label pvt-b-web-TEST). Sama dengan PVT_TEST_DURATION_SECONDS branch kuesioner (5..600).
     pvt_test_duration_s: int | None = Field(default=None, ge=5, le=600, alias="ATC_PVT_TEST_DURATION_S")
+    # Kamera per meja dipilih dari dashboard (C9): daftar perangkat dari folder by-path v4l2 (Linux).
+    v4l_by_path_dir: Path = Field(default=Path("/dev/v4l/by-path"), alias="ATC_V4L_BY_PATH_DIR")
+    sysfs_video_dir: Path = Field(default=Path("/sys/class/video4linux"), alias="ATC_SYSFS_VIDEO_DIR")
 
     @field_validator("data_dir", "recordings_dir", "db_path", mode="after")
     @classmethod
@@ -84,6 +87,11 @@ class Settings(BaseSettings):
     @property
     def resolved_recordings_dir(self) -> Path:
         return self.recordings_dir or self.data_dir / "recordings"
+
+    @property
+    def camera_devices_file(self) -> Path:
+        """Pilihan kamera dari dashboard; dibaca deploy/atc-camera.sh (mengalahkan /etc/atc/cameras.env)."""
+        return self.data_dir / "camera-devices.env"
 
     @property
     def resolved_db_path(self) -> Path:

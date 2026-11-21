@@ -53,6 +53,10 @@ export function apiPost<T>(path: string, body?: unknown): Promise<T> {
   return request<T>('POST', path, body ?? {})
 }
 
+export function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return request<T>('PUT', path, body)
+}
+
 export interface DatabaseStatus {
   status: 'ok' | 'needs_migration' | 'error'
   current?: string | null
@@ -290,4 +294,20 @@ export interface PvtAccess {
   expired: boolean
   devices: number
   devices_online: number
+}
+
+// ---- Kamera per meja (C9) -------------------------------------------------------
+
+export interface CameraDevice {
+  path: string
+  video_node: string
+  name: string
+  usb_port: string
+}
+
+export interface CameraStatus {
+  supported: boolean
+  devices: CameraDevice[]
+  stations: { station: string; label: string; device: string | null; device_detected: boolean }[]
+  locked_by_shift: string | null
 }

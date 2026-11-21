@@ -119,7 +119,7 @@ Status yang disarankan: Belum mulai / Dikerjakan / Siap review / Lulus review / 
 | K1 | Lulus review | `04f59dd` | Tablet KSS/SP-7 di FastAPI; halaman tablet identik; skenario tes branch kuesioner lulus; E2E lulus; 242 tes |
 | K2 | Lulus review | `0c30589` | PVT-B di FastAPI (sistem terpisah, satu DB); halaman `web/pvt` identik; skenario `pvt-web.test.js` lulus; 254 tes; uji browser (Chrome, mode uji) lulus |
 | K3 | Lulus review | `50bd6d1` + QR tautan tablet | Halaman Tablet & PVT, ringkasan KSS/SP-7 di kartu meja, kuesioner/PVT/ekspor JSON-CSV per shift; 260 tes; dicek user di browser. Tambahan 21/11: QR code tautan tablet (tautan tetap tampil di bawahnya) |
-| C9 | Dikerjakan | `7929bec` … | Terpasang di nuc-riset (Fedora 44): layanan aktif, HTTPS + rute diuji, SELinux tanpa penolakan. Sisa: firewall, akun admin, RTC, root CA di perangkat, kamera (`docs/deploy_fedora.md`) |
+| C9 | Dikerjakan | `7929bec` … | Terpasang di nuc-riset (Fedora 44): layanan aktif, HTTPS + rute diuji, SELinux tanpa penolakan. Firewall, akun admin, RTC beres (21/11). Tablet/PVT lewat HTTP, Caddy tanpa daftar IP, kamera dipilih dari dashboard. Sisa: pasang & verifikasi kamera (`docs/deploy_fedora.md` §6) |
 | C10 | Belum mulai | | |
 | C11 | Belum mulai | | |
 

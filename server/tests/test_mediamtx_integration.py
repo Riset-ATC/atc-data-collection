@@ -349,3 +349,15 @@ def test_file_start_requires_timezone_in_name(app_db):
     without_tz = resolve_segment(get_settings(), "meja1", f"{root}/SH-00000000/meja1_2026-11-19_14-16-38-651332.mp4")
     assert without_tz.file_start_at is None  # jam lokal tanpa zona tidak ditebak
     assert without_tz.shift_id == "SH-00000000"
+
+
+def test_caddy_on_demand_ask(local_client, app_db):
+    """Izin sertifikat on-demand Caddy (C9): IP/hostname wajar diizinkan, hanya dari loopback langsung."""
+    for domain in ("192.168.1.2", "100.94.202.60", "fd7a:115c:a1e0::ef4c:ca3d", "nuc-riset", "nuc-riset.local"):
+        assert local_client.get("/internal/caddy/ask", params={"domain": domain}).status_code == 200, domain
+    for domain in ("bad host", "a..b", "-x", "x" * 300):
+        assert local_client.get("/internal/caddy/ask", params={"domain": domain}).status_code in (403, 422), domain
+    proxied = local_client.get("/internal/caddy/ask", params={"domain": "x"}, headers={"X-Forwarded-For": "10.0.0.5"})
+    assert proxied.status_code == 403
+    remote = TestClient(create_app(), client=("100.71.37.94", 4000))
+    assert remote.get("/internal/caddy/ask", params={"domain": "x"}).status_code == 403

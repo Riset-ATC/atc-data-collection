@@ -10,6 +10,7 @@ Hanya untuk proses di server yang sama:
 from __future__ import annotations
 
 import logging
+import re
 from ipaddress import ip_address
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -135,3 +136,23 @@ def hook_segment_complete(
     db: Session = Depends(get_db),
 ) -> Response:
     return _run(hooks.handle_segment_complete, db, get_settings(), path, segment, duration)
+
+
+# ---- Izin sertifikat on-demand Caddy (C9) --------------------------------------
+# Caddy menerbitkan sertifikat `tls internal` untuk IP/nama apa pun yang dipakai mengakses server
+# (IP nuc-riset berbeda di tiap WiFi). Sebelum menerbitkan, Caddy bertanya ke sini (loopback).
+# CA-nya lokal (bukan CA publik), jadi cukup dipastikan nama itu IP atau hostname yang wajar.
+
+caddy_router = APIRouter(prefix="/internal/caddy", tags=["internal"], dependencies=[Depends(require_local)])
+
+_HOSTNAME = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
+
+
+@caddy_router.get("/ask")
+def caddy_ask(domain: str = Query(..., max_length=253)) -> Response:
+    try:
+        ip_address(domain)
+        allowed = True
+    except ValueError:
+        allowed = _HOSTNAME.fullmatch(domain) is not None
+    return Response(status_code=200 if allowed else 403)

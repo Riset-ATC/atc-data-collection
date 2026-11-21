@@ -53,7 +53,12 @@ as_atc ".venv/bin/alembic upgrade head"
 
 step "Pasang konfigurasi layanan"
 sudo install -m 644 deploy/systemd/atc-api.service deploy/systemd/atc-mediamtx.service /etc/systemd/system/
-sudo install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile.d/atc.caddyfile
+# Caddyfile utama (menggantikan bawaan Fedora; aslinya dicadangkan sekali).
+sudo test -e /etc/caddy/Caddyfile.fedora-orig || sudo cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.fedora-orig
+sudo install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
+# Sisa konfigurasi lama (daftar IP per situs, sebelum 21/11): tidak dipakai lagi.
+sudo rm -f /etc/caddy/Caddyfile.d/atc.caddyfile /etc/systemd/system/caddy.service.d/atc.conf /etc/atc/caddy.env
+sudo rmdir --ignore-fail-on-non-empty /etc/systemd/system/caddy.service.d 2>/dev/null || true
 sudo systemctl daemon-reload
 
 step "Nyalakan layanan"
@@ -65,7 +70,7 @@ done
 health=$(curl -fsS http://127.0.0.1:8000/api/health) || { echo "API tidak merespons. Lihat: journalctl -u atc-api -n 50" >&2; exit 1; }
 echo "$health"
 sudo systemctl enable --now atc-mediamtx.service
-# restart (bukan reload): reload tidak membaca ulang EnvironmentFile (/etc/atc/caddy.env).
+# restart (bukan reload): menerapkan Caddyfile baru sepenuhnya, termasuk opsi global.
 sudo systemctl restart caddy.service
 
 step "Selesai"
