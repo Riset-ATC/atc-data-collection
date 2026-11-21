@@ -114,7 +114,7 @@ Buka <http://127.0.0.1:5173/admin> lalu login. Vite mem-proxy `/api` ke FastAPI 
 
 Halaman tablet (`web/participant`, `web/shared`) milik branch kuesioner dan disajikan FastAPI di `/p/` dan `/shared/`. Isinya tidak diubah.
 
-1. Buka **Tablet & PVT** → **Buat tautan** untuk tiap meja. Tautan `…/p/#s=<token>` hanya ditampilkan sekali.
+1. Buka **Tablet & PVT** → **Buat tautan** untuk tiap meja. Pindai **QR code** yang muncul dengan kamera tablet; bila gagal, buka tautan `…/p/#s=<token>` di bawahnya. QR dan tautan hanya ditampilkan sekali. Setelah dibuka, tablet cukup memakai alamat `…/p/` (bisa di-bookmark).
 2. Buka tautan itu **sekali** di tablet fisik meja tersebut. Tablet tetap di meja, dan server menentukan sendiri siapa yang dilayani dari penugasan shift. Saat pergantian operator, tablet otomatis berganti ke subjek sesi 2.
 3. Saat **Mulai shift**, baseline KSS + SP-7 muncul begitu rekaman benar-benar berjalan, lalu periodik tiap 15 menit sejak baseline disimpan.
 

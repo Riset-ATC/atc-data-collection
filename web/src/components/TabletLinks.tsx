@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiGet, apiPost, type TabletRow } from '../lib/api'
 import { formatDateTime } from '../lib/format'
+import QrCode from './QrCode'
 
 interface IssuedLink {
   station: string
@@ -50,8 +51,16 @@ export default function TabletLinks({ timeZone }: { timeZone: string }) {
         <div className="handover">
           <div>
             <strong>Tautan tablet {issued.label}</strong> (hanya ditampilkan sekali, berlaku sampai{' '}
-            {formatDateTime(issued.expires_at, timeZone)}). Buka di tablet fisik meja itu:
+            {formatDateTime(issued.expires_at, timeZone)}). Pindai QR ini dengan kamera tablet fisik meja itu:
+            <div className="qr-box">
+              <QrCode text={`${window.location.origin}${issued.tablet_url_path}`} />
+            </div>
+            Bila QR gagal dipindai, buka tautan ini di tablet:
             <input className="mono wide" readOnly value={`${window.location.origin}${issued.tablet_url_path}`} onFocus={(e) => e.target.select()} />
+            <p className="muted small">
+              Cukup sekali per tablet: setelah dibuka, tablet menyimpan aksesnya dan alamatnya tinggal{' '}
+              <span className="mono">{window.location.origin}/p/</span> (bisa di-bookmark atau ditambahkan ke layar utama).
+            </p>
           </div>
           <button className="link" onClick={() => setIssued(null)}>
             Tutup

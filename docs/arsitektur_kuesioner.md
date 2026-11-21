@@ -161,7 +161,7 @@ Fitur dashboard peneliti Node (`web/researcher`) dilebur ke dashboard React admi
 
 | Layar | Isi |
 |---|---|
-| **Tablet & PVT** (menu baru) | Tautan tablet per meja (dipindah dari Sistem): status tautan, online/offline, penghuni. Kartu **Akses PVT**: alamat `/pvt/`, kode besar, jumlah perangkat masuk/online, tombol Buat/Ganti kode (dengan konfirmasi) |
+| **Tablet & PVT** (menu baru) | Tautan tablet per meja (dipindah dari Sistem): status tautan, online/offline, penghuni. Setelah "Buat tautan", tampil **QR code** untuk dipindai kamera tablet, dengan tautan teks di bawahnya bila QR gagal dipindai (keputusan 21/11). QR dibuat di browser admin (pustaka `qrcode`), sehingga token tidak dikirim ke layanan luar. Kartu **Akses PVT**: alamat `/pvt/`, kode besar, jumlah perangkat masuk/online, tombol Buat/Ganti kode (dengan konfirmasi) |
 | **Monitor** → kartu meja | **Tablet**: online / offline sejak … / belum ada tautan (tautan ke halaman Tablet & PVT). **KSS/SP-7** penghuni: form aktif dan statusnya (terlambat berapa lama, jumlah pengingat, alasan tunda) atau jadwal berikutnya dengan hitung mundur; baseline dan rekap status. Saat masa pergantian: "Menunggu sesi 2" |
 | **Detail shift** | **Kuesioner KSS/SP-7**: satu baris per peserta sesi (2 sesi × 2 meja): jadwal, form & rekap, tablet, riwayat 6 form terakhir (skor KSS/SP-7). **PVT**: per subjek, sebelum/sesudah shift (diterima/dibatalkan/belum ada, jumlah percobaan, median RT, lapse, skor, flag). **Ekspor**: JSON lengkap + CSV per tabel. Timeline event kini berlabel Indonesia untuk event kuesioner & PVT |
 
@@ -193,4 +193,4 @@ Status ditampilkan dengan label Indonesia (mis. `DUE` → "menunggu diisi"). Kod
   - detail shift menampilkan 4 baris dan PVT sebelum shift "diterima";
   - JSON dan CSV terunduh.
 - `npm run build` (tsc + vite) lulus.
-- **Belum dilihat di browser.** Saat uji, ekstensi Chrome tidak tersambung.
+- Tampilan dicek langsung oleh pemilik proyek di browser (21/11) dan dinyatakan lulus.
