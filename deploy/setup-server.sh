@@ -19,7 +19,7 @@ step() { printf '\n== %s\n' "$*"; }
 put_file() { sudo sh -c "umask 077; cat > '$3.tmp' && chown '$2' '$3.tmp' && chmod '$1' '$3.tmp' && mv '$3.tmp' '$3'"; }
 
 step "Cek FFmpeg dengan libx264 (RPM Fusion)"
-if ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx264; then
+if ! ffmpeg -hide_banner -encoders 2>/dev/null | grep libx264 >/dev/null; then
   echo "FFmpeg tanpa libx264. Pasang dulu (lihat docs/deploy_fedora.md §2): RPM Fusion free + dnf swap ffmpeg-free ffmpeg" >&2
   exit 1
 fi
