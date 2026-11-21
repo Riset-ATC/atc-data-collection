@@ -973,6 +973,8 @@ Seluruh sistem dikembangkan pemilik proyek di branch `video-collection`. Pembuat
 
 **[Usulan] Penghuni tablet:** token tablet terikat ke **meja**. `GET /api/participant/me/status` mencari penugasan aktif meja itu pada shift yang sedang berjalan. Akibatnya, setelah menit 60 tablet otomatis menampilkan subjek baru.
 
+**[Fakta K1, 21/11]** Kuesioner KSS/SP-7 sudah dipindah ke FastAPI. Halaman tablet identik byte-per-byte, skenario tes branch kuesioner lulus, dan uji E2E lulus. Aturan dan daftar penyesuaian sisi admin ada di [`arsitektur_kuesioner.md`](arsitektur_kuesioner.md).
+
 ### 18.4 Aturan kerja **[Usulan]**
 
 1. **`test-questionnaire` tidak di-merge.** Yang dipakai (halaman statis, aturan, tes sebagai spesifikasi) disalin ke branch ini. Backend Node tidak ikut ke `main`.

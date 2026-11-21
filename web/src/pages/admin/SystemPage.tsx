@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import TabletLinks from '../../components/TabletLinks'
 import { apiGet, type DatabaseStatus, type Health, type StationStatus, type SystemStatus } from '../../lib/api'
 import { formatBytes, formatDateTime } from '../../lib/format'
 import { formatClock, useServerClock } from '../../lib/useServerClock'
@@ -70,6 +71,8 @@ export default function SystemPage() {
           </dd>
         </dl>
       </section>
+
+      <TabletLinks timeZone={tz} />
 
       <section className="card">
         <h2>Penyimpanan rekaman</h2>

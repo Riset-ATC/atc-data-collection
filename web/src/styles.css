@@ -426,3 +426,9 @@ tr.alert td {
   border-radius: 4px;
   color: var(--muted);
 }
+
+input.wide {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}

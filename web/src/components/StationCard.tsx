@@ -123,7 +123,7 @@ export default function StationCard({ station, serverNow, timeZone }: Props) {
         <dt>FPS</dt>
         <dd className="muted small">diukur dari file segmen dengan ffprobe (C10)</dd>
         <dt>Tablet & KSS/SP7</dt>
-        <dd className="muted small">menyusul (K1–K3)</dd>
+        <dd className="muted small">tautan & status: Sistem → Tablet per meja (ringkasan di kartu ini menyusul di K3)</dd>
       </dl>
     </section>
   )

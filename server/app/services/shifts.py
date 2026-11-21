@@ -128,10 +128,13 @@ def create_shift(
     assignments: dict[str, str],
     note: str | None = None,
     session_duration_min: int | None = None,
+    questionnaire_intervals: dict | None = None,
 ) -> Shift:
     """Buat shift `prepared` beserta penugasan sesi 1 dan sesi 2 (kebalikannya).
 
     `assignments` = {nama meja: subject_id} untuk sesi 1.
+    `questionnaire_intervals` (K1): interval kuesioner uji (period/reminder/grace/defer, detik);
+    hanya di MODE UJI, sama dengan aturan branch kuesioner.
     """
     stations = configured_stations(db, settings)
     if len(stations) != SESSIONS_PER_SHIFT:
@@ -147,6 +150,13 @@ def create_shift(
         raise ShiftInvalid("Satu subjek tidak boleh berada di dua meja sekaligus")
 
     duration, test_mode = _resolve_duration(settings, session_duration_min)
+    from app.services.questionnaire import QError, create_protocol, resolve_intervals
+
+    try:
+        protocol = resolve_intervals(settings, questionnaire_intervals)
+    except QError as exc:
+        raise ShiftInvalid(exc.message) from exc
+    test_mode = test_mode or protocol["test_mode"]
 
     with _create_lock:
         known = set(db.scalars(select(Subject.subject_id).where(Subject.subject_id.in_(subject_ids))))
@@ -179,6 +189,7 @@ def create_shift(
                         ShiftAssignment(seq=seq, station_id=station.id, subject_id=subject_id)
                     )
             db.add(shift)
+            create_protocol(db, shift.shift_id, protocol)
             record_event(
                 db,
                 type="shift_created",
@@ -188,6 +199,7 @@ def create_shift(
                     "label": shift.label,
                     "session_duration_min": duration,
                     "test_mode": test_mode,
+                    "questionnaire_protocol": {k: v for k, v in protocol.items() if k != "test_mode"},
                     "assignments": {
                         str(seq): dict(zip(names, subjects, strict=True))
                         for seq, subjects in session_subjects.items()

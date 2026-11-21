@@ -64,6 +64,9 @@ class ShiftCreate(BaseModel):
     assignments: dict[str, str]
     # Hanya boleh berbeda dari ATC_SESSION_MIN di mode uji.
     session_duration_min: int | None = Field(default=None, gt=0)
+    # K1: interval kuesioner uji, mis. {"period_seconds": 20, "reminder_interval_seconds": 5,
+    # "close_grace_seconds": 10}. Hanya di mode uji; tanpa ini dipakai protokol 15/2/5/5 menit.
+    questionnaire_intervals: dict | None = None
 
 
 @router.get("/shifts", response_model=list[ShiftOut])
@@ -81,6 +84,7 @@ def create_shift(payload: ShiftCreate, db: Session = Depends(get_db)):
             note=payload.note,
             assignments=payload.assignments,
             session_duration_min=payload.session_duration_min,
+            questionnaire_intervals=payload.questionnaire_intervals,
         )
     except ShiftError as exc:
         raise _http_error(exc) from exc

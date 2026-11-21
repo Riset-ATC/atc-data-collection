@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     # Masa pergantian operator di akhir sesi 1 (keputusan 19/11): sesi 2 dimulai saat peneliti
     # menekan "Pergantian selesai", atau otomatis setelah batas ini (detik). Auto-stop = awal sesi 2 + N.
     handover_timeout_s: int = Field(default=120, ge=10, le=1800, alias="ATC_HANDOVER_TIMEOUT_S")
+    # Masa berlaku tautan tablet per meja (K1). Bawaan 168 jam = STATION_TOKEN_TTL_HOURS branch kuesioner.
+    tablet_link_ttl_hours: int = Field(default=168, ge=1, le=24 * 365, alias="ATC_TABLET_LINK_TTL_HOURS")
 
     @field_validator("data_dir", "recordings_dir", "db_path", mode="after")
     @classmethod

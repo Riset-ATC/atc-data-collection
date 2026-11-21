@@ -366,3 +366,8 @@ class RecordingSegment(Base):
 
     shift: Mapped[Shift] = relationship(back_populates="segments")
     station: Mapped[Station] = relationship()
+
+
+# Tabel kuesioner (K1) di file terpisah (arsitektur §18.4); diimpor di sini agar selalu
+# terdaftar di Base.metadata (migrasi Alembic, test kecocokan model).
+from app import models_questionnaire as _models_questionnaire  # noqa: E402,F401

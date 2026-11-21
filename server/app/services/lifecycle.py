@@ -714,4 +714,16 @@ async def run_loop(lifecycle: Lifecycle, interval_s: float = 1.0) -> None:
             await lifecycle.tick()
         except Exception:  # noqa: BLE001
             logger.exception("Tick lifecycle gagal")
+        try:
+            # Kuesioner (K1) SETELAH lifecycle: mulai/akhir sesi sudah ditetapkan di tick ini.
+            await run_in_threadpool(_questionnaire_tick)
+        except Exception:  # noqa: BLE001
+            logger.exception("Tick kuesioner gagal")
+
+
+def _questionnaire_tick() -> None:
+    from app.services import questionnaire  # impor lambat: modul kuesioner opsional bagi lifecycle
+
+    with _session() as db:
+        questionnaire.tick(db, utc_now())
 

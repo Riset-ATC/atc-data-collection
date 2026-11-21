@@ -110,6 +110,20 @@ Buka <http://127.0.0.1:5173/admin> lalu login. Vite mem-proxy `/api` ke FastAPI 
 | **Subjek** | Buat & lihat `subject_id` |
 | **Sistem** | Status API/database, selisih jam laptop vs server, disk, status path MediaMTX |
 
+### 4b. Tablet kuesioner KSS/SP-7 (K1)
+
+Halaman tablet (`web/participant`, `web/shared`) milik branch kuesioner dan disajikan FastAPI di `/p/` dan `/shared/`. Isinya tidak diubah.
+
+1. Buka **Sistem → Tablet per meja** → **Buat tautan** untuk tiap meja. Tautan `…/p/#s=<token>` hanya ditampilkan sekali.
+2. Buka tautan itu **sekali** di tablet fisik meja tersebut. Tablet tetap di meja, dan server menentukan sendiri siapa yang dilayani dari penugasan shift. Saat pergantian operator, tablet otomatis berganti ke subjek sesi 2.
+3. Saat **Mulai shift**, baseline KSS + SP-7 muncul begitu rekaman benar-benar berjalan, lalu periodik tiap 15 menit sejak baseline disimpan.
+
+Mode uji: dengan `ATC_TEST_MODE=true`, shift bisa dibuat lewat API dengan `"questionnaire_intervals": {"period_seconds": 20, "reminder_interval_seconds": 5, "close_grace_seconds": 10}`.
+
+Catatan dev: Vite dan FastAPI hanya terikat ke `127.0.0.1`, jadi tablet sungguhan di WiFi belum bisa menjangkaunya. Untuk mencoba, buka tautan di browser laptop yang sama. Akses dari tablet lewat HTTPS Caddy diatur di C9.
+
+Aturan lengkap dan daftar penyesuaian sisi admin: [`docs/arsitektur_kuesioner.md`](docs/arsitektur_kuesioner.md).
+
 ### 5. Pengujian & build
 
 ```bash
