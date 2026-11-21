@@ -20,6 +20,14 @@ Label: **[Fakta]** dari pemeriksaan server/kode, **[Keputusan]** pemilik proyek,
 
 - **Langsung deploy ke Fedora.** Uji deploy di Windows tidak dilakukan.
 - **Update manual, bukan CI/CD.** Kode diubah di laptop → commit → push → di server jalankan `deploy/update.sh`. Update otomatis berisiko me-restart layanan saat shift merekam, dan jaringan lokasi tidak bisa dijangkau GitHub. Akses server lewat SSH / VS Code Remote-SSH. Kode **tidak** diedit langsung di server.
+- **Server mengikuti branch `video-collection`** (keputusan 22/11). `main` baru dipakai server setelah versi dinyatakan lulus uji; caranya mengganti bawaan `ATC_DEPLOY_BRANCH` di `update.sh`. `video-collection` di-merge ke `main` pada 22/11 (`34f5465`).
+- **Tanpa Docker** (dikonfirmasi 22/11). Alasannya: kamera USB hotplug dan `/dev/v4l/by-path`, WebRTC UDP dengan IP asli, SELinux Enforcing, dan hanya satu server. Peran Docker digantikan oleh:
+  - systemd (`enabled`, `Restart=always`);
+  - sandbox systemd + user `atc`;
+  - versi yang dipin (`requirements.txt`, `package-lock`, MediaMTX + SHA-256);
+  - `setup-server.sh`/`update.sh`.
+
+  Konsekuensinya, FFmpeg/Python/Caddy mengikuti paket Fedora. **[Usulan]** Jangan `dnf upgrade` di tengah periode pengambilan data. Upgrade di luar jadwal, lalu uji rekaman singkat.
 - **FFmpeg dari RPM Fusion** (repo `rpmfusion-free` + `dnf swap ffmpeg-free ffmpeg`), agar pipeline `libx264` sama dengan yang diuji di dev. Encoder hardware Intel menjadi cadangan bila CPU berat (arsitektur §12).
 - **Tablet & PVT lewat HTTP biasa (opsi A).** Tablet dan HP tidak perlu memasang root CA. Halaman tablet/PVT hanya memakai `fetch`, `localStorage`, dan `crypto.getRandomValues`, yang semuanya jalan tanpa HTTPS. Yang lewat HTTP hanya `/p/`, `/pvt/`, `/shared/`, `/api/participant/*`, `/api/pvt/*` (skor dengan ID pseudonim). Dashboard admin, login, API admin, dan live view tetap HTTPS saja (alamat lain di HTTP dialihkan ke HTTPS). Alasan pemilik proyek: jaringan lokal ATC, data pseudonim. Server dan tablet memakai WiFi ATC; *client isolation* WiFi ATC harus dicek di lokasi (arsitektur §11).
 - **Alamat server tidak didaftarkan.** IP nuc-riset berbeda di tiap WiFi (rumah, ATC). Caddy melayani IP/nama apa pun yang dipakai untuk mengakses server; sertifikat HTTPS `tls internal` dibuat otomatis saat alamat itu pertama kali dipakai, setelah FastAPI mengizinkan namanya (`/internal/caddy/ask`, loopback). Di lokasi tidak ada yang perlu diubah.
