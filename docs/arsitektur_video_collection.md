@@ -711,7 +711,7 @@ Sudah terjawab (rev. 19/11):
 **[Fakta C8] Implementasi Monitor:**
 - **Kartu meja:** status dihitung dari stream MediaMTX dan shift aktif: `Kamera tidak terhubung` / `Siap` / `Merekam` / `Terputus saat merekam` (disertai waktu `stream_unavailable` terakhir). Isi kartu: subjek saat ini (atau "Masa pergantian operator"), durasi rekam sejak segmen pertama, jumlah segmen & ukuran, codec/resolusi, **bitrate** masuk dan frame error.
 - **FPS:** Control API MediaMTX v1.21.3 **tidak menyediakan penghitung frame** (hanya `inboundBytes`, `inboundFramesInError`, `inboundRTPPackets*`). Karena itu Monitor menampilkan bitrate (dari selisih `inboundBytes`) sebagai indikator kesehatan, dan FPS diukur dari file segmen dengan ffprobe di C10.
-- **Kolom tablet & KSS/SP7** di kartu meja diisi di K1–K3.
+- **Kolom tablet & KSS/SP7** di kartu meja diisi di K3 (status tablet + form aktif/jadwal berikutnya penghuni meja; [`arsitektur_kuesioner.md`](arsitektur_kuesioner.md) §7).
 - **Uji E2E 2026-11-19:** FFmpeg meja2 dimatikan dua kali saat merekam. Kartu berubah menjadi "Terputus saat merekam" lalu kembali "Merekam" setelah ±5 dtk (FFmpeg dinyalakan ulang MediaMTX). Meja1 tidak terganggu. Segmen meja2 terpecah tiga dengan jeda tercatat (`stream_unavailable`/`stream_available`) di event log dan manifest.
 
 **Aturan tombol & penguncian [Usulan]:**

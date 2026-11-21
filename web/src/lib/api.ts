@@ -194,3 +194,100 @@ export interface SystemStatus {
   server_time_utc: string
   disk: { recordings_dir: string; total_gb: number; free_gb: number; min_free_gb: number; enough: boolean }
 }
+
+// ---- Kuesioner KSS/SP-7 & PVT (K1–K3) -------------------------------------------
+
+export type AssessmentStatus = 'DUE' | 'DEFERRED' | 'IN_PROGRESS' | 'SUBMITTED' | 'MISSED' | 'INCOMPLETE'
+
+export interface Assessment {
+  assessment_id: string
+  kind: 'BASELINE' | 'PERIODIC'
+  slot_index: number
+  status: AssessmentStatus
+  status_reason: string | null
+  scheduled_at_utc: string | null
+  available_at_utc: string | null
+  started_at_utc: string | null
+  submitted_at_utc: string | null
+  deferred_at_utc: string | null
+  deferred_reason: string | null
+  reminder_count: number
+  kss_score: number | null
+  sp7_score: number | null
+  submitted_after_session_end: boolean
+}
+
+/** Panel satu peserta sesi (sessionStatus → participants[] branch kuesioner). */
+export interface ParticipantPanel {
+  session_participant_id: string
+  session_id: string
+  seq: number
+  station: string
+  station_label: string
+  subject_id: string
+  subject_note: string | null
+  session_status: 'DRAFT' | 'ACTIVE' | 'CLOSED'
+  session_started_at_utc: string | null
+  session_ended_at_utc: string | null
+  online: boolean
+  last_seen_at_utc: string | null
+  baseline_status: AssessmentStatus | 'NOT_AVAILABLE'
+  baseline_submitted_at_utc: string | null
+  schedule_state: 'WAITING_SESSION' | 'WAITING_BASELINE' | 'SCHEDULED' | 'CLOSED'
+  schedule_anchor_at_utc: string | null
+  next_due_at_utc: string | null
+  current: Assessment | null
+  counts: Partial<Record<AssessmentStatus, number>>
+  recent: Assessment[]
+}
+
+export interface PvtPhaseStatus {
+  /** DITERIMA (ada COMPLETED) / status percobaan terakhir / BELUM ADA DATA */
+  state: string
+  attempts: number
+  pvt_run_id?: string
+  validation_status?: string
+  flags?: string[]
+  median_rt_ms?: number | null
+  lapses?: number | null
+  performance_score?: number | null
+}
+
+export interface SubjectPvt {
+  subject_id: string
+  subject_note: string | null
+  PRE: PvtPhaseStatus
+  POST: PvtPhaseStatus
+}
+
+export interface ShiftQuestionnaire {
+  server_time_utc: string
+  shift_id: string
+  test_mode: boolean
+  protocol: { period_ms: number; reminder_interval_ms: number; close_grace_ms: number; defer_reminder_ms: number }
+  participants: ParticipantPanel[]
+  pvt: SubjectPvt[]
+  csv_tables: string[]
+}
+
+export interface TabletRow {
+  station: string
+  label: string
+  has_link: boolean
+  link_expired: boolean
+  link_created_at: string | null
+  link_expires_at: string | null
+  last_seen_at: string | null
+  online: boolean
+  occupant: { shift_id: string; seq: number; subject_id: string } | null
+  questionnaire: ParticipantPanel | null
+}
+
+export interface PvtAccess {
+  code: string | null
+  created_at_utc: string | null
+  expires_at_utc: string | null
+  expired: boolean
+  devices: number
+  devices_online: number
+}

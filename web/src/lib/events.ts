@@ -22,6 +22,24 @@ export const EVENT_LABEL: Record<string, string> = {
   segment_completed: 'Segmen selesai',
   segment_completed_from_disk: 'Segmen ditutup dari disk',
   segment_unmapped: 'Segmen tidak terpetakan',
+  // Kuesioner KSS/SP-7 (K1)
+  tablet_link_issued: 'Tautan tablet dibuat',
+  assessment_available: 'Form KSS/SP-7 tersedia',
+  assessment_started: 'Form KSS/SP-7 mulai diisi',
+  assessment_submitted: 'Form KSS/SP-7 tersimpan',
+  assessment_deferred: 'Form KSS/SP-7 ditunda',
+  assessment_resumed: 'Form KSS/SP-7 dilanjutkan',
+  assessment_missed: 'Form KSS/SP-7 terlewat',
+  assessment_incomplete: 'Form KSS/SP-7 tidak selesai',
+  schedule_anchored: 'Jadwal KSS/SP-7 dipasang (baseline tersimpan)',
+  reminder_issued: 'Pengingat KSS/SP-7',
+  defer_reminder_issued: 'Pengingat form yang ditunda',
+  reminder_displayed: 'Pengingat tampil di tablet',
+  questionnaire_session_closed: 'Sesi kuesioner ditutup',
+  // PVT (K2)
+  pvt_access_code_rotated: 'Kode PVT dibuat/diganti',
+  pvt_device_opened: 'Perangkat PVT masuk',
+  pvt_result_recorded: 'Hasil PVT diterima',
 }
 
 const ALERT_TYPES = new Set([
@@ -41,6 +59,11 @@ export function eventLabel(e: ShiftEvent): string {
     return `${base} — pergantian ${Math.round(p.handover_duration_s)} dtk (${how})`
   }
   if (e.type === 'shift_start_failed' && typeof p.reason === 'string') return `${base}: ${p.reason}`
+  if (e.type.startsWith('assessment_') && typeof p.kind === 'string') {
+    const name = p.kind === 'BASELINE' ? 'baseline' : `berkala #${p.slot_index ?? '?'}`
+    return `${base} (${name}${typeof p.subject_id === 'string' ? `, ${p.subject_id}` : ''})`
+  }
+  if (e.type === 'pvt_result_recorded') return `${base} (${p.phase ?? '?'} ${p.status ?? ''}, ${p.subject_id ?? '?'})`
   return base
 }
 

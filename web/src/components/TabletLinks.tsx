@@ -1,17 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { apiGet, apiPost } from '../lib/api'
+import { apiGet, apiPost, type TabletRow } from '../lib/api'
 import { formatDateTime } from '../lib/format'
-
-interface TabletRow {
-  station: string
-  label: string
-  has_link: boolean
-  link_expired: boolean
-  link_expires_at: string | null
-  last_seen_at: string | null
-  online: boolean
-  occupant: { shift_id: string; seq: number; subject_id: string } | null
-}
 
 interface IssuedLink {
   station: string
@@ -20,8 +9,8 @@ interface IssuedLink {
   expires_at: string
 }
 
-// Tautan tablet per meja (K1). Tablet tetap di meja; penghuninya dihitung server dari penugasan shift,
-// jadi tautan cukup dibuka SEKALI di tablet fisik meja itu. Tampilan lengkap menyusul di K3.
+// Tautan tablet per meja (K1, halaman Tablet & PVT di K3). Tablet tetap di meja; penghuninya dihitung server
+// dari penugasan shift, jadi tautan cukup dibuka SEKALI di tablet fisik meja itu.
 export default function TabletLinks({ timeZone }: { timeZone: string }) {
   const [rows, setRows] = useState<TabletRow[] | null>(null)
   const [issued, setIssued] = useState<IssuedLink | null>(null)

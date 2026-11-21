@@ -18,6 +18,7 @@ from app.config import get_settings
 from app.db import get_engine
 from app.models_questionnaire import TabletLink
 from app.services import questionnaire as q
+from app.services import reporting
 from app.services.stations import sync_stations
 from app.timeutil import utc_now
 
@@ -48,13 +49,15 @@ def _list(now) -> list[dict]:  # noqa: ANN001
                 "occupant": None if occ is None else {
                     "shift_id": occ.shift_id, "seq": occ.seq, "subject_id": occ.subject_id,
                 },
+                # Ringkasan KSS/SP-7 penghuni (K3, kartu meja di Monitor).
+                "questionnaire": None if occ is None else reporting.participant_panel(db, occ, now),
             })
         return out
 
 
 @router.get("/tablets")
 async def list_tablets() -> list[dict]:
-    """Status tablet per meja: tautan, online (permintaan terakhir ≤ 30 dtk), dan penghuni saat ini."""
+    """Status tablet per meja: tautan, online (permintaan terakhir ≤ 30 dtk), penghuni, dan status KSS/SP-7-nya."""
     return await run_in_threadpool(_list, utc_now())
 
 

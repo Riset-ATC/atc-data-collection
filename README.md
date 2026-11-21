@@ -114,7 +114,7 @@ Buka <http://127.0.0.1:5173/admin> lalu login. Vite mem-proxy `/api` ke FastAPI 
 
 Halaman tablet (`web/participant`, `web/shared`) milik branch kuesioner dan disajikan FastAPI di `/p/` dan `/shared/`. Isinya tidak diubah.
 
-1. Buka **Sistem → Tablet per meja** → **Buat tautan** untuk tiap meja. Tautan `…/p/#s=<token>` hanya ditampilkan sekali.
+1. Buka **Tablet & PVT** → **Buat tautan** untuk tiap meja. Tautan `…/p/#s=<token>` hanya ditampilkan sekali.
 2. Buka tautan itu **sekali** di tablet fisik meja tersebut. Tablet tetap di meja, dan server menentukan sendiri siapa yang dilayani dari penugasan shift. Saat pergantian operator, tablet otomatis berganti ke subjek sesi 2.
 3. Saat **Mulai shift**, baseline KSS + SP-7 muncul begitu rekaman benar-benar berjalan, lalu periodik tiap 15 menit sejak baseline disimpan.
 
@@ -128,11 +128,18 @@ Aturan lengkap dan daftar penyesuaian sisi admin: [`docs/arsitektur_kuesioner.md
 
 Halaman PVT (`web/pvt`) milik branch kuesioner dan disajikan FastAPI di `/pvt/`. Isinya tidak diubah. PVT tidak ikut Mulai shift.
 
-1. Buat kode akses (tampilan dashboard menyusul di K3): login admin, lalu `POST /api/admin/pvt-access/code`. Kode yang berlaku bisa dilihat di `GET /api/admin/pvt-access`.
+1. Buka **Tablet & PVT** → kartu **Akses PVT** → **Buat kode PVT**.
 2. Buka `…/pvt/` di perangkat apa pun (tablet peneliti, laptop, HP) dan masukkan kode 6 karakter tadi. Beberapa perangkat boleh dipakai bersamaan.
 3. Pilih shift → nama ATC (catatan subjek) → **PVT sebelum shift** (hanya selama shift `prepared`) atau **PVT sesudah shift** (hanya setelah shift selesai).
 
 Mode uji: `ATC_TEST_MODE=true` dan `ATC_PVT_TEST_DURATION_S=15` mempersingkat tes. Rinciannya di [`docs/arsitektur_kuesioner.md`](docs/arsitektur_kuesioner.md) §6.
+
+### 4d. Pemantauan & ekspor kuesioner/PVT (K3)
+
+- **Monitor:** kartu tiap meja menampilkan status tablet dan KSS/SP-7 subjek yang sedang duduk di meja itu (form aktif atau jadwal berikutnya).
+- **Shift → detail:** kartu Kuesioner KSS/SP-7 (per sesi × meja), PVT sebelum/sesudah per subjek, dan **Ekspor**: JSON lengkap atau CSV per tabel (`participants`, `assessments`, `reminders`, `pvt_results`, `pvt_trials`, `events`). Semua waktu `*_utc` = jam server.
+
+Rinciannya di [`docs/arsitektur_kuesioner.md`](docs/arsitektur_kuesioner.md) §7.
 
 ### 5. Pengujian & build
 

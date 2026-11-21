@@ -1,0 +1,177 @@
+"""Status & ekspor kuesioner/PVT per shift untuk dashboard admin (K3).
+
+Port `src/services/reporting.js` (sessionStatus, ekspor JSON/CSV) dan `pvtStatusFor` branch
+`test-questionnaire`, dengan unit = shift (dua sesi, dua meja).
+"""
+
+from __future__ import annotations
+
+import json
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db import get_engine
+from app.services import pvt, reporting
+from app.services import questionnaire as q
+from test_pvt import body as pvt_body
+from test_questionnaire import (  # noqa: F401  (fixture `shift` dipakai lewat nama)
+    MIN,
+    T0,
+    Clock,
+    assignment_id,
+    begin,
+    call,
+    complete_current,
+    current,
+    shift,
+    tick,
+)
+
+
+def status(shift_id: str, now) -> dict:  # noqa: ANN001
+    with Session(get_engine(), expire_on_commit=False) as db:
+        return reporting.shift_questionnaire(db, shift_id, now)
+
+
+def export_json(shift_id: str, now) -> dict:  # noqa: ANN001
+    with Session(get_engine(), expire_on_commit=False) as db:
+        return reporting.export_shift_json(db, shift_id, now)
+
+
+def export_csv(shift_id: str, table: str) -> str:
+    with Session(get_engine(), expire_on_commit=False) as db:
+        return reporting.export_shift_csv(db, shift_id, table)
+
+
+def record_pvt(b: dict, now) -> dict:  # noqa: ANN001
+    with Session(get_engine(), expire_on_commit=False) as db:
+        return pvt.record_result(db, get_settings(), b, now)
+
+
+def by_seat(st: dict) -> dict:
+    return {(p["seq"], p["station"]): p for p in st["participants"]}
+
+
+def test_status_before_start_waits_for_session(shift):
+    st = status(shift["shift_id"], T0)
+    assert len(st["participants"]) == 4, "2 sesi × 2 meja"
+    assert {p["schedule_state"] for p in st["participants"]} == {"WAITING_SESSION"}
+    assert {p["baseline_status"] for p in st["participants"]} == {"NOT_AVAILABLE"}
+    seats = by_seat(st)
+    assert seats[(1, "meja1")]["subject_id"] == seats[(2, "meja2")]["subject_id"] == shift["A"]
+    assert seats[(1, "meja1")]["session_id"] == f"{shift['shift_id']}-S1"
+    assert st["protocol"]["period_ms"] == 15 * 60_000 and st["test_mode"] is False
+    assert [x["subject_id"] for x in st["pvt"]] == [shift["A"], shift["B"]]
+    assert st["pvt"][0]["PRE"] == {"state": "BELUM ADA DATA", "attempts": 0}
+    with Session(get_engine()) as db:  # status hanya membaca: tidak membuat baris protokol/peserta
+        from app.models_questionnaire import QuestionnaireParticipant
+
+        assert db.query(QuestionnaireParticipant).count() == 0
+
+
+def test_status_during_session_and_pvt(shift):
+    sid = shift["shift_id"]
+    pre = record_pvt(pvt_body(shift["A"], sid, "PRE", T0), T0)
+    record_pvt(pvt_body(shift["B"], sid, "PRE", T0, status="ABORTED", elapsed_ms=40_000), T0)
+    begin(sid, T0)
+    clock = Clock(T0)
+    tick(clock.now)
+    a1 = assignment_id(sid, "meja1")
+    complete_current(clock, a1, kss=7, sp7=4)
+    # Meja1 menyentuh tablet (heartbeat); meja2 belum.
+    call(q.participant_status, a1, clock.now)
+
+    st = status(sid, clock.now)
+    m1, m2 = by_seat(st)[(1, "meja1")], by_seat(st)[(1, "meja2")]
+    assert (m1["baseline_status"], m1["schedule_state"], m1["online"]) == ("SUBMITTED", "SCHEDULED", True)
+    assert m1["current"] is None and m1["next_due_at_utc"] == q.iso(clock.now + 15 * MIN)  # anchor = saat baseline disimpan
+    assert m1["counts"] == {"SUBMITTED": 1}
+    assert m1["recent"][0]["kss_score"] == 7
+    assert (m2["baseline_status"], m2["schedule_state"], m2["online"]) == ("DUE", "WAITING_BASELINE", False)
+    assert m2["current"]["kind"] == "BASELINE" and m2["next_due_at_utc"] is None
+    assert by_seat(st)[(2, "meja1")]["schedule_state"] == "WAITING_SESSION"
+
+    pa, pb = st["pvt"]
+    assert pa["PRE"]["state"] == "DITERIMA" and pa["PRE"]["attempts"] == 1
+    assert pa["PRE"]["median_rt_ms"] == pre["result"]["median_rt_ms"] == 450
+    assert pa["PRE"]["flags"] == ["outcome_recomputed"]
+    assert (pb["PRE"]["state"], pb["PRE"]["attempts"]) == ("ABORTED", 1), "percobaan batal ditampilkan apa adanya"
+    assert pa["POST"]["state"] == "BELUM ADA DATA"
+
+
+def test_export_json_and_csv(shift):
+    sid = shift["shift_id"]
+    record_pvt(pvt_body(shift["A"], sid, "PRE", T0), T0)
+    begin(sid, T0)
+    clock = Clock(T0)
+    tick(clock.now)
+    a1 = assignment_id(sid, "meja1")
+    complete_current(clock, a1, kss=6, sp7=2)
+
+    out = export_json(sid, clock.now)
+    assert out["export_format"] == "atc-shift-questionnaire-export.v1"
+    assert out["shift"]["shift_id"] == sid and out["shift"]["protocol"]["period_ms"] == 15 * 60_000
+    assert set(out) >= {"participants", "assessments", "reminders", "pvt_results", "pvt_trials", "events"}
+    assert len(out["participants"]) == 4
+    base = next(a for a in out["assessments"] if a["session_participant_id"] == f"SP-{a1}")
+    assert (base["kind"], base["status"], base["kss_score"], base["sp7_score"]) == ("BASELINE", "SUBMITTED", 6, 2)
+    assert base["fill_duration_ms"] == 10_000 and base["start_delay_ms"] == 0
+    assert base["session_id"] == f"{sid}-S1" and base["slot_code"] == "meja1"
+    assert out["pvt_results"][0]["flags"] == ["outcome_recomputed"] and "flags_json" not in out["pvt_results"][0]
+    assert len(out["pvt_trials"]) == 6
+    types = [e["type"] for e in out["events"]]
+    assert "pvt_result_recorded" in types and "assessment_submitted" in types
+    submitted = next(e for e in out["events"] if e["type"] == "assessment_submitted")
+    assert isinstance(submitted["payload"], dict) and "payload_json" not in submitted
+    json.dumps(out)  # bisa diserialisasi
+
+    csv = export_csv(sid, "assessments")
+    header, *rows = csv.rstrip("\r\n").split("\r\n")
+    assert header.split(",")[:3] == ["session_id", "shift_id", "shift_seq"]
+    assert len(rows) == len(out["assessments"])
+    assert export_csv(sid, "pvt_trials").count("\r\n") == 1 + 6
+    assert '"[""outcome_recomputed""]"' in export_csv(sid, "pvt_results"), "flags_json dikutip"
+    assert export_csv(sid, "reminders") == "" or export_csv(sid, "reminders").startswith("session_id,")
+
+
+def test_csv_cell_rules():
+    cell = reporting._csv_cell
+    assert cell(None) == "" and cell(True) == "1" and cell(450.0) == "450" and cell(2.258) == "2.258"
+    assert cell("=SUM(A1)") == "'=SUM(A1)" and cell("@x") == "'@x" and cell("-cmd") == "'-cmd"
+    assert cell("-5") == "-5" and cell(-5) == "-5"
+    assert cell('a,"b"') == '"a,""b"""'
+
+
+def test_http_endpoints(admin_client, shift, client):
+    sid = shift["shift_id"]
+    r = admin_client.get(f"/api/admin/shifts/{sid}/questionnaire")
+    assert r.status_code == 200 and len(r.json()["participants"]) == 4
+    assert r.json()["csv_tables"] == ["participants", "assessments", "reminders", "pvt_results", "pvt_trials", "events"]
+    assert admin_client.get("/api/admin/shifts/SH-TIDAKADA/questionnaire").status_code == 404
+
+    j = admin_client.get(f"/api/admin/shifts/{sid}/export.json")
+    assert j.status_code == 200 and f'filename="{sid}_kuesioner.json"' in j.headers["content-disposition"]
+    assert j.json()["shift"]["shift_id"] == sid
+    c = admin_client.get(f"/api/admin/shifts/{sid}/export/participants.csv")
+    assert c.status_code == 200 and c.headers["content-type"].startswith("text/csv")
+    assert c.content.startswith("﻿".encode()) and f'filename="{sid}_participants.csv"' in c.headers["content-disposition"]
+    assert c.text.lstrip("﻿").startswith("session_participant_id,session_id,shift_id")
+    assert admin_client.get(f"/api/admin/shifts/{sid}/export/rahasia.csv").status_code == 404
+
+    anon = type(client)(client.app)
+    for url in (f"/api/admin/shifts/{sid}/questionnaire", f"/api/admin/shifts/{sid}/export.json",
+                f"/api/admin/shifts/{sid}/export/events.csv"):
+        assert anon.get(url).status_code == 401, url
+
+
+def test_tablet_rows_include_occupant_questionnaire(admin_client, shift):
+    rows = {r["station"]: r for r in admin_client.get("/api/admin/tablets").json()}
+    assert rows["meja1"]["occupant"] is None and rows["meja1"]["questionnaire"] is None
+    from app.timeutil import utc_now
+
+    now = utc_now()
+    begin(shift["shift_id"], now - MIN)
+    tick(now)
+    rows = {r["station"]: r for r in admin_client.get("/api/admin/tablets").json()}
+    qn = rows["meja1"]["questionnaire"]
+    assert qn["subject_id"] == shift["A"] and qn["baseline_status"] == "DUE" and qn["current"]["kind"] == "BASELINE"

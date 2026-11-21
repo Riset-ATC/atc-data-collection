@@ -1,4 +1,4 @@
-# Arsitektur Kuesioner KSS / SP-7 (K1) dan PVT (K2)
+# Arsitektur Kuesioner KSS / SP-7 (K1), PVT (K2), dan dashboard (K3)
 
 Dokumen ini melengkapi [`arsitektur_video_collection.md`](arsitektur_video_collection.md) §18. Isinya aturan kuesioner yang dipindah dari branch `test-questionnaire` (Node.js) ke FastAPI, dan **daftar penyesuaian sisi admin**.
 
@@ -50,7 +50,7 @@ Skenario uji `tests/scheduler.test.js` dan `tests/assessment.test.js` branch kue
 | Baseline susulan untuk sesi lama | Shift yang selesai **sebelum** kuesioner aktif tidak dibuatkan baseline | Mencegah `MISSED` palsu pada data lama |
 
 **Tidak dipindah (di luar K1):**
-- dashboard peneliti Node (`web/researcher`) dan ekspor JSON/CSV, yang dikerjakan di K3;
+- dashboard peneliti Node (`web/researcher`) dan ekspor JSON/CSV, yang dikerjakan di K3 (§7);
 - PVT, yang dikerjakan di K2 (§6);
 - penautan rekaman `pilot/`, yang tidak diperlukan karena video sudah terhubung lewat shift;
 - rate limit per IP untuk tablet: token tablet 24 byte acak (≈ 192 bit) tidak bisa ditebak, dan login admin punya pembatas sendiri. (Kode PVT 6 karakter **bisa** ditebak, jadi PVT tetap memakai pembatas; lihat §6.)
@@ -120,7 +120,7 @@ Skenario uji `tests/pvt-web.test.js` branch kuesioner dipindah ke `server/tests/
 | ATC terdaftar saat shift berjalan/selesai = peserta sesi | Subjek pada penugasan shift itu | Sama isinya |
 | Urutan daftar shift: berjalan, lalu belum dimulai menurut jadwal | Berjalan, lalu belum dimulai menurut waktu dibuat, lalu selesai (terbaru, maks. 20) | Shift video tidak punya jadwal (`scheduled_start_at_utc` selalu `null`) |
 | `started_at_utc` / `ended_at_utc` | `start_requested_at` / `finalized_at` (atau `stop_requested_at` bila error) | Status meninggalkan `prepared` saat Start ditekan |
-| Kunci peneliti untuk kode PVT | Login admin: `GET /api/admin/pvt-access`, `POST /api/admin/pvt-access/code`. Tampilan di dashboard menyusul di K3 | Satu login |
+| Kunci peneliti untuk kode PVT | Login admin: `GET /api/admin/pvt-access`, `POST /api/admin/pvt-access/code`. Tampilan: halaman Tablet & PVT (K3, §7) | Satu login |
 | `device_tokens` (kind `PVT`), `audit_events` | `pvt_device_tokens`; audit ke `session_events` (`pvt_access_code_rotated` sumber `admin`, `pvt_device_opened` dan `pvt_result_recorded` sumber `external`) | Satu event log |
 | `pvt_results.session_id` / `session_participant_id` | Tidak ada; hasil selalu terikat ke `shift_id` + `subject_id` | Model sesi peserta lama tidak ada |
 
@@ -152,3 +152,45 @@ Uji dijalankan di Chrome desktop dengan server FastAPI dan DB terpisah, mode uji
 - Tidak ada error di console browser maupun di log server.
 
 Belum diuji di tablet fisik. Latensi layar sentuh tetap menjadi keterbatasan yang sudah dicatat branch kuesioner.
+
+## 7. Dashboard admin: tablet, kuesioner, PVT, ekspor (K3)
+
+Fitur dashboard peneliti Node (`web/researcher`) dilebur ke dashboard React admin. Ini **sisi admin**, jadi tampilannya mengikuti dashboard video. Isi dan aturannya mengikuti branch kuesioner (`src/services/reporting.js`, `pvtStatusFor`). Implementasi: `server/app/services/reporting.py`, `server/app/routers/reporting.py`.
+
+### 7.1 Letak di dashboard **[Fakta]** (sesuai arsitektur §16)
+
+| Layar | Isi |
+|---|---|
+| **Tablet & PVT** (menu baru) | Tautan tablet per meja (dipindah dari Sistem): status tautan, online/offline, penghuni. Kartu **Akses PVT**: alamat `/pvt/`, kode besar, jumlah perangkat masuk/online, tombol Buat/Ganti kode (dengan konfirmasi) |
+| **Monitor** → kartu meja | **Tablet**: online / offline sejak … / belum ada tautan (tautan ke halaman Tablet & PVT). **KSS/SP-7** penghuni: form aktif dan statusnya (terlambat berapa lama, jumlah pengingat, alasan tunda) atau jadwal berikutnya dengan hitung mundur; baseline dan rekap status. Saat masa pergantian: "Menunggu sesi 2" |
+| **Detail shift** | **Kuesioner KSS/SP-7**: satu baris per peserta sesi (2 sesi × 2 meja): jadwal, form & rekap, tablet, riwayat 6 form terakhir (skor KSS/SP-7). **PVT**: per subjek, sebelum/sesudah shift (diterima/dibatalkan/belum ada, jumlah percobaan, median RT, lapse, skor, flag). **Ekspor**: JSON lengkap + CSV per tabel. Timeline event kini berlabel Indonesia untuk event kuesioner & PVT |
+
+Status ditampilkan dengan label Indonesia (mis. `DUE` → "menunggu diisi"). Kode aslinya tetap dipakai di ekspor.
+
+### 7.2 Penyesuaian sisi admin
+
+| Di branch kuesioner | Di sistem ini | Alasan |
+|---|---|---|
+| Monitoring & ekspor per **sesi** | Per **shift** (dua sesi, dua meja dalam satu tampilan/berkas) | Unit kerja peneliti = shift (keputusan 19/11) |
+| `GET /api/sessions/:id/status`, `/export?format=…&table=…` | `GET /api/admin/shifts/{id}/questionnaire`, `/export.json`, `/export/{table}.csv` (login admin) | Satu login, rute admin |
+| Panel per tablet `TABLET-N` | Baris per penugasan (sesi × meja); ringkasan per meja di kartu Monitor (`GET /api/admin/tablets` kini menyertakan `questionnaire` penghuni) | Tablet terikat meja |
+| Tabel ekspor `recordings`, `pvt_rejections` | Tidak ada | Video terhubung lewat manifest shift; impor file PVT tidak dipindah |
+| `session_id` / `session_participant_id` / `slot_code` | `<shift_id>-S<seq>` / `SP-<id penugasan>` / nama meja — sama dengan yang dilihat tablet | Tidak ada tabel sesi terpisah |
+| Hapus subjek/sesi/shift, tukar/kosongkan tablet | Tidak ada | Penugasan diatur dari shift; penghapusan data tidak termasuk K3 |
+
+### 7.3 Ekspor **[Fakta]**
+
+- JSON `atc-shift-questionnaire-export.v1`: `notes`, `shift` (+ protokol interval), `participants`, `assessments`, `reminders`, `pvt_results` (`flags` sebagai list), `pvt_trials`, `events` (`payload` sebagai objek).
+- CSV per tabel: nama kolom sama dengan JSON. Ada BOM UTF-8 untuk Excel, baris `\r\n`, perlindungan formula injection (`=`, `+`, `@`, `-` diawali `'` kecuali angka), sama dengan `reporting.js`. Kolom `fill_duration_ms` dan `start_delay_ms` dihitung server.
+- Nama berkas: `<shift_id>_kuesioner.json` dan `<shift_id>_<tabel>.csv`.
+
+### 7.4 Uji (21/11) **[Fakta]**
+
+- `server/tests/test_reporting.py`: status sebelum/selama sesi, PVT (diterima/dibatalkan), isi ekspor JSON/CSV, aturan sel CSV, endpoint HTTP (login wajib, 404), dan ringkasan di `/api/admin/tablets`. Pembacaan status tidak menulis ke DB.
+- Uji HTTP lewat proxy Vite dengan server dan DB terpisah. Start shift disimulasikan di DB karena MediaMTX tidak dijalankan. Hasilnya:
+  - tablet meja1 mengisi baseline, lalu kartu meja membaca "tersimpan, terjadwal" dengan jadwal +15 menit;
+  - meja2 tanpa tautan tetap "menunggu diisi";
+  - detail shift menampilkan 4 baris dan PVT sebelum shift "diterima";
+  - JSON dan CSV terunduh.
+- `npm run build` (tsc + vite) lulus.
+- **Belum dilihat di browser.** Saat uji, ekstensi Chrome tidak tersambung.

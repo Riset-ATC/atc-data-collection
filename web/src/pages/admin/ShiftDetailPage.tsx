@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import ShiftControls from '../../components/ShiftControls'
+import ShiftQuestionnaireCard from '../../components/ShiftQuestionnaireCard'
 import { apiGet, type Segment, type Shift, type ShiftEvent } from '../../lib/api'
 import { eventLabel, isAlert } from '../../lib/events'
 import { formatBytes, formatDateTime } from '../../lib/format'
@@ -10,7 +11,8 @@ import { useAdmin } from './AdminLayout'
 const LIVE_STATUSES = new Set(['recording', 'stopping'])
 const STOP_REASON_LABEL: Record<string, string> = { manual: 'manual', auto_duration: 'otomatis', error: 'error' }
 
-// Detail shift: info, Start/Stop (C7), hitung mundur, penugasan per sesi, segmen, timeline event.
+// Detail shift: info, Start/Stop (C7), hitung mundur, penugasan per sesi, segmen, kuesioner/PVT/ekspor (K3),
+// timeline event.
 // Semua state dari server; timer tukar & stop berjalan di server walau halaman ini ditutup.
 export default function ShiftDetailPage() {
   const { shiftId = '' } = useParams()
@@ -161,6 +163,8 @@ export default function ShiftDetailPage() {
               </tbody>
             </table>
           </section>
+
+          <ShiftQuestionnaireCard shiftId={shift.shift_id} serverNow={serverNow} timeZone={tz} />
 
           <section className="card">
             <h2>Timeline event</h2>

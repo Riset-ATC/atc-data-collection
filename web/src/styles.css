@@ -432,3 +432,52 @@ input.wide {
   width: 100%;
   margin-top: 6px;
 }
+
+/* ---- Tablet, kuesioner & PVT (K3) ---- */
+.pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.pill-ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.pill-warn {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.pvt-code {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+}
+
+.row.wrap {
+  flex-wrap: wrap;
+}
+
+a.button {
+  display: inline-block;
+  background: #21262d;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 12px;
+  text-decoration: none;
+}
+
+a.button:hover {
+  border-color: #58a6ff;
+}
+
+td ul.small {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

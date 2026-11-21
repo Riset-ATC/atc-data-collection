@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import EventPanel from '../../components/EventPanel'
 import ShiftControls from '../../components/ShiftControls'
 import StationCard from '../../components/StationCard'
-import { apiGet, type Shift, type StationStatus, type SystemStatus } from '../../lib/api'
+import { apiGet, type Shift, type StationStatus, type SystemStatus, type TabletRow } from '../../lib/api'
 import { formatClock, useServerClock } from '../../lib/useServerClock'
 import { useAdmin } from './AdminLayout'
 
@@ -17,6 +17,7 @@ export default function MonitorPage() {
   const tz = uiConfig.display_tz
   const { serverNow } = useServerClock()
   const [stations, setStations] = useState<StationStatus[] | null>(null)
+  const [tablets, setTablets] = useState<TabletRow[]>([])
   const [active, setActive] = useState<Shift | null>(null)
   const [prepared, setPrepared] = useState<Shift[]>([])
   const [chosenId, setChosenId] = useState<string>('')
@@ -41,6 +42,15 @@ export default function MonitorPage() {
     }
   }, [])
 
+  // Tablet & KSS/SP-7 (K3) dimuat terpisah: gagal memuatnya tidak mengganggu status kamera.
+  const loadTablets = useCallback(async () => {
+    try {
+      setTablets(await apiGet<TabletRow[]>('/api/admin/tablets'))
+    } catch {
+      setTablets([])
+    }
+  }, [])
+
   const loadSystem = useCallback(async () => {
     try {
       setSystem(await apiGet<SystemStatus>('/api/admin/system'))
@@ -52,13 +62,17 @@ export default function MonitorPage() {
   useEffect(() => {
     load()
     loadSystem()
-    const poll = setInterval(load, POLL_MS)
+    loadTablets()
+    const poll = setInterval(() => {
+      load()
+      loadTablets()
+    }, POLL_MS)
     const pollSystem = setInterval(loadSystem, SYSTEM_POLL_MS)
     return () => {
       clearInterval(poll)
       clearInterval(pollSystem)
     }
-  }, [load, loadSystem])
+  }, [load, loadSystem, loadTablets])
 
   const chosen = prepared.find((s) => s.shift_id === chosenId) ?? prepared[0] ?? null
 
@@ -139,7 +153,15 @@ export default function MonitorPage() {
       </section>
 
       <div className="station-grid">
-        {stations?.map((s) => <StationCard key={s.name} station={s} serverNow={serverNow} timeZone={tz} />)}
+        {stations?.map((s) => (
+          <StationCard
+            key={s.name}
+            station={s}
+            tablet={tablets.find((t) => t.station === s.name) ?? null}
+            serverNow={serverNow}
+            timeZone={tz}
+          />
+        ))}
       </div>
 
       <EventPanel timeZone={tz} />

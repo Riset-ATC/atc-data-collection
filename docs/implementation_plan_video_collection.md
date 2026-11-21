@@ -118,7 +118,7 @@ Status yang disarankan: Belum mulai / Dikerjakan / Siap review / Lulus review / 
 | C8 | Siap review | (belum di-commit) | Monitor, Sistem, kontrol shift bersama; uji E2E kamera putus saat merekam; 195 tes lulus |
 | K1 | Siap review | `feat(questionnaire)` | Tablet KSS/SP-7 di FastAPI; halaman tablet identik; skenario tes branch kuesioner lulus; E2E lulus; 242 tes |
 | K2 | Siap review | `feat(pvt)` | PVT-B di FastAPI (sistem terpisah, satu DB); halaman `web/pvt` identik; skenario `pvt-web.test.js` lulus; 254 tes; uji browser (Chrome, mode uji) lulus |
-| K3 | Belum mulai | | Dashboard kuesioner/PVT/ekspor |
+| K3 | Siap review | `feat(dashboard)` | Halaman Tablet & PVT, ringkasan KSS/SP-7 di kartu meja, kuesioner/PVT/ekspor JSON-CSV per shift; 260 tes; uji HTTP lulus; belum dilihat di browser |
 | C9 | Belum mulai | | |
 | C10 | Belum mulai | | |
 | C11 | Belum mulai | | |

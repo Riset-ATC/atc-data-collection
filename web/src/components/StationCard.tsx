@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { StationStatus } from '../lib/api'
+import { Link } from 'react-router'
+import type { StationStatus, TabletRow } from '../lib/api'
 import { formatBytes, formatDateTime } from '../lib/format'
 import LiveView from './LiveView'
+import QuestionnaireSummary from './QuestionnaireSummary'
 
 type CardState = 'no-camera' | 'ready' | 'recording' | 'disconnected-recording' | 'unknown'
 
@@ -50,13 +52,16 @@ function useBitrate(bytes: number | null | undefined): number | null {
 
 interface Props {
   station: StationStatus
+  /** Tablet meja ini + KSS/SP-7 penghuninya (K3); null bila belum dimuat. */
+  tablet: TabletRow | null
   serverNow: number
   timeZone: string
 }
 
-// Kartu meja (arsitektur §16): live view, status kamera/rekaman, subjek saat ini, durasi, segmen.
+// Kartu meja (arsitektur §16): live view, status kamera/rekaman, subjek saat ini, durasi, segmen,
+// serta tablet & KSS/SP-7 meja itu (K3).
 // Live view hanya untuk memantau; putus-sambungnya tidak memengaruhi rekaman di server.
-export default function StationCard({ station, serverNow, timeZone }: Props) {
+export default function StationCard({ station, tablet, serverNow, timeZone }: Props) {
   const state = cardState(station)
   const kbps = useBitrate(station.stream?.inbound_bytes)
   const track = station.stream?.tracks?.[0]
@@ -122,8 +127,30 @@ export default function StationCard({ station, serverNow, timeZone }: Props) {
         </dd>
         <dt>FPS</dt>
         <dd className="muted small">diukur dari file segmen dengan ffprobe (C10)</dd>
-        <dt>Tablet & KSS/SP7</dt>
-        <dd className="muted small">tautan & status: Sistem → Tablet per meja (ringkasan di kartu ini menyusul di K3)</dd>
+        <dt>Tablet</dt>
+        <dd>
+          {!tablet ? (
+            '—'
+          ) : !tablet.has_link ? (
+            <Link to="/admin/tablet" className="warn">
+              {tablet.link_expired ? 'Tautan kedaluwarsa' : 'Belum ada tautan'}
+            </Link>
+          ) : tablet.online ? (
+            <span className="ok">Online</span>
+          ) : (
+            <span className="warn">
+              Offline{tablet.last_seen_at ? ` sejak ${formatDateTime(tablet.last_seen_at, timeZone)}` : ' (belum pernah dibuka)'}
+            </span>
+          )}
+        </dd>
+        <dt>KSS/SP-7</dt>
+        <dd>
+          {tablet?.questionnaire ? (
+            <QuestionnaireSummary p={tablet.questionnaire} serverNow={serverNow} timeZone={timeZone} />
+          ) : (
+            <span className="muted">{cur?.phase === 'handover' ? 'Menunggu sesi 2' : 'Tidak ada sesi'}</span>
+          )}
+        </dd>
       </dl>
     </section>
   )

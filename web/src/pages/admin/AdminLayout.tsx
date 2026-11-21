@@ -140,6 +140,7 @@ export default function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/shift">Shift</NavLink>
           <NavLink to="/admin/subjek">Subjek</NavLink>
+          <NavLink to="/admin/tablet">Tablet &amp; PVT</NavLink>
           <NavLink to="/admin/sistem">Sistem</NavLink>
         </nav>
         <RecIndicator />

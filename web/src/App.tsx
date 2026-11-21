@@ -5,6 +5,7 @@ import ShiftDetailPage from './pages/admin/ShiftDetailPage'
 import ShiftsPage from './pages/admin/ShiftsPage'
 import SubjectsPage from './pages/admin/SubjectsPage'
 import SystemPage from './pages/admin/SystemPage'
+import TabletPvtPage from './pages/admin/TabletPvtPage'
 import TabletPlaceholder from './pages/tablet/TabletPlaceholder'
 
 export default function App() {
@@ -16,6 +17,7 @@ export default function App() {
         <Route path="shift" element={<ShiftsPage />} />
         <Route path="shift/:shiftId" element={<ShiftDetailPage />} />
         <Route path="subjek" element={<SubjectsPage />} />
+        <Route path="tablet" element={<TabletPvtPage />} />
         <Route path="sistem" element={<SystemPage />} />
         <Route path="*" element={<p>Halaman tidak ditemukan.</p>} />
       </Route>
