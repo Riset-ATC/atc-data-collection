@@ -6,8 +6,13 @@
 # PENGAMAN: menolak jalan bila ada shift yang sedang merekam/menghentikan, karena update
 # me-restart layanan (rekaman & jadwal kuesioner akan terganggu). Tidak ada opsi untuk melewatinya:
 # hentikan shift dulu dari dashboard.
+#
+# Seluruh isi ada di dalam main(): bash membaca fungsi utuh sebelum menjalankannya, jadi skrip ini
+# aman walau `git checkout` di bawah mengganti file ini di tengah jalan. Bila update.sh ikut berubah,
+# versi barunya dijalankan ulang (--no-pull) agar satu kali update selalu memakai logika terbaru.
 set -euo pipefail
 
+main() {
 APP=/opt/atc-data-collection
 BRANCH="${ATC_DEPLOY_BRANCH:-video-collection}"
 PULL=1
@@ -35,6 +40,10 @@ if (( PULL )); then
   git fetch --quiet origin "$BRANCH"
   git checkout --quiet --detach "origin/$BRANCH"
   echo "$before -> $(git rev-parse --short HEAD)  $(git log -1 --format=%s)"
+  if ! git diff --quiet "$before" HEAD -- deploy/update.sh; then
+    echo "update.sh ikut berubah: menjalankan versi baru"
+    exec "$APP/deploy/update.sh" --no-pull
+  fi
 fi
 
 step "Dependency Python (server/.venv)"
@@ -75,3 +84,7 @@ sudo systemctl restart caddy.service
 
 step "Selesai"
 systemctl --no-pager --lines=0 status atc-api.service atc-mediamtx.service caddy.service | grep -E "●|Active:"
+}
+
+main "$@"
+exit $?
