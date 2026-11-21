@@ -124,6 +124,16 @@ Catatan dev: Vite dan FastAPI hanya terikat ke `127.0.0.1`, jadi tablet sungguha
 
 Aturan lengkap dan daftar penyesuaian sisi admin: [`docs/arsitektur_kuesioner.md`](docs/arsitektur_kuesioner.md).
 
+### 4c. PVT-B (K2)
+
+Halaman PVT (`web/pvt`) milik branch kuesioner dan disajikan FastAPI di `/pvt/`. Isinya tidak diubah. PVT tidak ikut Mulai shift.
+
+1. Buat kode akses (tampilan dashboard menyusul di K3): login admin, lalu `POST /api/admin/pvt-access/code`. Kode yang berlaku bisa dilihat di `GET /api/admin/pvt-access`.
+2. Buka `…/pvt/` di perangkat apa pun (tablet peneliti, laptop, HP) dan masukkan kode 6 karakter tadi. Beberapa perangkat boleh dipakai bersamaan.
+3. Pilih shift → nama ATC (catatan subjek) → **PVT sebelum shift** (hanya selama shift `prepared`) atau **PVT sesudah shift** (hanya setelah shift selesai).
+
+Mode uji: `ATC_TEST_MODE=true` dan `ATC_PVT_TEST_DURATION_S=15` mempersingkat tes. Rinciannya di [`docs/arsitektur_kuesioner.md`](docs/arsitektur_kuesioner.md) §6.
+
 ### 5. Pengujian & build
 
 ```bash

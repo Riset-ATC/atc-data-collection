@@ -975,6 +975,8 @@ Seluruh sistem dikembangkan pemilik proyek di branch `video-collection`. Pembuat
 
 **[Fakta K1, 21/11]** Kuesioner KSS/SP-7 sudah dipindah ke FastAPI. Halaman tablet identik byte-per-byte, skenario tes branch kuesioner lulus, dan uji E2E lulus. Aturan dan daftar penyesuaian sisi admin ada di [`arsitektur_kuesioner.md`](arsitektur_kuesioner.md).
 
+**[Fakta K2, 21/11]** PVT-B sudah dipindah ke FastAPI sebagai sistem terpisah dalam server dan DB yang sama (`/pvt/`, `/api/pvt/*`, token perangkat dari kode akses). Halaman `web/pvt` identik, dan skenario tes branch kuesioner lulus. Shift `cancelled` tidak ditampilkan; shift `error` dianggap selesai. Rinciannya di [`arsitektur_kuesioner.md`](arsitektur_kuesioner.md) §6.
+
 ### 18.4 Aturan kerja **[Usulan]**
 
 1. **`test-questionnaire` tidak di-merge.** Yang dipakai (halaman statis, aturan, tes sebagai spesifikasi) disalin ke branch ini. Backend Node tidak ikut ke `main`.

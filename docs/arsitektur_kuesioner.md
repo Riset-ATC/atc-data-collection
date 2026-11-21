@@ -1,4 +1,4 @@
-# Arsitektur Kuesioner KSS / SP-7 (K1)
+# Arsitektur Kuesioner KSS / SP-7 (K1) dan PVT (K2)
 
 Dokumen ini melengkapi [`arsitektur_video_collection.md`](arsitektur_video_collection.md) §18. Isinya aturan kuesioner yang dipindah dari branch `test-questionnaire` (Node.js) ke FastAPI, dan **daftar penyesuaian sisi admin**.
 
@@ -51,9 +51,9 @@ Skenario uji `tests/scheduler.test.js` dan `tests/assessment.test.js` branch kue
 
 **Tidak dipindah (di luar K1):**
 - dashboard peneliti Node (`web/researcher`) dan ekspor JSON/CSV, yang dikerjakan di K3;
-- PVT, yang dikerjakan di K2;
+- PVT, yang dikerjakan di K2 (§6);
 - penautan rekaman `pilot/`, yang tidak diperlukan karena video sudah terhubung lewat shift;
-- rate limit per IP: token tablet 24 byte acak (≈ 192 bit) tidak bisa ditebak, dan login admin punya pembatas sendiri.
+- rate limit per IP untuk tablet: token tablet 24 byte acak (≈ 192 bit) tidak bisa ditebak, dan login admin punya pembatas sendiri. (Kode PVT 6 karakter **bisa** ditebak, jadi PVT tetap memakai pembatas; lihat §6.)
 
 ## 4. Data
 
@@ -79,3 +79,76 @@ Uji dijalankan di MediaMTX dev + kamera virtual dengan mode uji: sesi 1 menit, p
   - tunda berfungsi.
 - **Masa pergantian:** tablet kembali ke layar menunggu, dengan peserta terdaftar = subjek sesi 2. Setelah "Pergantian selesai", meja1 melayani subjek B dengan baseline baru.
 - **Selesai:** shift `finalized` dan tablet kembali menunggu. Form yang belum diisi menjadi `MISSED (session_closed)`.
+
+## 6. PVT-B (K2)
+
+### 6.1 Prinsip **[Keputusan 19/11 dan 21/11]**
+
+- PVT **tidak ikut start shift** dan tidak memengaruhi rekaman. PVT dikerjakan sebelum shift dimulai (PRE) dan sesudah shift selesai (POST).
+- **Sistem terpisah, satu server dan satu DB** (keputusan 21/11, mengikuti DEC-27 branch kuesioner):
+  - halaman sendiri `/pvt/`;
+  - API sendiri `/api/pvt/*`;
+  - token perangkat sendiri, yang didapat dari kode akses 6 karakter;
+  - tabel sendiri.
+  - PVT hanya **membaca** shift dan subjek. Token tablet dan login admin tidak berlaku di `/api/pvt/*`, dan sebaliknya.
+- `web/pvt/` disalin **identik byte-per-byte** dari `origin/test-questionnaire` (dicek dengan `cmp`, 21/11).
+
+### 6.2 Aturan yang dipindah apa adanya **[Fakta]**
+
+Sumber: `src/services/pvtWeb.js`, rute `/api/pvt*` di `src/app.js`, dan `migrations/006..008` branch kuesioner. Implementasi: `server/app/services/pvt.py` dan `server/app/routers/pvt.py`.
+
+| Aturan | Nilai |
+|---|---|
+| Protokol PVT-B (DEC-29) | Basner, Mollicone & Dinges (2011). 3 menit; ISI acak 1–4 dtk termasuk 1 dtk tampilan RT; false start < 100 ms atau tekan tanpa stimulus; lapse ≥ 355 ms; tidak merespons 30 dtk = lapse dengan RT 30 dtk. Simulasi 30 dtk dan tidak disimpan |
+| Mode uji | Durasi lain (`ATC_PVT_TEST_DURATION_S`, 5..600) **hanya** berlaku bila `ATC_TEST_MODE=true`. Protokol lalu diberi label `pvt-b-web-TEST` |
+| Hitung ulang di server | Klasifikasi trial dan ringkasan dihitung server: median/mean RT, mean 1/RT, slowest 10% 1/RT, fastest 10% RT, lapses, false starts, timeouts, performance score. Pembulatan memakai aturan `Math.round` JavaScript. Bila klasifikasi klien berbeda, hasil diberi flag `outcome_recomputed` |
+| PRE / POST (DEC-30) | PRE hanya selama shift belum dimulai. Tes PRE yang tersimpan ≤ (durasi + 30 + 120 dtk) setelah shift dimulai tetap diterima dengan flag `pre_after_shift_start`. POST hanya setelah shift diakhiri. Durasi di luar toleransi diberi flag `duration_mismatch` |
+| Satu hasil per fase | Maksimal satu `COMPLETED` per shift + subjek + fase. Percobaan `ABORTED` boleh lebih dari satu. Idempoten per `pvt_run_id`: kiriman ulang identik → `duplicate`; isi berbeda → 409 |
+| Kode akses (DEC-28) | 6 karakter tanpa I/L/O/U. Masukan dinormalkan (huruf kecil, spasi, `-`, O→0, I/L→1). Banyak perangkat boleh masuk bersamaan, masing-masing mendapat token sendiri (hanya hash yang disimpan). Ganti kode = semua perangkat dicabut. Masa berlaku kode = `ATC_TABLET_LINK_TTL_HOURS` (bawaan 168 jam, sama dengan `STATION_TOKEN_TTL_HOURS`) |
+| Pembatas tebakan | 30 kegagalan per menit per IP (kode salah atau token perangkat tidak berlaku). Setelah itu semua permintaan PVT dari IP itu mendapat 429 |
+| API | Path, bentuk respons, dan format error `{error: {code, message, detail}}` sama. Batas body hasil 5 MB. Header keamanan sama dengan halaman tablet untuk `/pvt/` dan `/api/pvt/` |
+| Hasil | `validation_status = UNVALIDATED`; tidak mendiagnosis dan tidak menentukan kelayakan bertugas |
+
+Skenario uji `tests/pvt-web.test.js` branch kuesioner dipindah ke `server/tests/test_pvt.py` (bagian A), dan angka ringkasannya sama (median 450, mean 1/RT 2.258, performance score 33.3, dst.).
+
+### 6.3 Penyesuaian sisi admin
+
+| Di branch kuesioner | Di sistem ini | Alasan |
+|---|---|---|
+| Status shift `PLANNED` / `ACTIVE` / `CLOSED` | `prepared` → PLANNED. `recording`/`stopping` → ACTIVE. `finalized`/`error` → CLOSED. **`cancelled` tidak ditampilkan** (404 bila dibuka langsung) | Keputusan 21/11. `error` = shift sudah berjalan tetapi finalisasi rekaman bermasalah, jadi operator sudah bertugas dan POST tetap boleh |
+| ATC terdaftar saat shift belum dimulai = isi tablet saat ini | Subjek pada **penugasan shift itu** (`tablet_code` = meja sesi 1) | Tablet terikat meja, dan beberapa shift `prepared` boleh ada sekaligus |
+| ATC terdaftar saat shift berjalan/selesai = peserta sesi | Subjek pada penugasan shift itu | Sama isinya |
+| Urutan daftar shift: berjalan, lalu belum dimulai menurut jadwal | Berjalan, lalu belum dimulai menurut waktu dibuat, lalu selesai (terbaru, maks. 20) | Shift video tidak punya jadwal (`scheduled_start_at_utc` selalu `null`) |
+| `started_at_utc` / `ended_at_utc` | `start_requested_at` / `finalized_at` (atau `stop_requested_at` bila error) | Status meninggalkan `prepared` saat Start ditekan |
+| Kunci peneliti untuk kode PVT | Login admin: `GET /api/admin/pvt-access`, `POST /api/admin/pvt-access/code`. Tampilan di dashboard menyusul di K3 | Satu login |
+| `device_tokens` (kind `PVT`), `audit_events` | `pvt_device_tokens`; audit ke `session_events` (`pvt_access_code_rotated` sumber `admin`, `pvt_device_opened` dan `pvt_result_recorded` sumber `external`) | Satu event log |
+| `pvt_results.session_id` / `session_participant_id` | Tidak ada; hasil selalu terikat ke `shift_id` + `subject_id` | Model sesi peserta lama tidak ada |
+
+**Tidak dipindah:** impor file `pvt-result.v1` (DEC-21, CLI `pvt:import` dan unggah dashboard), keputusan 21/11. PVT dikerjakan lewat halaman `/pvt/` sejak DEC-27. Kolom `received_via` dan `source_file` tetap ada bila kelak diperlukan.
+
+### 6.4 Data
+
+Tabel baru (migrasi `0004`, `server/app/models_pvt.py`):
+
+| Tabel | Isi |
+|---|---|
+| `pvt_access_codes` | Kode 6 karakter (`PC-XXXXXXXX`), dibuat, kedaluwarsa, dicabut |
+| `pvt_device_tokens` | Hash SHA-256 token perangkat, kode asalnya, kedaluwarsa, dicabut, terakhir terlihat |
+| `pvt_results` | Satu percobaan PRE/POST (`PV-XXXXXXXXXX`): shift, subjek, status, jam perangkat, protokol, metrik PVT-B, flags, payload utuh + hash, waktu terima server |
+| `pvt_trials` | Per stimulus: onset, respons, RT (ms), klasifikasi server |
+
+### 6.5 Uji di browser (21/11) **[Fakta]**
+
+Uji dijalankan di Chrome desktop dengan server FastAPI dan DB terpisah, mode uji (tes 15 dtk). Respons diberikan oleh penekan otomatis, sama seperti `scripts/ui-test.js` branch kuesioner. MediaMTX tidak dijalankan, jadi perpindahan status shift (`prepared → recording → finalized`) **diubah langsung di DB uji**, bukan lewat Start/Stop.
+- **Kode akses:** kode yang diketik huruf kecil dengan `-` diterima. Setelah kode diganti, perangkat diminta kode baru dengan pesan yang benar. Kode lama ditolak.
+- **Daftar:**
+  - shift `cancelled` tidak tampil;
+  - urutannya: shift belum dimulai, lalu shift selesai;
+  - nama ATC = catatan subjek.
+- **PRE:** aktif saat shift `prepared` dan tersimpan (6 trial, `pvt-b-web-TEST`). Setelah itu tanda "Sebelum ✓" muncul, dan tombol PRE terkunci dengan alasan.
+- **Shift berjalan:** PRE dan POST terkunci.
+- **Shift `finalized`:** POST aktif dan tersimpan. Klasifikasi server sama dengan browser (flag kosong): LAPSE 486 ms, VALID 215–261 ms.
+- **Simulasi:** ringkasan tampil, dan tidak ada hasil yang dikirim ke server.
+- Tidak ada error di console browser maupun di log server.
+
+Belum diuji di tablet fisik. Latensi layar sentuh tetap menjadi keterbatasan yang sudah dicatat branch kuesioner.

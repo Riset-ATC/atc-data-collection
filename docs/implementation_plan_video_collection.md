@@ -117,7 +117,7 @@ Status yang disarankan: Belum mulai / Dikerjakan / Siap review / Lulus review / 
 | C7 | Siap review | (belum di-commit) | Uji E2E 2×1 menit dengan MediaMTX dev lulus; race jadwal ditemukan & diperbaiki; masa pergantian (klik/otomatis) diuji E2E; 189 tes lulus |
 | C8 | Siap review | (belum di-commit) | Monitor, Sistem, kontrol shift bersama; uji E2E kamera putus saat merekam; 195 tes lulus |
 | K1 | Siap review | `feat(questionnaire)` | Tablet KSS/SP-7 di FastAPI; halaman tablet identik; skenario tes branch kuesioner lulus; E2E lulus; 242 tes |
-| K2 | Belum mulai | | Port PVT |
+| K2 | Siap review | `feat(pvt)` | PVT-B di FastAPI (sistem terpisah, satu DB); halaman `web/pvt` identik; skenario `pvt-web.test.js` lulus; 254 tes; uji browser (Chrome, mode uji) lulus |
 | K3 | Belum mulai | | Dashboard kuesioner/PVT/ekspor |
 | C9 | Belum mulai | | |
 | C10 | Belum mulai | | |

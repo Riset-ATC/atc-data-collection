@@ -18,7 +18,7 @@ from sqlalchemy.exc import OperationalError
 from app import __version__
 from app.auth import LoginRateLimiter
 from app.config import REPO_ROOT, get_settings
-from app.routers import admin, auth, internal, participant, shifts, system, tablets
+from app.routers import admin, auth, internal, participant, pvt, shifts, system, tablets
 from app.services.lifecycle import Lifecycle, run_loop
 from app.services.mediamtx import MediaMTXClient
 
@@ -34,10 +34,10 @@ async def _database_unavailable(request: Request, exc: OperationalError) -> JSON
     )
 
 
-# Halaman tablet milik branch kuesioner (tidak diubah). Header keamanan sama dengan server
+# Halaman tablet & PVT milik branch kuesioner (tidak diubah). Header keamanan sama dengan server
 # Node branch itu (app.js SECURITY_HEADERS). Produksi: Caddy dapat menyajikannya langsung.
 WEB_ROOT = REPO_ROOT / "web"
-STATIC_MOUNTS = {"/p": WEB_ROOT / "participant", "/shared": WEB_ROOT / "shared"}
+STATIC_MOUNTS = {"/p": WEB_ROOT / "participant", "/pvt": WEB_ROOT / "pvt", "/shared": WEB_ROOT / "shared"}
 TABLET_SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -52,7 +52,7 @@ TABLET_SECURITY_HEADERS = {
 async def _tablet_headers(request: Request, call_next):  # noqa: ANN001
     response = await call_next(request)
     path = request.url.path
-    if path.startswith(("/p/", "/shared/", "/api/participant/")) or path == "/p":
+    if path.startswith(("/p/", "/pvt/", "/shared/", "/api/participant/", "/api/pvt/")) or path in ("/p", "/pvt"):
         for key, value in TABLET_SECURITY_HEADERS.items():
             response.headers.setdefault(key, value)
         response.headers.setdefault("Cache-Control", "no-cache")
@@ -83,6 +83,7 @@ def create_app() -> FastAPI:
         lifespan=_lifespan,
     )
     app.state.login_limiter = LoginRateLimiter()
+    app.state.pvt_limiter = pvt.make_limiter()  # tebakan kode PVT per IP (K2)
     app.state.mediamtx = MediaMTXClient(settings.mediamtx_api_url)
     # Lifecycle membaca app.state.mediamtx setiap kali dipakai (test bisa menggantinya).
     app.state.lifecycle = Lifecycle(lambda: app.state.mediamtx)
@@ -95,6 +96,8 @@ def create_app() -> FastAPI:
     app.include_router(internal.router)
     app.include_router(tablets.router)
     app.include_router(participant.router)
+    app.include_router(pvt.router)
+    app.include_router(pvt.admin_router)
     app.middleware("http")(_tablet_headers)
     for prefix, folder in STATIC_MOUNTS.items():
         if folder.is_dir():

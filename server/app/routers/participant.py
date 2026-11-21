@@ -44,9 +44,9 @@ def _bearer(request: Request) -> str:
     return header[7:].strip() if header.startswith("Bearer ") else ""
 
 
-async def _body(request: Request) -> dict:
+async def _body(request: Request, limit: int = JSON_LIMIT) -> dict:
     raw = await request.body()
-    if len(raw) > JSON_LIMIT:
+    if len(raw) > limit:
         raise QError(413, "payload_too_large", "Payload terlalu besar")
     if not raw:
         return {}

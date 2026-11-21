@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     handover_timeout_s: int = Field(default=120, ge=10, le=1800, alias="ATC_HANDOVER_TIMEOUT_S")
     # Masa berlaku tautan tablet per meja (K1). Bawaan 168 jam = STATION_TOKEN_TTL_HOURS branch kuesioner.
     tablet_link_ttl_hours: int = Field(default=168, ge=1, le=24 * 365, alias="ATC_TABLET_LINK_TTL_HOURS")
+    # PVT (K2): durasi tes selain 180 dtk HANYA berlaku bila ATC_TEST_MODE aktif (protokol diberi
+    # label pvt-b-web-TEST). Sama dengan PVT_TEST_DURATION_SECONDS branch kuesioner (5..600).
+    pvt_test_duration_s: int | None = Field(default=None, ge=5, le=600, alias="ATC_PVT_TEST_DURATION_S")
 
     @field_validator("data_dir", "recordings_dir", "db_path", mode="after")
     @classmethod

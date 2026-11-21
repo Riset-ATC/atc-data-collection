@@ -371,3 +371,4 @@ class RecordingSegment(Base):
 # Tabel kuesioner (K1) di file terpisah (arsitektur §18.4); diimpor di sini agar selalu
 # terdaftar di Base.metadata (migrasi Alembic, test kecocokan model).
 from app import models_questionnaire as _models_questionnaire  # noqa: E402,F401
+from app import models_pvt as _models_pvt  # noqa: E402,F401  (PVT, K2)
