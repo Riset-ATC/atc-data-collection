@@ -80,7 +80,28 @@ Alamat yang dipakai:
    ```
    sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli set-admin-password'
    ```
-5. Root CA Caddy dipasang di **laptop admin dan tablet tim saja** (PC ATC tidak disentuh), agar HTTPS tidak memunculkan peringatan. Lokasi berkasnya dicatat di §7 setelah Caddy berjalan.
+5. Root CA Caddy dipasang di **laptop admin dan tablet tim saja** (PC ATC tidak disentuh), agar HTTPS tidak memunculkan peringatan. Berkasnya: `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt` (milik user `caddy`). Salin dengan `sudo cat … > ~/atc-root-ca.crt`, lalu pasang di perangkat (§8).
+
+### Hasil pemasangan 21/11 **[Fakta]**
+
+- `setup-server.sh` + `update.sh` berhasil:
+  - MediaMTX v1.21.3 terunduh (SHA-256 cocok);
+  - dashboard ter-build;
+  - migrasi `0001 → 0004`;
+  - `atc-api`, `atc-mediamtx`, `caddy` aktif dan menyala otomatis saat boot.
+- Uji HTTPS di server (`https://192.168.1.2`):
+  - `/api/health` 200;
+  - `/` → 302 `/admin`;
+  - `/admin`, `/p/`, `/pvt/`, `/shared/*` 200;
+  - **`/internal/*` 404**;
+  - `/live/<meja>/whep` diteruskan ke MediaMTX.
+- SELinux: Caddy berjalan sebagai `httpd_t`, API/MediaMTX sebagai `unconfined_service_t`. **Tidak ada penolakan AVC**, sehingga tidak perlu boolean/port SELinux tambahan.
+- Paket caddy Fedora juga punya blok bawaan `http://` (halaman sambutan di port 80) di `/etc/caddy/Caddyfile`. Blok itu dibiarkan; port 80 tidak dibuka di firewall.
+- Tiga perbaikan saat pemasangan, sudah di-commit:
+  - bit eksekusi skrip;
+  - cek `libx264` yang gagal karena `grep -q` + `pipefail`;
+  - `redir * /admin` di Caddyfile.
+- Catatan: menjalankan `caddy validate` sebagai `admin` membuat CA terpisah di `~/.local/share/caddy`. Validasi sebaiknya dijalankan sebagai user `caddy`, atau CA sisa itu dihapus. Sisa dari 21/11 sudah dihapus.
 
 ## 5. Jam
 
@@ -112,3 +133,10 @@ Urutannya:
 5. nyalakan API (cek `/api/health`), MediaMTX, lalu reload Caddy.
 
 Log layanan: `journalctl -u atc-api -f`, `journalctl -u atc-mediamtx -f`, `journalctl -u caddy -f`.
+
+## 8. Memasang root CA di perangkat tim
+
+Hanya di laptop admin dan tablet tim. PC ATC tidak disentuh.
+- **Windows (laptop admin):** klik ganda `atc-root-ca.crt` → *Install Certificate* → *Current User* → *Trusted Root Certification Authorities*.
+- **Android (tablet):** *Settings → Security → Encryption & credentials → Install a certificate → CA certificate*, lalu pilih berkasnya. Setelah itu buka `https://<server>/p/` di Chrome.
+- Alamat yang tercakup sertifikat: alamat di `/etc/atc/caddy.env`. Bila IP server di lokasi berbeda, tambahkan ke file itu lalu `sudo systemctl restart caddy`.
