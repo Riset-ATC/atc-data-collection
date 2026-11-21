@@ -65,7 +65,8 @@ done
 health=$(curl -fsS http://127.0.0.1:8000/api/health) || { echo "API tidak merespons. Lihat: journalctl -u atc-api -n 50" >&2; exit 1; }
 echo "$health"
 sudo systemctl enable --now atc-mediamtx.service
-sudo systemctl reload-or-restart caddy.service
+# restart (bukan reload): reload tidak membaca ulang EnvironmentFile (/etc/atc/caddy.env).
+sudo systemctl restart caddy.service
 
 step "Selesai"
 systemctl --no-pager --lines=0 status atc-api.service atc-mediamtx.service caddy.service | grep -E "●|Active:"

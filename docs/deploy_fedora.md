@@ -131,7 +131,7 @@ Urutannya:
 2. `git fetch` + checkout `origin/video-collection`;
 3. `pip install`, MediaMTX (versi dipin, SHA-256), `npm ci` + build;
 4. hentikan layanan, `alembic upgrade head`, pasang unit systemd dan Caddyfile;
-5. nyalakan API (cek `/api/health`), MediaMTX, lalu reload Caddy.
+5. nyalakan API (cek `/api/health`), MediaMTX, lalu restart Caddy (agar `/etc/atc/caddy.env` terbaca ulang).
 
 Log layanan: `journalctl -u atc-api -f`, `journalctl -u atc-mediamtx -f`, `journalctl -u caddy -f`.
 
