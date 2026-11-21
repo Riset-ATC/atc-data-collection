@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiGet, apiPost, type PvtAccess } from '../lib/api'
 import { formatDateTime } from '../lib/format'
+import { deviceOrigin } from '../lib/urls'
 
 // Kartu Akses PVT (DEC-28, dari dashboard peneliti branch kuesioner). Perangkat apa pun (tablet peneliti,
 // laptop, HP) membuka /pvt/ lalu mengetik kode ini. Mengganti kode mencabut SEMUA perangkat yang sudah masuk.
@@ -41,7 +42,7 @@ export default function PvtAccessCard({ timeZone }: { timeZone: string }) {
     }
   }
 
-  const pvtUrl = `${window.location.origin}/pvt/`
+  const pvtUrl = `${deviceOrigin()}/pvt/`
   return (
     <section className="card">
       <h2>Akses PVT</h2>

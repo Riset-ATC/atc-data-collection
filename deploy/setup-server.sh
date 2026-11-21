@@ -7,7 +7,7 @@
 #   paket (caddy, v4l-utils, sqlite), user layanan `atc`, /var/lib/atc, /etc/atc/*.env,
 #   clone /opt/atc-data-collection, lalu deploy/update.sh (venv, MediaMTX, build, migrasi, layanan).
 # Yang TIDAK dilakukan (pengaturan keamanan, dijalankan pemilik server sendiri; lihat docs/deploy_fedora.md):
-#   membuka port firewalld, boolean SELinux, set-local-rtc, memasang root CA di perangkat.
+#   membuka port firewalld, boolean SELinux, set-local-rtc, memasang root CA di laptop admin.
 set -euo pipefail
 
 SITES="${1:-}"
@@ -57,8 +57,11 @@ if ! sudo test -f /etc/atc/cameras.env; then
 fi
 if [[ -n "$SITES" ]] || ! sudo test -f /etc/atc/caddy.env; then
   [[ -n "$SITES" ]] || SITES="https://$(hostname)"
-  printf 'ATC_SITE_ADDRESSES="%s"\n' "$SITES" | put_file 644 root:root /etc/atc/caddy.env
-  echo "Alamat situs: $SITES"
+  # Alamat HTTP (tablet & PVT saja, keputusan 21/11) = alamat yang sama dengan skema http://.
+  HTTP_SITES="${SITES//https:\/\//http://}"
+  printf 'ATC_SITE_ADDRESSES="%s"\nATC_HTTP_SITE_ADDRESSES="%s"\n' "$SITES" "$HTTP_SITES" \
+    | put_file 644 root:root /etc/atc/caddy.env
+  echo "Alamat situs: $SITES (tablet & PVT juga: $HTTP_SITES)"
 fi
 sudo install -d -m 755 /etc/systemd/system/caddy.service.d
 printf '[Service]\nEnvironmentFile=/etc/atc/caddy.env\n' | put_file 644 root:root /etc/systemd/system/caddy.service.d/atc.conf
@@ -72,8 +75,8 @@ step "Pasang aplikasi (deploy/update.sh)"
 cat <<'NEXT'
 
 == Langkah berikutnya (dijalankan pemilik server sendiri; lihat docs/deploy_fedora.md):
-  1. Firewall:  sudo firewall-cmd --permanent --add-service=https --add-port=8189/udp && sudo firewall-cmd --reload
+  1. Firewall:  sudo firewall-cmd --permanent --add-service=http --add-service=https --add-port=8189/udp && sudo firewall-cmd --reload
   2. Akun admin: sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli set-admin-password'
   3. Kamera: isi /etc/atc/cameras.env lalu  sudo systemctl restart atc-mediamtx
-  4. Root CA Caddy untuk laptop admin & tablet: /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
+  4. Root CA Caddy untuk laptop admin saja (tablet/PVT lewat HTTP): /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
 NEXT

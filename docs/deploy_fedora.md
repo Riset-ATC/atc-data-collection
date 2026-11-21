@@ -21,6 +21,7 @@ Label: **[Fakta]** dari pemeriksaan server/kode, **[Keputusan]** pemilik proyek,
 - **Langsung deploy ke Fedora.** Uji deploy di Windows tidak dilakukan.
 - **Update manual, bukan CI/CD.** Kode diubah di laptop → commit → push → di server jalankan `deploy/update.sh`. Update otomatis berisiko me-restart layanan saat shift merekam, dan jaringan lokasi tidak bisa dijangkau GitHub. Akses server lewat SSH / VS Code Remote-SSH. Kode **tidak** diedit langsung di server.
 - **FFmpeg dari RPM Fusion** (repo `rpmfusion-free` + `dnf swap ffmpeg-free ffmpeg`), agar pipeline `libx264` sama dengan yang diuji di dev. Encoder hardware Intel menjadi cadangan bila CPU berat (arsitektur §12).
+- **Tablet & PVT lewat HTTP biasa (opsi A).** Tablet dan HP tidak perlu memasang root CA. Halaman tablet/PVT hanya memakai `fetch`, `localStorage`, dan `crypto.getRandomValues`, yang semuanya jalan tanpa HTTPS. Yang lewat HTTP hanya `/p/`, `/pvt/`, `/shared/`, `/api/participant/*`, `/api/pvt/*` (skor dengan ID pseudonim). Dashboard admin, login, API admin, dan live view tetap HTTPS saja (alamat lain di HTTP dialihkan ke HTTPS). Alasan pemilik proyek: jaringan lokal ATC, data pseudonim. Server dan tablet memakai WiFi ATC; *client isolation* WiFi ATC harus dicek di lokasi (arsitektur §11).
 - **Aplikasi di `/opt/atc-data-collection`**, dijalankan user layanan `atc` (tanpa login, tanpa sudo). Data di `/var/lib/atc`, konfigurasi di `/etc/atc`. Folder `/home` tidak dipakai layanan (SELinux).
 
 Efek samping yang tercatat: transaksi dnf saat memasang RPM Fusion membatalkan update offline yang sebelumnya dijadwalkan GNOME Software. Update sistem dijalankan manual (`sudo dnf upgrade`) di luar jadwal pengambilan data.
@@ -43,7 +44,7 @@ Efek samping yang tercatat: transaksi dnf saat memasang RPM Fusion membatalkan u
 | `caddy.service` | Paket Fedora; konfigurasi `deploy/Caddyfile` → `/etc/caddy/Caddyfile.d/atc.caddyfile` |
 
 Port **[Fakta, dari konfigurasi]**:
-- Publik: **443/tcp** (Caddy) dan **8189/udp** (media WebRTC live view).
+- Publik: **443/tcp** (HTTPS admin + semua), **80/tcp** (HTTP: tablet & PVT saja), dan **8189/udp** (media WebRTC live view).
 - Loopback saja: 8000 (API), 8554 (RTSP), 8889 (signaling WebRTC), 9997 (Control API MediaMTX).
 - `/internal/*` (hook MediaMTX) tidak diteruskan Caddy. FastAPI juga menolaknya bila ada header proxy.
 
@@ -52,8 +53,8 @@ Alamat yang dipakai:
 | Untuk | Alamat |
 |---|---|
 | Dashboard admin | `https://<server>/admin` |
-| Tablet KSS/SP-7 | QR / tautan dari halaman **Tablet & PVT**, lalu `https://<server>/p/` |
-| PVT | `https://<server>/pvt/` + kode dari halaman Tablet & PVT |
+| Tablet KSS/SP-7 | QR / tautan dari halaman **Tablet & PVT** (`http://`), lalu `http://<server>/p/` |
+| PVT | `http://<server>/pvt/` + kode dari halaman Tablet & PVT |
 
 ## 4. Pemasangan pertama
 
@@ -73,14 +74,14 @@ Alamat yang dipakai:
 
 3. Firewall:
    ```
-   sudo firewall-cmd --permanent --add-service=https --add-port=8189/udp
+   sudo firewall-cmd --permanent --add-service=http --add-service=https --add-port=8189/udp
    sudo firewall-cmd --reload
    ```
 4. Akun admin dashboard:
    ```
    sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli set-admin-password'
    ```
-5. Root CA Caddy dipasang di **laptop admin dan tablet tim saja** (PC ATC tidak disentuh), agar HTTPS tidak memunculkan peringatan. Berkasnya: `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt` (milik user `caddy`). Salin dengan `sudo cat … > ~/atc-root-ca.crt`, lalu pasang di perangkat (§8).
+5. Root CA Caddy dipasang di **laptop admin saja** (tablet/PVT lewat HTTP; PC ATC tidak disentuh), agar HTTPS dashboard tidak memunculkan peringatan. Berkasnya: `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt` (milik user `caddy`). Salin dengan `sudo cat … > ~/atc-root-ca.crt`, lalu pasang di perangkat (§8).
 
 ### Hasil pemasangan 21/11 **[Fakta]**
 
@@ -134,9 +135,8 @@ Urutannya:
 
 Log layanan: `journalctl -u atc-api -f`, `journalctl -u atc-mediamtx -f`, `journalctl -u caddy -f`.
 
-## 8. Memasang root CA di perangkat tim
+## 8. Memasang root CA di laptop admin
 
-Hanya di laptop admin dan tablet tim. PC ATC tidak disentuh.
+Hanya di laptop admin. Tablet dan HP untuk PVT tidak perlu (opsi A). PC ATC tidak disentuh. Tanpa CA, dashboard tetap bisa dibuka dengan menerima peringatan sertifikat.
 - **Windows (laptop admin):** klik ganda `atc-root-ca.crt` → *Install Certificate* → *Current User* → *Trusted Root Certification Authorities*.
-- **Android (tablet):** *Settings → Security → Encryption & credentials → Install a certificate → CA certificate*, lalu pilih berkasnya. Setelah itu buka `https://<server>/p/` di Chrome.
 - Alamat yang tercakup sertifikat: alamat di `/etc/atc/caddy.env`. Bila IP server di lokasi berbeda, tambahkan ke file itu lalu `sudo systemctl restart caddy`.

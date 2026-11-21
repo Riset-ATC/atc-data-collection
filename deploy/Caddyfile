@@ -1,10 +1,27 @@
-# Caddy — HTTPS satu origin (arsitektur §11, §17.1).
+# Caddy — satu server untuk admin (HTTPS) dan tablet/PVT (HTTP) (arsitektur §11, §17.1).
 # Dipasang sebagai /etc/caddy/Caddyfile.d/atc.caddyfile (paket caddy Fedora mengimpor folder itu).
 #
 # Alamat situs dari /etc/atc/caddy.env (drop-in systemd caddy), mis.:
 #   ATC_SITE_ADDRESSES="https://192.168.1.2, https://100.94.202.60, https://nuc-riset"
-# `tls internal`: sertifikat dari CA lokal Caddy. Root CA dipasang HANYA di laptop admin
-# dan tablet tim (lihat docs/deploy_fedora.md). PC ATC tidak disentuh.
+#   ATC_HTTP_SITE_ADDRESSES="http://192.168.1.2, http://100.94.202.60, http://nuc-riset"
+# `tls internal`: sertifikat dari CA lokal Caddy; root CA cukup di laptop admin.
+#
+# Keputusan 21/11 (opsi A): halaman tablet & PVT juga dilayani lewat HTTP biasa, agar tablet/HP
+# tidak perlu memasang root CA. Yang lewat HTTP hanya halaman tablet/PVT + API-nya (skor dengan ID
+# pseudonim); dashboard admin, login, dan live view tetap HTTPS saja.
+
+# ---- HTTP: hanya tablet & PVT; selain itu dialihkan ke HTTPS -------------------
+{$ATC_HTTP_SITE_ADDRESSES:http://localhost} {
+	@tablet path /p /p/* /pvt /pvt/* /shared/* /api/participant/* /api/pvt/*
+	handle @tablet {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle {
+		redir https://{host}{uri}
+	}
+}
+
+# ---- HTTPS: semua (admin, API, tablet, PVT, live view) --------------------------
 {$ATC_SITE_ADDRESSES} {
 	tls internal
 	encode gzip

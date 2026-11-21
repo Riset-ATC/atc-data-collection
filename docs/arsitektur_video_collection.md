@@ -568,8 +568,9 @@ Semua jeda punya timestamp server, sehingga saat labeling diketahui persis bagia
 ## 11. Jaringan dan HTTPS
 
 - **[Keputusan]** Caddy dipakai untuk HTTPS.
-- **[Usulan]** Caddy dengan `tls internal` (CA lokal Caddy). Root CA hanya dipasang di **laptop admin dan 2 tablet milik tim**; PC ATC tidak disentuh.
-- **Port di firewalld:** 443/tcp (Caddy) dan 8189/udp (media WebRTC ke laptop admin). Port 8554, 8889, 9997, dan 8000 hanya terikat ke `127.0.0.1`.
+- **[Usulan]** Caddy dengan `tls internal` (CA lokal Caddy). Root CA hanya dipasang di **laptop admin**; PC ATC tidak disentuh.
+- **[Keputusan 21/11, opsi A]** Halaman tablet & PVT (`/p/`, `/pvt/`, `/shared/`, dan API-nya) juga dilayani lewat **HTTP biasa**, agar tablet/HP tidak perlu memasang root CA. Alasannya: jaringan lokal ATC dan data pseudonim. Dashboard admin, login, dan live view tetap HTTPS saja. Server dan tablet memakai WiFi ATC. Rincian: [`deploy_fedora.md`](deploy_fedora.md).
+- **Port di firewalld:** 443/tcp (Caddy HTTPS), 80/tcp (HTTP tablet & PVT), dan 8189/udp (media WebRTC ke laptop admin). Port 8554, 8889, 9997, dan 8000 hanya terikat ke `127.0.0.1`.
 - **Risiko WiFi lokasi (harus dicek di tempat):**
   - izin IT untuk menyambungkan server;
   - *client isolation* (perangkat WiFi tidak bisa saling akses);
