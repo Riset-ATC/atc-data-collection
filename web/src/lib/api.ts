@@ -179,6 +179,7 @@ export interface StationStatus {
     phase: Shift['phase']
     seq: number | null
     subject_id: string | null
+    subject_note: string | null
   } | null
   recording: {
     shift_id: string
@@ -272,6 +273,7 @@ export interface ShiftQuestionnaire {
   participants: ParticipantPanel[]
   pvt: SubjectPvt[]
   csv_tables: string[]
+  summary_tables: string[]
 }
 
 export interface TabletRow {

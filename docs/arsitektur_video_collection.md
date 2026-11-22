@@ -836,7 +836,27 @@ stateDiagram-v2
 
 1. Validasi aturan di atas + cek disk + cek stream **kedua** meja `available`.
 2. Catat event `shift_start_requested`.
-3. PATCH tiap meja: `record: true` dan `recordPath` = `<ATC_RECORDINGS_DIR>/<shift_id>/%path_%Y-%m-%d_%H-%M-%S-%f_%z` (wajib memuat `%path`, §5; `_%z` agar jam lokal di nama file punya zona waktu, §6 hasil uji C6).
+3. PATCH tiap meja: `record: true` dan `recordPath` = `<ATC_RECORDINGS_DIR>/<shift_id>/%path_%Y-%m-%d_%H-%M-%S-%f_%z` (wajib memuat `%path`, §5; `_%z` agar jam lokal di nama file punya zona waktu, §6 hasil uji C6). Setelah finalisasi, folder dirapikan (lihat di bawah).
+**Folder rekaman (keputusan 22/11).** Selama merekam, MediaMTX menulis ke `<ATC_RECORDINGS_DIR>/<shift_id>/<meja>_<waktu>.mp4`. Nama folder = ID shift dipakai hook untuk mengenali shift. Setelah finalisasi berhasil, file **dipindah** (rename di disk yang sama: tanpa menyalin, isi tidak berubah) ke:
+```
+recordings/2026-11-22_SHIFT_1/
+├── manifest.json
+├── Sesi1/
+│   ├── Meja1/  meja1_2026-11-22_segmen1.mp4 … segmen4.mp4
+│   └── Meja2/  meja2_2026-11-22_segmen1.mp4 …
+└── Sesi2/ …
+```
+- Nama folder = tanggal mulai shift (WIB) + label shift (spasi → `_`; bila sudah dipakai ditambah `_2`).
+- Segmen yang mulai sebelum akhir sesi 1 (menit 60) → `Sesi1`, selainnya → `Sesi2`. Masa pergantian ada di awal segmen pertama `Sesi2`.
+  - Batas ini diberi toleransi 5 detik. **[Fakta, uji 22/11]** Segmen batas meja2 mulai 0,16 ms *sebelum* `swap_at`, dan sempat masuk Sesi1 sebelum aturan ini diperbaiki.
+  - `organize-recordings` juga membetulkan shift yang sudah dirapikan: hanya file yang lokasinya salah yang dipindah.
+- **[Fakta, uji 22/11]** Potongan 15 menit jatuh tepat di batas menit 60, karena `swap_at` = segmen pertama + 60 menit.
+- Waktu mulai asli tiap segmen tetap tercatat (`file_start_at` di manifest), dan pemetaan nama lama → baru ada di event `recording_organized`.
+- Bila ada file yang gagal dipindah, file itu tetap di folder ID shift dan masalahnya dicatat. Shift tetap `finalized`.
+- Shift yang selesai sebelum fitur ini ada dirapikan dengan `python -m app.cli organize-recordings` (idempoten).
+
+**Format file [Fakta, uji 22/11].** MediaMTX v1.21.3 hanya menerima `recordFormat` `fmp4` atau `mpegts`; `mkv` ditolak (`invalid record format 'mkv'`). MP4/MKV hanya *container*: isi videonya H.264 yang sama, tanpa kompresi ulang. fMP4 dipertahankan karena potongan yang sudah tertulis tetap bisa diputar walau listrik mati di tengah rekaman.
+
 4. Bila PATCH salah satu meja gagal: batalkan meja yang sudah merekam (`record: false`), catat error, dan tampilkan alasannya. Shift tidak berjalan dengan satu meja saja. **[Keputusan 19/11]** **[Fakta C7]** Implementasi: start dibatalkan dan shift **kembali `prepared`** (event `shift_start_failed`, `error_message` terisi), sehingga bisa di-start ulang setelah penyebabnya beres. Segmen yang sempat terbentuk tetap tercatat lewat hook.
 5. Status menjadi `recording`, `start_requested_at` diisi waktu server.
 6. Hook `segment-create` pertama menetapkan `first_segment_at`, `swap_at = first_segment_at + ATC_SESSION_MIN`, dan `auto_stop_at` **sementara** = `swap_at + ATC_HANDOVER_TIMEOUT_S + ATC_SESSION_MIN` (batas terlama yang mungkin, supaya pengaman selalu ada).
@@ -875,7 +895,7 @@ stateDiagram-v2
 | Cek MediaMTX masih merekam | tiap 5 dtk | Bila `record` kembali `false` (MediaMTX restart), PATCH ulang + event `recording_resumed` |
 | Jeda setelah `record:false` | 3 dtk | Memberi waktu hook segmen terakhir masuk |
 | Batas menunggu segmen terakhir | 60 dtk | Segmen yang hook-nya tidak datang ditutup dari data disk (event `segment_completed_from_disk`). File hilang, atau MediaMTX tidak bisa dipastikan berhenti, berarti status **`error`**, bukan `finalized` |
-| Manifest | `recordings/<shift_id>/manifest.json` | Ditulis atomik saat finalisasi (juga saat `error`, sebagai jejak). Juga tersedia di `GET /api/admin/shifts/{id}/manifest` |
+| Manifest | `recordings/<tanggal>_<label>/manifest.json` setelah dirapikan (`recordings/<shift_id>/manifest.json` bila `error`) | Ditulis atomik saat finalisasi (juga saat `error`, sebagai jejak). Juga tersedia di `GET /api/admin/shifts/{id}/manifest` |
 
 **[Fakta — uji E2E C7, 2026-11-19]** MediaMTX dev + 2 kamera virtual, shift mode uji 2 × 1 menit: satu file per meja ±120,5 dtk (3615/3617 frame @ 30 fps, 848×480) yang mencakup kedua sesi tanpa jeda; tukar subjek 0,23 dtk setelah jadwal; auto-stop 0,5 dtk setelah jadwal; `finalized` + manifest 3–4 dtk kemudian. Uji pertama menemukan race (hook segmen pertama kedua meja berselisih 7 ms, sehingga jadwal terpasang dua kali). Masalah ini diperbaiki dengan UPDATE atomik, dan uji ulang menunjukkan `recording_started` tepat satu kali.
 

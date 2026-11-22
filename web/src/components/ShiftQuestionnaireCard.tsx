@@ -6,6 +6,13 @@ import QuestionnaireSummary from './QuestionnaireSummary'
 
 const POLL_MS = 5000
 
+const SUMMARY_LABEL: Record<string, string> = {
+  ringkasan_sesi: 'Sesi & meja',
+  ringkasan_kss_sp7: 'KSS & SP-7',
+  ringkasan_pvt: 'PVT',
+  ringkasan_segmen: 'Segmen video',
+}
+
 function PvtCell({ x }: { x: PvtPhaseStatus }) {
   return (
     <>
@@ -153,9 +160,22 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
       </section>
 
       <section className="card">
-        <h2>Ekspor kuesioner &amp; PVT</h2>
+        <h2>Ekspor</h2>
+        <h3 className="small">Ringkasan (mudah dibaca, waktu WIB)</h3>
         <p className="muted small">
-          Semua waktu *_utc = jam server (UTC). Satu file per shift; video shift ini ada di manifest JSON.
+          Untuk mengecek cepat di Excel: siapa duduk di meja mana dan kapan (termasuk pergantian), jawaban KSS/SP-7, PVT, dan
+          file video mana yang mencakup waktu tertentu.
+        </p>
+        <div className="row wrap">
+          {(data?.summary_tables ?? []).map((t) => (
+            <a key={t} className="button" href={`${base}/summary/${t}.csv`}>
+              {SUMMARY_LABEL[t] ?? t}
+            </a>
+          ))}
+        </div>
+        <h3 className="small">Ekspor lengkap (untuk analisis/model)</h3>
+        <p className="muted small">
+          Semua kolom dan event mentah; semua waktu *_utc = jam server (UTC). Video shift ini ada di manifest JSON.
         </p>
         <div className="row wrap">
           <a className="button" href={`${base}/export.json`}>

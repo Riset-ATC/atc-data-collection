@@ -20,6 +20,14 @@ Label: **[Fakta]** dari pemeriksaan server/kode, **[Keputusan]** pemilik proyek,
 
 - **Langsung deploy ke Fedora.** Uji deploy di Windows tidak dilakukan.
 - **Update manual, bukan CI/CD.** Kode diubah di laptop → commit → push → di server jalankan `deploy/update.sh`. Update otomatis berisiko me-restart layanan saat shift merekam, dan jaringan lokasi tidak bisa dijangkau GitHub. Akses server lewat SSH / VS Code Remote-SSH. Kode **tidak** diedit langsung di server.
+- **Server mengikuti branch `video-collection`** (keputusan 22/11). `main` baru dipakai server setelah versi dinyatakan lulus uji; caranya mengganti bawaan `ATC_DEPLOY_BRANCH` di `update.sh`. `video-collection` di-merge ke `main` pada 22/11 (`34f5465`).
+- **Tanpa Docker** (dikonfirmasi 22/11). Alasannya: kamera USB hotplug dan `/dev/v4l/by-path`, WebRTC UDP dengan IP asli, SELinux Enforcing, dan hanya satu server. Peran Docker digantikan oleh:
+  - systemd (`enabled`, `Restart=always`);
+  - sandbox systemd + user `atc`;
+  - versi yang dipin (`requirements.txt`, `package-lock`, MediaMTX + SHA-256);
+  - `setup-server.sh`/`update.sh`.
+
+  Konsekuensinya, FFmpeg/Python/Caddy mengikuti paket Fedora. **[Usulan]** Jangan `dnf upgrade` di tengah periode pengambilan data. Upgrade di luar jadwal, lalu uji rekaman singkat.
 - **FFmpeg dari RPM Fusion** (repo `rpmfusion-free` + `dnf swap ffmpeg-free ffmpeg`), agar pipeline `libx264` sama dengan yang diuji di dev. Encoder hardware Intel menjadi cadangan bila CPU berat (arsitektur §12).
 - **Tablet & PVT lewat HTTP biasa (opsi A).** Tablet dan HP tidak perlu memasang root CA. Halaman tablet/PVT hanya memakai `fetch`, `localStorage`, dan `crypto.getRandomValues`, yang semuanya jalan tanpa HTTPS. Yang lewat HTTP hanya `/p/`, `/pvt/`, `/shared/`, `/api/participant/*`, `/api/pvt/*` (skor dengan ID pseudonim). Dashboard admin, login, API admin, dan live view tetap HTTPS saja (alamat lain di HTTP dialihkan ke HTTPS). Alasan pemilik proyek: jaringan lokal ATC, data pseudonim. Server dan tablet memakai WiFi ATC; *client isolation* WiFi ATC harus dicek di lokasi (arsitektur §11).
 - **Alamat server tidak didaftarkan.** IP nuc-riset berbeda di tiap WiFi (rumah, ATC). Caddy melayani IP/nama apa pun yang dipakai untuk mengakses server; sertifikat HTTPS `tls internal` dibuat otomatis saat alamat itu pertama kali dipakai, setelah FastAPI mengizinkan namanya (`/internal/caddy/ask`, loopback). Di lokasi tidak ada yang perlu diubah.
@@ -35,7 +43,8 @@ Efek samping yang tercatat: transaksi dnf saat memasang RPM Fusion membatalkan u
 |---|---|---|
 | `/opt/atc-data-collection` | Clone repo (branch `video-collection`, detached), `server/.venv`, `web/dist`, `bin/mediamtx` | `admin` (layanan hanya membaca) |
 | `/var/lib/atc/data/atc.sqlite3` | Database | `atc` |
-| `/var/lib/atc/recordings/<shift_id>/` | Rekaman fMP4 + manifest | `atc` |
+| `/var/lib/atc/recordings/<tanggal>_<label>/SesiN/MejaN/` | Rekaman fMP4 + `manifest.json` (dirapikan saat shift selesai; selama merekam di `<shift_id>/`) | `atc` |
+| `/var/lib/atc/backups/` | Cadangan database otomatis dari `update.sh` (tidak dihapus otomatis) | `atc` |
 | `/etc/atc/atc.env` | Environment produksi + `ATC_SECRET_KEY` (rahasia, 640 `root:atc`) | root |
 | `/var/lib/atc/camera-devices.env` | Kamera per meja yang dipilih di dashboard | `atc` |
 | `/etc/atc/cameras.env` | Mode kamera (format, ukuran, FPS, bitrate); perangkat bila diisi manual | root |
@@ -132,10 +141,25 @@ Urutannya:
 1. **menolak jalan bila ada shift yang merekam** (`python -m app.cli recording-status`, exit 3);
 2. `git fetch` + checkout `origin/video-collection`;
 3. `pip install`, MediaMTX (versi dipin, SHA-256), `npm ci` + build;
-4. hentikan layanan, `alembic upgrade head`, pasang unit systemd dan Caddyfile;
+4. hentikan layanan, **cadangkan database** (`sqlite3 .backup` → `/var/lib/atc/backups/atc-<waktu>-<commit>.sqlite3`), `alembic upgrade head`, pasang unit systemd dan Caddyfile;
 5. nyalakan API (cek `/api/health`), MediaMTX, lalu restart Caddy (menerapkan Caddyfile sepenuhnya).
 
 Log layanan: `journalctl -u atc-api -f`, `journalctl -u atc-mediamtx -f`, `journalctl -u caddy -f`.
+
+**Tidak ditangani `update.sh`:**
+- paket sistem baru (dipasang `setup-server.sh`);
+- variabel baru di `/etc/atc/atc.env` (kode memakai nilai bawaan; daftar lengkap di `deploy/atc.env.example`);
+- rollback otomatis. Untuk kembali: matikan layanan, salin cadangan database, lalu `update.sh --no-pull` di commit sebelumnya.
+
+## 9. Mengambil rekaman
+
+- `admin` sudah anggota grup `atc` (22/11), jadi bisa **membaca dan menyalin** rekaman tanpa `sudo`. Layanan tetap satu-satunya yang menulis.
+- **Salin, jangan pindah.** Pada 22/11 satu segmen uji sempat dipindah ke home lalu masuk Trash. Segmen itu dikembalikan utuh, karena isinya tetap ada di Trash.
+- Contoh dari laptop: `scp -r admin@<server>:/var/lib/atc/recordings/2026-11-22_SHIFT_1 .`
+- Shift lama (sebelum penataan otomatis) dirapikan sekali dengan:
+  ```
+  sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli organize-recordings'
+  ```
 
 ## 8. Memasang root CA di laptop admin
 

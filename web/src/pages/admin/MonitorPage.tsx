@@ -140,7 +140,7 @@ export default function MonitorPage() {
             <p className="muted small">
               {chosen.assignments
                 .filter((a) => a.seq === 1)
-                .map((a) => `${a.station_label}: ${a.subject_id}`)
+                .map((a) => `${a.station_label}: ${a.subject_note ? `${a.subject_note} (${a.subject_id})` : a.subject_id}`)
                 .join(' · ')}{' '}
               — sesi 2 bertukar meja.
             </p>

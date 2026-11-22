@@ -4,6 +4,7 @@
     GET /api/admin/shifts/{shift_id}/export.json          ekspor lengkap (unduhan)
     GET /api/admin/shifts/{shift_id}/export/{table}.csv   satu tabel (participants, assessments, reminders,
                                                           pvt_results, pvt_trials, events)
+    GET /api/admin/shifts/{shift_id}/summary/{table}.csv  ringkasan mudah dibaca, waktu WIB (22/11)
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.auth import require_admin
+from app.config import get_settings
 from app.db import get_engine
 from app.services import reporting
 from app.services.shifts import ShiftError
@@ -59,3 +61,11 @@ async def export_csv(shift_id: str, table: str) -> Response:
     csv = await run_in_threadpool(_with_db, lambda db: reporting.export_shift_csv(db, shift_id, table))
     # BOM agar Excel membaca UTF-8 (sama dengan branch kuesioner).
     return _download("﻿" + csv, f"{shift_id}_{table}.csv", "text/csv; charset=utf-8")
+
+
+@router.get("/{shift_id}/summary/{table}.csv")
+async def export_summary(shift_id: str, table: str) -> Response:
+    """Ringkasan mudah dibaca (waktu WIB): ringkasan_sesi, ringkasan_kss_sp7, ringkasan_pvt, ringkasan_segmen."""
+    settings = get_settings()
+    csv = await run_in_threadpool(_with_db, lambda db: reporting.export_summary_csv(db, settings, shift_id, table))
+    return _download("\ufeff" + csv, f"{shift_id}_{table}.csv", "text/csv; charset=utf-8")

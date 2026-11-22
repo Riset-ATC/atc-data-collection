@@ -47,6 +47,7 @@ from app.models import (
 from app.services.events import record_event
 from app.services.hooks import SEGMENT_NAME_RE, recording_shift, resolve_segment
 from app.services.mediamtx import MediaMTXClient, MediaMTXError
+from app.services.organize import organize_shift
 from app.services.shifts import ShiftConflict, ShiftError, ShiftNotFound
 from app.services.stations import sync_stations
 from app.timeutil import utc_now
@@ -248,8 +249,10 @@ def build_manifest(db: Session, shift_id: str) -> dict:
     }
 
 
-def _write_manifest(settings: Settings, shift_id: str, manifest: dict) -> Path:
-    folder = settings.resolved_recordings_dir / shift_id
+def _write_manifest(settings: Settings, folder_name: str, manifest: dict) -> Path:
+    """Tulis manifest ke folder rekaman shift (`shift.recording_dir`: ID shift selama merekam,
+    `<tanggal>_<label>` setelah dirapikan)."""
+    folder = settings.resolved_recordings_dir / folder_name
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / MANIFEST_NAME
     tmp = folder / f".{MANIFEST_NAME}.tmp"
@@ -605,8 +608,18 @@ class Lifecycle:
                 shift.finalized_at = now
                 record_event(db, type="shift_finalized", source=EventSource.SYSTEM, shift_id=shift_id)
             db.commit()
+            if shift.status == ShiftStatus.FINALIZED.value:
+                # Rapikan ke <tanggal>_<label>/SesiN/MejaN/ (keputusan 22/11). Gagal merapikan tidak
+                # menggagalkan shift: file tetap utuh di lokasi yang tercatat di database.
+                try:
+                    result = organize_shift(db, settings, shift)
+                except OSError as exc:
+                    db.rollback()
+                    result = {"problems": [str(exc)]}
+                if result["problems"]:
+                    logger.error("Penataan rekaman shift %s bermasalah: %s", shift_id, result["problems"])
             try:
-                _write_manifest(settings, shift_id, build_manifest(db, shift_id))
+                _write_manifest(settings, shift.recording_dir or shift_id, build_manifest(db, shift_id))
             except OSError as exc:
                 shift.status = ShiftStatus.ERROR.value
                 shift.finalized_at = None

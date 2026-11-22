@@ -75,7 +75,8 @@ def _stations_snapshot() -> list[dict]:
                 # Masa pergantian operator: belum ada subjek yang tercatat duduk di meja.
                 for s in stations:
                     current[s.id] = {"shift_id": shift.shift_id, "shift_label": shift.label,
-                                     "shift_status": shift.status, "phase": phase, "seq": None, "subject_id": None}
+                                     "shift_status": shift.status, "phase": phase, "seq": None, "subject_id": None,
+                                     "subject_note": None}
             active = db.scalars(
                 select(ShiftAssignment).where(
                     ShiftAssignment.shift_id == shift.shift_id,
@@ -91,6 +92,8 @@ def _stations_snapshot() -> list[dict]:
                     "phase": phase,
                     "seq": a.seq,
                     "subject_id": a.subject_id,
+                    # Catatan subjek (nama/alias) ditampilkan di Monitor agar peneliti tidak bingung (22/11).
+                    "subject_note": a.subject.note,
                 }
         recording: dict[int, dict] = {}
         if shift is not None:
