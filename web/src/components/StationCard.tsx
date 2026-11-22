@@ -99,7 +99,9 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
             <span className="warn">Masa pergantian operator</span>
           ) : cur?.subject_id ? (
             <>
-              <span className="mono">{cur.subject_id}</span> <span className="muted">(sesi {cur.seq})</span>
+              <strong>{cur.subject_note || cur.subject_id}</strong>{' '}
+              {cur.subject_note && <span className="mono small muted">{cur.subject_id}</span>}{' '}
+              <span className="muted">(sesi {cur.seq})</span>
             </>
           ) : (
             <span className="muted">—</span>

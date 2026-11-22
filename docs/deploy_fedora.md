@@ -43,7 +43,8 @@ Efek samping yang tercatat: transaksi dnf saat memasang RPM Fusion membatalkan u
 |---|---|---|
 | `/opt/atc-data-collection` | Clone repo (branch `video-collection`, detached), `server/.venv`, `web/dist`, `bin/mediamtx` | `admin` (layanan hanya membaca) |
 | `/var/lib/atc/data/atc.sqlite3` | Database | `atc` |
-| `/var/lib/atc/recordings/<shift_id>/` | Rekaman fMP4 + manifest | `atc` |
+| `/var/lib/atc/recordings/<tanggal>_<label>/SesiN/MejaN/` | Rekaman fMP4 + `manifest.json` (dirapikan saat shift selesai; selama merekam di `<shift_id>/`) | `atc` |
+| `/var/lib/atc/backups/` | Cadangan database otomatis dari `update.sh` (tidak dihapus otomatis) | `atc` |
 | `/etc/atc/atc.env` | Environment produksi + `ATC_SECRET_KEY` (rahasia, 640 `root:atc`) | root |
 | `/var/lib/atc/camera-devices.env` | Kamera per meja yang dipilih di dashboard | `atc` |
 | `/etc/atc/cameras.env` | Mode kamera (format, ukuran, FPS, bitrate); perangkat bila diisi manual | root |
@@ -140,10 +141,25 @@ Urutannya:
 1. **menolak jalan bila ada shift yang merekam** (`python -m app.cli recording-status`, exit 3);
 2. `git fetch` + checkout `origin/video-collection`;
 3. `pip install`, MediaMTX (versi dipin, SHA-256), `npm ci` + build;
-4. hentikan layanan, `alembic upgrade head`, pasang unit systemd dan Caddyfile;
+4. hentikan layanan, **cadangkan database** (`sqlite3 .backup` → `/var/lib/atc/backups/atc-<waktu>-<commit>.sqlite3`), `alembic upgrade head`, pasang unit systemd dan Caddyfile;
 5. nyalakan API (cek `/api/health`), MediaMTX, lalu restart Caddy (menerapkan Caddyfile sepenuhnya).
 
 Log layanan: `journalctl -u atc-api -f`, `journalctl -u atc-mediamtx -f`, `journalctl -u caddy -f`.
+
+**Tidak ditangani `update.sh`:**
+- paket sistem baru (dipasang `setup-server.sh`);
+- variabel baru di `/etc/atc/atc.env` (kode memakai nilai bawaan; daftar lengkap di `deploy/atc.env.example`);
+- rollback otomatis. Untuk kembali: matikan layanan, salin cadangan database, lalu `update.sh --no-pull` di commit sebelumnya.
+
+## 9. Mengambil rekaman
+
+- `admin` sudah anggota grup `atc` (22/11), jadi bisa **membaca dan menyalin** rekaman tanpa `sudo`. Layanan tetap satu-satunya yang menulis.
+- **Salin, jangan pindah.** Pada 22/11 satu segmen uji sempat dipindah ke home lalu masuk Trash. Segmen itu dikembalikan utuh, karena isinya tetap ada di Trash.
+- Contoh dari laptop: `scp -r admin@<server>:/var/lib/atc/recordings/2026-11-22_SHIFT_1 .`
+- Shift lama (sebelum penataan otomatis) dirapikan sekali dengan:
+  ```
+  sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli organize-recordings'
+  ```
 
 ## 8. Memasang root CA di laptop admin
 

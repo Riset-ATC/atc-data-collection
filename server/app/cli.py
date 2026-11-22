@@ -7,6 +7,7 @@
 Mengganti sandi membuat semua sesi login admin sebelumnya tidak berlaku.
 
     python -m app.cli recording-status   # exit 3 bila ada shift merekam/menghentikan (dipakai deploy/update.sh)
+    python -m app.cli organize-recordings  # rapikan rekaman shift finalized lama ke <tanggal>_<label>/SesiN/MejaN/
 """
 
 from __future__ import annotations
@@ -80,6 +81,34 @@ def cmd_recording_status(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_organize_recordings(args: argparse.Namespace) -> int:
+    """Rapikan rekaman shift yang sudah finalized sebelum penataan otomatis ada (22/11). Idempoten."""
+    from app.config import get_settings
+    from app.models import Shift, ShiftStatus
+    from app.services.lifecycle import _write_manifest, build_manifest
+    from app.services.organize import is_organized, organize_shift
+
+    status = schema_status()
+    if status["status"] != "ok":
+        print(f"Database belum siap ({status['status']}). Jalankan dulu: alembic upgrade head", file=sys.stderr)
+        return EXIT_NOT_READY
+    settings = get_settings()
+    failed = False
+    with Session(get_engine(), expire_on_commit=False) as db:
+        shifts = db.query(Shift).filter(Shift.status == ShiftStatus.FINALIZED.value).order_by(Shift.created_at).all()
+        todo = [s for s in shifts if not is_organized(s)]
+        if not todo:
+            print("Tidak ada shift finalized yang perlu dirapikan.")
+        for shift in todo:
+            result = organize_shift(db, settings, shift)
+            _write_manifest(settings, shift.recording_dir or shift.shift_id, build_manifest(db, shift.shift_id))
+            print(f"{shift.shift_id} ({shift.label}) -> {result['dir']}: {result['moved']} file dipindah")
+            for problem in result["problems"]:
+                failed = True
+                print(f"  MASALAH: {problem}", file=sys.stderr)
+    return EXIT_INVALID if failed else EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="CLI ATC Video Collection")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -93,6 +122,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_set_admin_password)
     r = sub.add_parser("recording-status", help="Exit 3 bila ada shift yang sedang merekam/menghentikan")
     r.set_defaults(func=cmd_recording_status)
+    o = sub.add_parser("organize-recordings", help="Rapikan rekaman shift finalized lama ke <tanggal>_<label>/SesiN/MejaN/")
+    o.set_defaults(func=cmd_organize_recordings)
     return parser
 
 

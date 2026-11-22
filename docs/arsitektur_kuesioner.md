@@ -183,6 +183,12 @@ Status ditampilkan dengan label Indonesia (mis. `DUE` → "menunggu diisi"). Kod
 - JSON `atc-shift-questionnaire-export.v1`: `notes`, `shift` (+ protokol interval), `participants`, `assessments`, `reminders`, `pvt_results` (`flags` sebagai list), `pvt_trials`, `events` (`payload` sebagai objek).
 - CSV per tabel: nama kolom sama dengan JSON. Ada BOM UTF-8 untuk Excel, baris `\r\n`, perlindungan formula injection (`=`, `+`, `@`, `-` diawali `'` kecuali angka), sama dengan `reporting.js`. Kolom `fill_duration_ms` dan `start_delay_ms` dihitung server.
 - Nama berkas: `<shift_id>_kuesioner.json` dan `<shift_id>_<tabel>.csv`.
+- **Ringkasan mudah dibaca (22/11)**: `GET /api/admin/shifts/{id}/summary/{tabel}.csv`. Waktu dalam **WIB**, kolom berbahasa Indonesia, dengan nama subjek (catatan) di samping ID.
+  - `ringkasan_sesi`: sesi × meja, mulai/selesai/durasi, ditambah baris *Pergantian operator*;
+  - `ringkasan_kss_sp7`: satu baris per form;
+  - `ringkasan_pvt`: satu baris per percobaan;
+  - `ringkasan_segmen`: per file video, beserta sesi dan subjek di meja itu.
+  - Ekspor lengkap di atas tetap untuk analisis/model.
 
 ### 7.4 Uji (21/11) **[Fakta]**
 

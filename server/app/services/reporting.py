@@ -15,12 +15,14 @@ Penyesuaian sisi admin (docs/arsitektur_kuesioner.md §7):
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import SessionEvent, Shift, ShiftAssignment
+from app.config import Settings
+from app.models import RecordingSegment, SessionEvent, Shift, ShiftAssignment
 from app.models_pvt import PvtResult, PvtTrial
 from app.models_questionnaire import (
     ACTIVE_ASSESSMENT_STATUSES,
@@ -155,6 +157,7 @@ def shift_questionnaire(db: Session, shift_id: str, now: datetime) -> dict:
             for sid, note in _subjects(shift)
         ],
         "csv_tables": list(TABLES),
+        "summary_tables": list(SUMMARY_TABLES),
     }
 
 
@@ -384,3 +387,123 @@ def _csv_cell(value: object) -> str:
 def _starts_with_number(text: str) -> bool:
     body = text[1:] if text.startswith("-") else text
     return body[:1].isdigit()
+
+
+# ---------------------------------------------------------------------------
+# Ringkasan mudah dibaca (22/11): waktu WIB, kolom berbahasa Indonesia, nama subjek.
+# Ekspor lengkap di atas tetap untuk analisis (UTC, semua kolom).
+# ---------------------------------------------------------------------------
+
+STATUS_ID = {
+    "DUE": "menunggu diisi", "DEFERRED": "ditunda", "IN_PROGRESS": "sedang diisi", "SUBMITTED": "tersimpan",
+    "MISSED": "terlewat", "INCOMPLETE": "tidak selesai",
+}
+PVT_PHASE_ID = {"PRE": "sebelum shift", "POST": "sesudah shift"}
+PVT_STATUS_ID = {"COMPLETED": "diterima", "ABORTED": "dibatalkan", "INTERRUPTED": "terputus", "FAILED": "gagal"}
+
+
+def _wib(value: datetime | None, settings: Settings) -> str:
+    if value is None:
+        return ""
+    return value.astimezone(ZoneInfo(settings.display_tz)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _minutes(later: datetime | None, earlier: datetime | None) -> float | None:
+    if later is None or earlier is None:
+        return None
+    return round((later - earlier).total_seconds() / 60, 1)
+
+
+def _segment_seq(shift: Shift, start: datetime) -> int:
+    """Sama dengan penataan folder: segmen yang mulai sebelum akhir sesi 1 = Sesi 1."""
+    return 2 if shift.swap_at is not None and start >= shift.swap_at else 1
+
+
+def _summary_sessions(db: Session, shift: Shift, settings: Settings) -> list[dict]:
+    rows = []
+    for a in _assignments(shift):
+        rows.append({
+            "Sesi": f"Sesi {a.seq}", "Meja": a.station.label, "Nama subjek": a.subject.note or "",
+            "ID subjek": a.subject_id, "Mulai (WIB)": _wib(a.starts_at, settings),
+            "Selesai (WIB)": _wib(a.ends_at, settings), "Durasi (menit)": _minutes(a.ends_at, a.starts_at),
+        })
+    seq1_end = max((a.ends_at for a in shift.assignments if a.seq == 1 and a.ends_at), default=None)
+    seq2_start = min((a.starts_at for a in shift.assignments if a.seq == 2 and a.starts_at), default=None)
+    if seq1_end is not None:
+        rows.insert(sum(1 for r in rows if r["Sesi"] == "Sesi 1"), {
+            "Sesi": "Pergantian operator", "Meja": "semua meja", "Nama subjek": "", "ID subjek": "",
+            "Mulai (WIB)": _wib(seq1_end, settings), "Selesai (WIB)": _wib(seq2_start, settings),
+            "Durasi (menit)": _minutes(seq2_start, seq1_end),
+        })
+    return rows
+
+
+def _summary_kss_sp7(db: Session, shift: Shift, settings: Settings) -> list[dict]:
+    rows = []
+    for a in _assignments(shift):
+        for x in db.scalars(
+            select(Assessment).where(Assessment.assignment_id == a.id).order_by(Assessment.kind, Assessment.slot_index)
+        ):
+            note = x.status_reason or ""
+            if x.deferred_reason:
+                note = f"ditunda: {x.deferred_reason}" + (f" ({x.deferred_note})" if x.deferred_note else "")
+            rows.append({
+                "Sesi": f"Sesi {a.seq}", "Meja": a.station.label, "Nama subjek": a.subject.note or "",
+                "ID subjek": a.subject_id, "Form": "Baseline" if x.kind == "BASELINE" else f"Berkala {x.slot_index}",
+                "Jadwal (WIB)": _wib(x.scheduled_at, settings), "Mulai diisi (WIB)": _wib(x.started_at, settings),
+                "Tersimpan (WIB)": _wib(x.submitted_at, settings), "KSS (1-9)": x.kss_score, "SP-7 (1-7)": x.sp7_score,
+                "Status": STATUS_ID.get(x.status, x.status), "Pengingat": x.reminder_count, "Keterangan": note,
+            })
+    return rows
+
+
+def _summary_pvt(db: Session, shift: Shift, settings: Settings) -> list[dict]:
+    notes = dict(_subjects(shift))
+    return [{
+        "Nama subjek": notes.get(r.subject_id) or "", "ID subjek": r.subject_id,
+        "Fase": PVT_PHASE_ID.get(r.phase, r.phase), "Status": PVT_STATUS_ID.get(r.status, r.status),
+        "Diterima server (WIB)": _wib(r.received_at, settings), "Durasi tes (detik)": r.duration_s,
+        "Median RT (ms)": r.median_rt_ms, "Lapse": r.lapses, "False start": r.false_starts,
+        "Skor performa (%)": r.performance_score, "Flag": ", ".join(r.flags),
+    } for r in db.scalars(
+        select(PvtResult).where(PvtResult.shift_id == shift.shift_id)
+        .order_by(PvtResult.subject_id, PvtResult.phase.desc(), PvtResult.received_at)
+    )]
+
+
+def _summary_segments(db: Session, shift: Shift, settings: Settings) -> list[dict]:
+    seat = {(a.seq, a.station_id): a for a in shift.assignments}
+    rows = []
+    for seg in db.scalars(
+        select(RecordingSegment).where(RecordingSegment.shift_id == shift.shift_id)
+        .order_by(RecordingSegment.file_start_at, RecordingSegment.station_id)
+    ):
+        start = seg.file_start_at or seg.created_at
+        seq = _segment_seq(shift, start)
+        a = seat.get((seq, seg.station_id))
+        end = start + timedelta(seconds=seg.duration_s) if seg.duration_s is not None else None
+        rows.append({
+            "Sesi": f"Sesi {seq}", "Meja": seg.station.label, "Nama subjek": (a.subject.note or "") if a else "",
+            "ID subjek": a.subject_id if a else "", "File": seg.file_path, "Mulai (WIB)": _wib(start, settings),
+            "Selesai (WIB)": _wib(end, settings),
+            "Durasi (menit)": round(seg.duration_s / 60, 1) if seg.duration_s is not None else None,
+            "Ukuran (MB)": round(seg.size_bytes / 1e6, 1) if seg.size_bytes is not None else None,
+            "Status": "selesai" if seg.status == "complete" else "sedang ditulis",
+        })
+    return rows
+
+
+SUMMARY_TABLES = {
+    "ringkasan_sesi": _summary_sessions,
+    "ringkasan_kss_sp7": _summary_kss_sp7,
+    "ringkasan_pvt": _summary_pvt,
+    "ringkasan_segmen": _summary_segments,
+}
+
+
+def export_summary_csv(db: Session, settings: Settings, shift_id: str, table: str) -> str:
+    shift = get_shift(db, shift_id)
+    query = SUMMARY_TABLES.get(table)
+    if query is None:
+        raise UnknownTable(f"ringkasan harus salah satu: {', '.join(SUMMARY_TABLES)}")
+    return to_csv(query(db, shift, settings))

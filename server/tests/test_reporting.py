@@ -175,3 +175,67 @@ def test_tablet_rows_include_occupant_questionnaire(admin_client, shift):
     rows = {r["station"]: r for r in admin_client.get("/api/admin/tablets").json()}
     qn = rows["meja1"]["questionnaire"]
     assert qn["subject_id"] == shift["A"] and qn["baseline_status"] == "DUE" and qn["current"]["kind"] == "BASELINE"
+
+
+# ---- Ringkasan mudah dibaca (22/11) ---------------------------------------------------
+
+
+def summary(shift_id: str, table: str) -> list[list[str]]:
+    import csv
+    import io
+
+    with Session(get_engine(), expire_on_commit=False) as db:
+        text = reporting.export_summary_csv(db, get_settings(), shift_id, table)
+    return list(csv.reader(io.StringIO(text)))
+
+
+def test_summary_tables_in_wib_with_names(admin_client):
+    from sqlalchemy import select
+
+    from app.models import RecordingSegment, SegmentStatus, Station
+    from test_questionnaire import end_session, start_session_2
+
+    a = admin_client.post("/api/admin/subjects", json={"note": "Budi"}).json()["subject_id"]
+    b = admin_client.post("/api/admin/subjects", json={"note": "Citra"}).json()["subject_id"]
+    sid = admin_client.post("/api/admin/shifts", json={"label": "Ringkas", "assignments": {"meja1": a, "meja2": b}}).json()["shift_id"]
+    record_pvt(pvt_body(a, sid, "PRE", T0), T0)
+    begin(sid, T0)
+    clock = Clock(T0)
+    tick(clock.now)
+    complete_current(clock, assignment_id(sid, "meja1"), kss=6, sp7=2)
+    swap = T0 + 60 * MIN
+    end_session(sid, 1, swap)
+    start_session_2(sid, swap + 2 * MIN)
+    with Session(get_engine()) as db:
+        st = {s.name: s.id for s in db.scalars(select(Station))}
+        for k in range(5):
+            db.add(RecordingSegment(shift_id=sid, station_id=st["meja1"], file_path=f"{sid}/m1_{k}.mp4",
+                                    status=SegmentStatus.COMPLETE.value, file_start_at=T0 + k * 15 * MIN,
+                                    duration_s=900.0, size_bytes=170_000_000))
+        db.commit()
+
+    sesi = summary(sid, "ringkasan_sesi")
+    assert sesi[0] == ["Sesi", "Meja", "Nama subjek", "ID subjek", "Mulai (WIB)", "Selesai (WIB)", "Durasi (menit)"]
+    assert sesi[1][:4] == ["Sesi 1", "Meja 1", "Budi", a] and sesi[1][4] == "2026-11-21 08:00:00", "T0 01:00 UTC = 08:00 WIB"
+    assert sesi[1][6] == "60"
+    pergantian = next(r for r in sesi if r[0] == "Pergantian operator")
+    assert pergantian[4:] == ["2026-11-21 09:00:00", "2026-11-21 09:02:00", "2"]
+    assert [r[:3] for r in sesi if r[0] == "Sesi 2"] == [["Sesi 2", "Meja 1", "Citra"], ["Sesi 2", "Meja 2", "Budi"]]
+
+    kss = summary(sid, "ringkasan_kss_sp7")
+    budi = next(r for r in kss[1:] if r[2] == "Budi" and r[4] == "Baseline")
+    assert budi[8:11] == ["6", "2", "tersimpan"] and budi[5] == "2026-11-21 08:00:00"
+
+    pvt_rows = summary(sid, "ringkasan_pvt")
+    assert pvt_rows[1][:4] == ["Budi", a, "sebelum shift", "diterima"] and pvt_rows[1][6] == "450"
+
+    seg = summary(sid, "ringkasan_segmen")
+    assert [r[0] for r in seg[1:]] == ["Sesi 1"] * 4 + ["Sesi 2"], "segmen mulai menit 60 = Sesi 2"
+    assert seg[5][2] == "Citra" and seg[1][7] == "15" and seg[1][8] == "170"
+
+    r = admin_client.get(f"/api/admin/shifts/{sid}/summary/ringkasan_sesi.csv")
+    assert r.status_code == 200 and r.content.startswith("﻿".encode())
+    assert f'filename="{sid}_ringkasan_sesi.csv"' in r.headers["content-disposition"]
+    assert admin_client.get(f"/api/admin/shifts/{sid}/summary/lain.csv").status_code == 404
+    q = admin_client.get(f"/api/admin/shifts/{sid}/questionnaire").json()
+    assert q["summary_tables"] == ["ringkasan_sesi", "ringkasan_kss_sp7", "ringkasan_pvt", "ringkasan_segmen"]

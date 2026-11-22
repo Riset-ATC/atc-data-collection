@@ -362,8 +362,23 @@ def test_auto_stop_and_finalize_with_manifest(admin_client, fake, lifecycle, hoo
 
     final = load(shift_id)
     assert final.status == "finalized" and final.finalized_at is not None
-    manifest_file = get_settings().resolved_recordings_dir / shift_id / "manifest.json"
+    # Dirapikan (22/11): <tanggal WIB>_<label>/Sesi1/Meja1/meja1_<tanggal>_segmen1.mp4; folder ID shift hilang.
+    root = get_settings().resolved_recordings_dir
+    assert final.recording_dir == "2026-11-20_Uji_C7"
+    assert not (root / shift_id).exists()
+    for station in ("meja1", "meja2"):
+        moved = root / "2026-11-20_Uji_C7" / "Sesi1" / station.capitalize() / f"{station}_2026-11-20_segmen1.mp4"
+        assert moved.is_file() and moved.stat().st_size == 100  # isi tidak berubah
+    organized = event(shift_id, "recording_organized").payload
+    assert organized["problems"] == [] and len(organized["moves"]) == 2
+    assert organized["moves"][0]["from"].startswith(f"{shift_id}/")
+    manifest_file = root / "2026-11-20_Uji_C7" / "manifest.json"
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    assert manifest["shift"]["recording_dir"] == "2026-11-20_Uji_C7"
+    assert {s["file_path"] for s in manifest["segments"]} == {
+        "2026-11-20_Uji_C7/Sesi1/Meja1/meja1_2026-11-20_segmen1.mp4",
+        "2026-11-20_Uji_C7/Sesi1/Meja2/meja2_2026-11-20_segmen1.mp4",
+    }
     assert manifest["shift"]["status"] == "finalized" and manifest["shift"]["stop_reason"] == "auto_duration"
     assert {(x["seq"], x["station"]): x["subject_id"] for x in manifest["assignments"]} == {
         (1, "meja1"): a, (1, "meja2"): b, (2, "meja1"): b, (2, "meja2"): a,

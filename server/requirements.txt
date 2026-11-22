@@ -11,3 +11,6 @@ argon2-cffi==25.1.0
 itsdangerous==2.2.0
 # Klien async Control API MediaMTX (C6). httpx2 = penerus httpx (juga dipakai TestClient).
 httpx2==2.16.0
+# Data zona waktu IANA untuk zoneinfo (nama folder/berkas rekaman dalam WIB, ringkasan ekspor).
+# Windows tidak punya database zona waktu sistem; di Fedora paket ini sama dengan data sistem.
+tzdata==2026.6

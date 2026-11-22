@@ -56,8 +56,17 @@ python3 tools/fetch_mediamtx.py
 step "Build dashboard admin (web/dist)"
 (cd web && npm ci --no-audit --no-fund --loglevel=error && npm run build --silent)
 
-step "Hentikan layanan, migrasi database"
+step "Hentikan layanan, cadangkan & migrasi database"
 sudo systemctl stop atc-mediamtx.service atc-api.service 2>/dev/null || true
+# Cadangan konsisten (sqlite3 .backup) SEBELUM migrasi, agar bisa kembali bila migrasi bermasalah.
+# Tidak dihapus otomatis (data riset); ukurannya kecil. Pulihkan dengan menyalin balik saat layanan mati.
+DB=/var/lib/atc/data/atc.sqlite3
+if sudo test -f "$DB"; then
+  backup="/var/lib/atc/backups/atc-$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD).sqlite3"
+  sudo -u atc mkdir -p /var/lib/atc/backups
+  sudo -u atc sqlite3 "$DB" ".backup '$backup'"
+  echo "Cadangan: $backup"
+fi
 as_atc ".venv/bin/alembic upgrade head"
 
 step "Pasang konfigurasi layanan"
