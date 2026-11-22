@@ -82,11 +82,11 @@ def cmd_recording_status(args: argparse.Namespace) -> int:
 
 
 def cmd_organize_recordings(args: argparse.Namespace) -> int:
-    """Rapikan rekaman shift yang sudah finalized sebelum penataan otomatis ada (22/11). Idempoten."""
+    """Rapikan rekaman shift finalized (yang lama, atau yang perlu dibetulkan setelah aturan berubah). Idempoten."""
     from app.config import get_settings
     from app.models import Shift, ShiftStatus
     from app.services.lifecycle import _write_manifest, build_manifest
-    from app.services.organize import is_organized, organize_shift
+    from app.services.organize import organize_shift
 
     status = schema_status()
     if status["status"] != "ok":
@@ -96,16 +96,19 @@ def cmd_organize_recordings(args: argparse.Namespace) -> int:
     failed = False
     with Session(get_engine(), expire_on_commit=False) as db:
         shifts = db.query(Shift).filter(Shift.status == ShiftStatus.FINALIZED.value).order_by(Shift.created_at).all()
-        todo = [s for s in shifts if not is_organized(s)]
-        if not todo:
-            print("Tidak ada shift finalized yang perlu dirapikan.")
-        for shift in todo:
+        changed = 0
+        for shift in shifts:
             result = organize_shift(db, settings, shift)
+            if not result["moved"] and not result["problems"]:
+                continue  # sudah sesuai aturan
+            changed += 1
             _write_manifest(settings, shift.recording_dir or shift.shift_id, build_manifest(db, shift.shift_id))
             print(f"{shift.shift_id} ({shift.label}) -> {result['dir']}: {result['moved']} file dipindah")
             for problem in result["problems"]:
                 failed = True
                 print(f"  MASALAH: {problem}", file=sys.stderr)
+    if not changed:
+        print("Semua rekaman shift finalized sudah sesuai struktur.")
     return EXIT_INVALID if failed else EXIT_OK
 
 

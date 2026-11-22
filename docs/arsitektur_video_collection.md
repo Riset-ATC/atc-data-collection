@@ -848,6 +848,8 @@ recordings/2026-11-22_SHIFT_1/
 ```
 - Nama folder = tanggal mulai shift (WIB) + label shift (spasi → `_`; bila sudah dipakai ditambah `_2`).
 - Segmen yang mulai sebelum akhir sesi 1 (menit 60) → `Sesi1`, selainnya → `Sesi2`. Masa pergantian ada di awal segmen pertama `Sesi2`.
+  - Batas ini diberi toleransi 5 detik. **[Fakta, uji 22/11]** Segmen batas meja2 mulai 0,16 ms *sebelum* `swap_at`, dan sempat masuk Sesi1 sebelum aturan ini diperbaiki.
+  - `organize-recordings` juga membetulkan shift yang sudah dirapikan: hanya file yang lokasinya salah yang dipindah.
 - **[Fakta, uji 22/11]** Potongan 15 menit jatuh tepat di batas menit 60, karena `swap_at` = segmen pertama + 60 menit.
 - Waktu mulai asli tiap segmen tetap tercatat (`file_start_at` di manifest), dan pemetaan nama lama → baru ada di event `recording_organized`.
 - Bila ada file yang gagal dipindah, file itu tetap di folder ID shift dan masalahnya dicatat. Shift tetap `finalized`.

@@ -415,8 +415,10 @@ def _minutes(later: datetime | None, earlier: datetime | None) -> float | None:
 
 
 def _segment_seq(shift: Shift, start: datetime) -> int:
-    """Sama dengan penataan folder: segmen yang mulai sebelum akhir sesi 1 = Sesi 1."""
-    return 2 if shift.swap_at is not None and start >= shift.swap_at else 1
+    """Sama persis dengan penataan folder (termasuk toleransi batas sesi)."""
+    from app.services.organize import session_of
+
+    return session_of(shift, start)
 
 
 def _summary_sessions(db: Session, shift: Shift, settings: Settings) -> list[dict]:

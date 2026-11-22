@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -119,3 +120,50 @@ def test_cli_organizes_finalized_shifts_only(admin_client, capsys):
 @pytest.mark.parametrize("label,expected", [("SHIFT 1", "SHIFT_1"), ("a  b", "a_b"), ("***", ""), ("x-y_z", "x-y_z")])
 def test_safe_label(label, expected):
     assert organize.safe_label(label) == expected
+
+
+def test_boundary_segment_a_hair_before_swap_is_session_2(admin_client):
+    """Uji lapangan 22/11: segmen meja2 mulai 0,16 ms sebelum swap_at, isinya pergantian + sesi 2."""
+    sid = make_shift(admin_client)
+    swap = T0 + 60 * MIN
+    early = swap - timedelta(microseconds=157)
+    finalize_with_segments(sid, {"meja2": [T0 + k * 15 * MIN for k in range(4)] + [early]}, swap=swap)
+    run(sid)
+    base = get_settings().resolved_recordings_dir / "2026-11-22_SHIFT_1"
+    assert len(list((base / "Sesi1" / "Meja2").iterdir())) == 4
+    assert [p.name for p in (base / "Sesi2" / "Meja2").iterdir()] == ["meja2_2026-11-22_segmen1.mp4"]
+
+
+def test_reorganize_fixes_already_organized_shift(admin_client):
+    """Shift yang dirapikan dengan aturan lama (segmen batas salah masuk Sesi1) dibetulkan tanpa menyalin."""
+    sid = make_shift(admin_client)
+    swap = T0 + 60 * MIN
+    early = swap - timedelta(microseconds=157)
+    finalize_with_segments(sid, {"meja2": [T0 + k * 15 * MIN for k in range(4)] + [early]}, swap=swap)
+    root = get_settings().resolved_recordings_dir
+    # Tiru hasil aturan lama: kelima segmen di Sesi1/Meja2 sebagai segmen1..5.
+    with Session(get_engine()) as db:
+        shift = db.get(Shift, sid)
+        segs = sorted(db.scalars(select(RecordingSegment).where(RecordingSegment.shift_id == sid)), key=lambda s: s.file_start_at)
+        for n, seg in enumerate(segs, start=1):
+            rel = f"2026-11-22_SHIFT_1/Sesi1/Meja2/meja2_2026-11-22_segmen{n}.mp4"
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            os.rename(root / seg.file_path, root / rel)
+            seg.file_path = rel
+        shift.recording_dir = "2026-11-22_SHIFT_1"
+        db.commit()
+    result = run(sid)
+    assert result == {"dir": "2026-11-22_SHIFT_1", "moved": 1, "problems": []}
+    base = root / "2026-11-22_SHIFT_1"
+    assert sorted(p.name for p in (base / "Sesi1" / "Meja2").iterdir()) == [f"meja2_2026-11-22_segmen{n}.mp4" for n in (1, 2, 3, 4)]
+    moved = base / "Sesi2" / "Meja2" / "meja2_2026-11-22_segmen1.mp4"
+    assert moved.read_text() == f"meja2_{early.strftime('%Y-%m-%d_%H-%M-%S-%f')}_+0700.mp4", "file yang sama, bukan salinan"
+    assert run(sid)["moved"] == 0
+
+
+def test_case_insensitive_folder_names(admin_client):
+    first, second = make_shift(admin_client, "shift 1"), make_shift(admin_client, "SHIFT 1")
+    for sid in (first, second):
+        finalize_with_segments(sid, {"meja1": [T0]})
+    assert run(first)["dir"] == "2026-11-22_shift_1"
+    assert run(second)["dir"] == "2026-11-22_SHIFT_1_2", "beda huruf saja tetap dianggap sama (aman di Windows)"
