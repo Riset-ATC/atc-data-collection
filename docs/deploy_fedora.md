@@ -146,6 +146,10 @@ Urutannya:
 
 Log layanan: `journalctl -u atc-api -f`, `journalctl -u atc-mediamtx -f`, `journalctl -u caddy -f`.
 
+**Internet di lokasi [Keputusan 23/11]:** ATC punya internet, jadi `update.sh` dipakai apa adanya di lokasi. Bila internet bermasalah, server ditethering sementara ke paket data HP. Tidak disiapkan jalur update offline.
+
+**Cache browser [Fakta]:** Caddy mengirim `Cache-Control: no-cache` untuk dashboard admin (kecuali `/assets/*` yang bernama hash) dan FastAPI melakukan hal yang sama untuk halaman tablet, sehingga setelah update cukup muat ulang halaman biasa.
+
 **Tidak ditangani `update.sh`:**
 - paket sistem baru (dipasang `setup-server.sh`);
 - variabel baru di `/etc/atc/atc.env` (kode memakai nilai bawaan; daftar lengkap di `deploy/atc.env.example`);

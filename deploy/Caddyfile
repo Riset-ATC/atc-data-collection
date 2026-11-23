@@ -62,7 +62,13 @@ https:// {
 	}
 
 	# Dashboard admin (build React di web/dist): rute SPA jatuh ke index.html.
+	# Cache (23/11): file di /assets bernama hash (berubah tiap build) → boleh disimpan lama; selain itu
+	# (index.html dan rute SPA) wajib dicek ulang agar dashboard langsung versi baru setelah update.
 	handle {
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@other not path /assets/*
+		header @other Cache-Control "no-cache"
 		root * /opt/atc-data-collection/web/dist
 		try_files {path} /index.html
 		file_server
