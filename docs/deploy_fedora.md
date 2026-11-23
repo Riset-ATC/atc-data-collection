@@ -20,7 +20,7 @@ Label: **[Fakta]** dari pemeriksaan server/kode, **[Keputusan]** pemilik proyek,
 
 - **Langsung deploy ke Fedora.** Uji deploy di Windows tidak dilakukan.
 - **Update manual, bukan CI/CD.** Kode diubah di laptop → commit → push → di server jalankan `deploy/update.sh`. Update otomatis berisiko me-restart layanan saat shift merekam, dan jaringan lokasi tidak bisa dijangkau GitHub. Akses server lewat SSH / VS Code Remote-SSH. Kode **tidak** diedit langsung di server.
-- **Server mengikuti branch `video-collection`** (keputusan 22/11). `main` baru dipakai server setelah versi dinyatakan lulus uji; caranya mengganti bawaan `ATC_DEPLOY_BRANCH` di `update.sh`. `video-collection` di-merge ke `main` pada 22/11 (`34f5465`).
+- **Server mengikuti branch `main`** (keputusan 23/11). Sebelumnya `video-collection` (22/11). `video-collection` digabung ke `main` lewat PR #1 (`439306c`); pengembangan berikutnya langsung di `main`, dan `video-collection` disimpan sebagai arsip.
 - **Tanpa Docker** (dikonfirmasi 22/11). Alasannya: kamera USB hotplug dan `/dev/v4l/by-path`, WebRTC UDP dengan IP asli, SELinux Enforcing, dan hanya satu server. Peran Docker digantikan oleh:
   - systemd (`enabled`, `Restart=always`);
   - sandbox systemd + user `atc`;
@@ -41,7 +41,7 @@ Efek samping yang tercatat: transaksi dnf saat memasang RPM Fusion membatalkan u
 
 | Lokasi | Isi | Pemilik |
 |---|---|---|
-| `/opt/atc-data-collection` | Clone repo (branch `video-collection`, detached), `server/.venv`, `web/dist`, `bin/mediamtx` | `admin` (layanan hanya membaca) |
+| `/opt/atc-data-collection` | Clone repo (branch `main`, detached), `server/.venv`, `web/dist`, `bin/mediamtx` | `admin` (layanan hanya membaca) |
 | `/var/lib/atc/data/atc.sqlite3` | Database | `atc` |
 | `/var/lib/atc/recordings/<tanggal>_<label>/SesiN/MejaN/` | Rekaman fMP4 + `manifest.json` (dirapikan saat shift selesai; selama merekam di `<shift_id>/`) | `atc` |
 | `/var/lib/atc/backups/` | Cadangan database otomatis dari `update.sh` (tidak dihapus otomatis) | `atc` |
@@ -133,13 +133,13 @@ Alamat yang dipakai:
 
 ## 7. Update rutin
 
-Di laptop: commit → push ke `video-collection`. Di server (SSH, sebagai `admin`):
+Di laptop: commit → push ke `main`. Di server (SSH, sebagai `admin`):
 ```
 /opt/atc-data-collection/deploy/update.sh
 ```
 Urutannya:
 1. **menolak jalan bila ada shift yang merekam** (`python -m app.cli recording-status`, exit 3);
-2. `git fetch` + checkout `origin/video-collection`;
+2. `git fetch` + checkout `origin/main`;
 3. `pip install`, MediaMTX (versi dipin, SHA-256), `npm ci` + build;
 4. hentikan layanan, **cadangkan database** (`sqlite3 .backup` → `/var/lib/atc/backups/atc-<waktu>-<commit>.sqlite3`), `alembic upgrade head`, pasang unit systemd dan Caddyfile;
 5. nyalakan API (cek `/api/health`), MediaMTX, lalu restart Caddy (menerapkan Caddyfile sepenuhnya).

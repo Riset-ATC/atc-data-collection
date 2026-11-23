@@ -14,7 +14,7 @@ set -euo pipefail
 
 main() {
 APP=/opt/atc-data-collection
-BRANCH="${ATC_DEPLOY_BRANCH:-video-collection}"
+BRANCH="${ATC_DEPLOY_BRANCH:-main}"
 PULL=1
 [[ "${1:-}" == "--no-pull" ]] && PULL=0
 

@@ -40,7 +40,7 @@ step "Kode di $APP (milik $ME; layanan hanya membaca)"
 if [[ ! -d "$APP/.git" ]]; then
   src="$(git -C "$(dirname "$0")/.." remote get-url origin)"
   sudo install -d -m 755 -o "$ME" -g "$ME" "$APP"
-  git clone --quiet --branch "${ATC_DEPLOY_BRANCH:-video-collection}" "$src" "$APP"
+  git clone --quiet --branch "${ATC_DEPLOY_BRANCH:-main}" "$src" "$APP"
 fi
 
 step "Environment produksi"
