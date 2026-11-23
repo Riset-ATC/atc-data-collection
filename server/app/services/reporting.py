@@ -358,16 +358,16 @@ def export_shift_csv(db: Session, shift_id: str, table: str) -> str:
     return to_csv(query(db, shift))
 
 
-def to_csv(rows: list[dict]) -> str:
+def to_csv(rows: list[dict], sep: str = ",") -> str:
     if not rows:
         return ""
     headers = list(rows[0])
-    lines = [",".join(headers)]
-    lines += [",".join(_csv_cell(row[h]) for h in headers) for row in rows]
+    lines = [sep.join(headers)]
+    lines += [sep.join(_csv_cell(row[h], sep) for h in headers) for row in rows]
     return "\r\n".join(lines) + "\r\n"
 
 
-def _csv_cell(value: object) -> str:
+def _csv_cell(value: object, sep: str = ",") -> str:
     if value is None:
         return ""
     if isinstance(value, bool):
@@ -379,7 +379,7 @@ def _csv_cell(value: object) -> str:
     # Cegah formula injection di spreadsheet (sama dengan reporting.js).
     if isinstance(value, str) and text[:1] in ("=", "+", "@", "\t", "\r", "-") and not _starts_with_number(text):
         text = "'" + text
-    if any(c in text for c in '",\r\n'):
+    if any(c in text for c in f'"{sep}\r\n'):
         text = '"' + text.replace('"', '""') + '"'
     return text
 
@@ -495,6 +495,8 @@ def _summary_segments(db: Session, shift: Shift, settings: Settings) -> list[dic
     return rows
 
 
+SUMMARY_SEP = ";"
+
 SUMMARY_TABLES = {
     "ringkasan_sesi": _summary_sessions,
     "ringkasan_kss_sp7": _summary_kss_sp7,
@@ -508,4 +510,6 @@ def export_summary_csv(db: Session, settings: Settings, shift_id: str, table: st
     query = SUMMARY_TABLES.get(table)
     if query is None:
         raise UnknownTable(f"ringkasan harus salah satu: {', '.join(SUMMARY_TABLES)}")
-    return to_csv(query(db, shift, settings))
+    # Titik koma (23/11): rapi di Excel berlokal Indonesia; Python: pd.read_csv(path, sep=";").
+    # Ekspor mentah (export_shift_csv) tetap koma, sama dengan branch kuesioner.
+    return to_csv(query(db, shift, settings), SUMMARY_SEP)

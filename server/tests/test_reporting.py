@@ -186,7 +186,8 @@ def summary(shift_id: str, table: str) -> list[list[str]]:
 
     with Session(get_engine(), expire_on_commit=False) as db:
         text = reporting.export_summary_csv(db, get_settings(), shift_id, table)
-    return list(csv.reader(io.StringIO(text)))
+    assert text.splitlines()[0].count(";") >= 3 and "," not in text.splitlines()[0], "ringkasan pakai titik koma (23/11)"
+    return list(csv.reader(io.StringIO(text), delimiter=";"))
 
 
 def test_summary_tables_in_wib_with_names(admin_client):
@@ -239,3 +240,9 @@ def test_summary_tables_in_wib_with_names(admin_client):
     assert admin_client.get(f"/api/admin/shifts/{sid}/summary/lain.csv").status_code == 404
     q = admin_client.get(f"/api/admin/shifts/{sid}/questionnaire").json()
     assert q["summary_tables"] == ["ringkasan_sesi", "ringkasan_kss_sp7", "ringkasan_pvt", "ringkasan_segmen"]
+
+
+def test_summary_csv_quotes_semicolons_but_not_commas():
+    rows = [{"Nama subjek": "Budi; pagi", "Catatan": "a,b"}]
+    assert reporting.to_csv(rows, ";") == 'Nama subjek;Catatan\r\n"Budi; pagi";a,b\r\n'
+    assert reporting.to_csv(rows) == 'Nama subjek,Catatan\r\nBudi; pagi,"a,b"\r\n', "ekspor mentah tetap koma"
