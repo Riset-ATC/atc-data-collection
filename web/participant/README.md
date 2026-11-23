@@ -23,7 +23,7 @@ Halaman yang dibuka operator ATC untuk mengisi KSS dan SP-7. Dilayani di `/p/`. 
    - sudah ditunda: **Saya siap mengisi sekarang** (tanpa tombol tunda lagi);
    - form KSS + SP-7 (`IN_PROGRESS`): tanpa nilai bawaan, tombol **Simpan jawaban** aktif hanya setelah keduanya terpilih;
    - sesi selesai.
-4. **Banner pengingat:** teks halus di atas halaman; **tanpa popup, tanpa suara**. Ada dua jenis dari server: pengingat terlambat-mulai (`LATE_START`) dan pengingat penundaan (`DEFER`, DEC-22). Setelah banner dirender, `app.js` mengirim *ack* (`/reminders/:id/ack`) sebagai bukti ditampilkan (bukan bukti dibaca).
+4. **Banner pengingat:** teks halus di atas halaman; **tanpa popup, tanpa suara**. **Getar (tambahan 23/11, di luar branch kuesioner):** hanya untuk kuesioner **berkala**, yaitu saat jatuh tempo dan tiap pengingat baru (`LATE_START` tiap 2 menit, `DEFER` sekali); baseline tidak bergetar. Satu getar per kejadian (`navigator.vibrate`, jalan di HTTP). Chrome baru mengizinkan getar setelah layar diketuk sekali sejak halaman dibuka (biasanya sudah terjadi saat mengisi baseline); tablet tanpa motor getar diam saja. Ada dua jenis dari server: pengingat terlambat-mulai (`LATE_START`) dan pengingat penundaan (`DEFER`, DEC-22). Setelah banner dirender, `app.js` mengirim *ack* (`/reminders/:id/ack`) sebagai bukti ditampilkan (bukan bukti dibaca).
 5. **Submit aman:** kunci `Idempotency-Key` dibuat sekali per assessment (disimpan di `sessionStorage`), sehingga ketuk ganda atau retry tidak menduplikasi. Draf jawaban juga di `sessionStorage` agar tidak hilang saat refresh. Konfirmasi "Jawaban tersimpan" hanya muncul setelah server menjawab.
 6. Waktu ditampilkan WIB.
 
@@ -39,5 +39,5 @@ Halaman yang dibuka operator ATC untuk mengisi KSS dan SP-7. Dilayani di `/p/`. 
 
 ## Catatan
 
-- Layar yang tidur atau tab yang tidak aktif **tidak menerima** pengingat (tidak ada push notification). Atur tablet agar layar tetap menyala selama sesi.
+- Layar yang tidur atau tab yang tidak aktif **tidak menerima** pengingat maupun getar (tidak ada push notification). **[Keputusan 23/11]** Tablet dibiarkan menyala selama shift (Opsi Pengembang → *Tetap aktif*, berlaku saat dicas) dengan halaman ini disematkan.
 - UI belum diuji otomatis di browser sungguhan; lakukan uji manual dua browser (`../../README.md` §4).

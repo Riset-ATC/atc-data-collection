@@ -10,6 +10,10 @@
   const I = window.INSTRUMENTS;
   const TOKEN_KEY = 'q.participant.token';
   const POLL_MS = 5000;
+  // Getar (23/11): tanpa suara. Hanya untuk kuesioner BERKALA (baseline tidak bergetar): saat jatuh tempo dan tiap
+  // pengingat dari server (terlambat-mulai tiap 2 menit, penundaan sekali). Chrome baru mengizinkan getar setelah
+  // layar diketuk sekali sejak halaman dibuka; tablet tanpa motor getar diam saja tanpa error.
+  const VIBRATE_PATTERN = [400, 200, 400, 200, 400];
 
   const els = {
     main: document.getElementById('main'),
@@ -36,6 +40,7 @@
   let renderedKey = '';
   let busy = false;
   const ackedReminders = new Set();
+  const vibrated = new Set();  // `due:<assessment_id>` / `rem:<reminder_id>` yang sudah memicu getar
 
   async function api(method, path, body, extraHeaders = {}) {
     const res = await fetch(path, {
@@ -126,6 +131,7 @@
     els.who.textContent = `${slotLabel(s.participant.slot_code)} · ${s.participant.subject_id} · ${s.session.label}`;
     els.testMode.hidden = !s.session.test_mode;
     renderBanner();
+    vibrateIfNew();
     const cur = s.current;
     // Hindari render ulang form saat peserta sedang memilih jawaban.
     const key = [s.session.status, cur && cur.assessment_id, cur && cur.status].join('|');
@@ -163,6 +169,33 @@
       ackedReminders.add(r.reminder_id);
       // Mencatat bahwa banner benar-benar dirender (bukan bukti dibaca).
       api('POST', `/api/participant/reminders/${encodeURIComponent(r.reminder_id)}/ack`, {}).catch(() => ackedReminders.delete(r.reminder_id));
+    }
+  }
+
+  /** Satu getar per kejadian baru: kuesioner berkala jatuh tempo, atau pengingat baru untuknya. */
+  function vibrateIfNew() {
+    const cur = status.current;
+    if (!cur || cur.kind !== 'PERIODIC' || (cur.status !== 'DUE' && cur.status !== 'DEFERRED')) {
+      return;
+    }
+    const keys = [];
+    if (cur.status === 'DUE') {
+      keys.push(`due:${cur.assessment_id}`);
+    }
+    if (status.reminder) {
+      keys.push(`rem:${status.reminder.reminder_id}`);
+    }
+    const fresh = keys.filter((k) => !vibrated.has(k));
+    if (fresh.length === 0) {
+      return;
+    }
+    fresh.forEach((k) => vibrated.add(k));
+    try {
+      if (typeof navigator.vibrate === 'function') {
+        navigator.vibrate(VIBRATE_PATTERN);
+      }
+    } catch {
+      // Perangkat/browser tanpa dukungan getar: banner tetap tampil.
     }
   }
 

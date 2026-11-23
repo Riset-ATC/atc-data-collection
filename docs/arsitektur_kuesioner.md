@@ -8,6 +8,7 @@ Label: **[Fakta]** dari kode/uji, **[Keputusan]** pemilik proyek, **[Usulan]** b
 
 - **Sisi tablet tidak diubah.** Tampilan dan perilaku halaman tablet sama dengan branch kuesioner, yaitu jadwal KSS/SP-7, reminder, tunda, dan grace.
   - `web/participant/` dan `web/shared/` disalin **identik byte-per-byte** dari `origin/test-questionnaire` (hash SHA-256 dicek, 21/11).
+  - **Pengecualian [Keputusan 23/11]:** `web/participant/app.js` ditambah **getar** (tanpa suara) untuk kuesioner berkala: saat jatuh tempo dan tiap pengingat baru (terlambat-mulai tiap 2 menit, penundaan sekali). Baseline tidak bergetar. Tablet dibiarkan menyala selama shift; tidak ada push notification, tidak perlu HTTPS. Selain itu, tampilan dan perilaku tablet tetap sama.
 - **Yang disesuaikan hanya sisi admin**, agar cocok dengan video collection (§3).
 - **Soal KSS (9 pilihan) dan SP-7 (7 pilihan) tetap di `web/shared/instruments.js`.** Soal tidak bisa diedit dari admin, karena instrumen baku harus sebanding antar-shift.
   - **[Fakta]** Teks Indonesianya ditandai *"TERJEMAHAN KERJA — belum diverifikasi peneliti"*. Peneliti wajib memverifikasinya terhadap terjemahan tervalidasi sebelum uji lapangan.
