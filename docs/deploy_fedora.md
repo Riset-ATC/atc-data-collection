@@ -165,6 +165,22 @@ Log layanan: `journalctl -u atc-api -f`, `journalctl -u atc-mediamtx -f`, `journ
   sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli organize-recordings'
   ```
 
+## 10. Mengosongkan data uji coba (23/11)
+
+Sebelum pengambilan data sungguhan, semua data uji dihapus dengan satu skrip (di server, sebagai `admin`):
+```
+/opt/atc-data-collection/deploy/reset-data.sh
+```
+- **Dihapus:** semua shift, subjek, event, segmen, kuesioner KSS/SP-7, PVT, tautan tablet, dan **semua file video** di folder rekaman.
+- **Dipertahankan:** akun login admin, daftar meja, pilihan kamera, `/etc/atc`, dan cadangan database lama.
+- **Pengaman:**
+  - menolak jalan saat ada shift merekam;
+  - menampilkan dulu isi yang akan dihapus, lalu meminta konfirmasi dengan mengetik `HAPUS`;
+  - membuat cadangan database `…-pra-reset.sqlite3` di `/var/lib/atc/backups/`.
+- **Video tidak bisa dikembalikan.** Salin dulu bila masih diperlukan (§9).
+- Setelahnya, QR tablet lama tidak berlaku: tampilkan QR baru dari halaman Tablet & PVT.
+- Hanya melihat isi database tanpa menghapus: `python -m app.cli reset-data` (tanpa `--yes`).
+
 ## 8. Memasang root CA di laptop admin
 
 Hanya di laptop admin. Tablet dan HP untuk PVT tidak perlu (opsi A). PC ATC tidak disentuh. Tanpa CA, dashboard tetap bisa dibuka dengan menerima peringatan sertifikat.

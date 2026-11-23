@@ -8,6 +8,8 @@ Mengganti sandi membuat semua sesi login admin sebelumnya tidak berlaku.
 
     python -m app.cli recording-status   # exit 3 bila ada shift merekam/menghentikan (dipakai deploy/update.sh)
     python -m app.cli organize-recordings  # rapikan rekaman shift finalized lama ke <tanggal>_<label>/SesiN/MejaN/
+    python -m app.cli reset-data           # tampilkan isi yang akan dihapus (tanpa menghapus)
+    python -m app.cli reset-data --yes     # KOSONGKAN data uji coba (dipakai deploy/reset-data.sh)
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ import argparse
 import getpass
 import sys
 
-from sqlalchemy import text
+from sqlalchemy import MetaData, text
 from sqlalchemy.orm import Session
 
 from app.db import get_engine, schema_status
@@ -69,15 +71,61 @@ def cmd_recording_status(args: argparse.Namespace) -> int:
     if status.get("current") is None:
         print("Database belum dimigrasikan: tidak ada shift.")
         return EXIT_OK
-    # SQL mentah (bukan model ORM): dijalankan SEBELUM migrasi, saat skema bisa masih versi lama.
-    statuses = ", ".join(f"'{s.value}'" for s in RECORDING_STATUSES)
-    with get_engine().connect() as conn:
-        active = conn.execute(text(f"SELECT shift_id, label, status FROM shifts WHERE status IN ({statuses})")).all()
+    active = _active_recording_shifts()
     if active:
         for shift_id, label, shift_status in active:
             print(f"SEDANG MEREKAM: {shift_id} ({label}) status={shift_status}")
         return EXIT_RECORDING
     print("Tidak ada shift yang sedang merekam.")
+    return EXIT_OK
+
+
+def _active_recording_shifts() -> list:
+    # SQL mentah (bukan model ORM): dijalankan SEBELUM migrasi, saat skema bisa masih versi lama.
+    statuses = ", ".join(f"'{s.value}'" for s in RECORDING_STATUSES)
+    with get_engine().connect() as conn:
+        return list(conn.execute(text(f"SELECT shift_id, label, status FROM shifts WHERE status IN ({statuses})")))
+
+
+# Yang TIDAK dikosongkan reset-data: akun login admin, daftar meja (dibuat ulang otomatis pun bisa), versi skema.
+RESET_KEEP_TABLES = frozenset({"admin_account", "stations", "alembic_version"})
+
+
+def cmd_reset_data(args: argparse.Namespace) -> int:
+    """Kosongkan semua data uji coba di database (23/11): shift, subjek, rekaman (baris), kuesioner, PVT, tautan tablet.
+
+    Tabel dibaca langsung dari database (bukan dari model), jadi tabel baru dari migrasi berikutnya ikut
+    terhapus tanpa perlu mengubah kode ini. File video TIDAK disentuh di sini; itu urusan deploy/reset-data.sh.
+    """
+    status = schema_status()
+    if status["status"] != "ok":
+        print(f"Database belum siap ({status['status']}). Jalankan dulu: alembic upgrade head", file=sys.stderr)
+        return EXIT_NOT_READY
+    active = _active_recording_shifts()
+    if active:
+        for shift_id, label, shift_status in active:
+            print(f"DIBATALKAN: shift {shift_id} ({label}) masih {shift_status}. Hentikan dari dashboard dulu.",
+                  file=sys.stderr)
+        return EXIT_RECORDING
+    engine = get_engine()
+    meta = MetaData()
+    meta.reflect(bind=engine)
+    # Anak dulu, induk belakangan (urutan kebalikan dari dependensi foreign key).
+    tables = [t for t in reversed(meta.sorted_tables) if t.name not in RESET_KEEP_TABLES]
+    with engine.connect() as conn:
+        counts = {t.name: conn.execute(text(f'SELECT COUNT(*) FROM "{t.name}"')).scalar_one() for t in tables}
+    for name in sorted(counts):
+        print(f"  {name:<28} {counts[name]:>7} baris")
+    print(f"Dipertahankan: {', '.join(sorted(RESET_KEEP_TABLES))}")
+    if not args.yes:
+        print("Belum ada yang dihapus. Tambahkan --yes untuk mengosongkan.")
+        return EXIT_OK
+    with engine.begin() as conn:
+        for t in tables:
+            conn.execute(t.delete())
+    with engine.connect() as conn:
+        conn.execution_options(isolation_level="AUTOCOMMIT").execute(text("VACUUM"))
+    print(f"Selesai: {sum(counts.values())} baris dari {len(tables)} tabel dihapus.")
     return EXIT_OK
 
 
@@ -127,6 +175,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.set_defaults(func=cmd_recording_status)
     o = sub.add_parser("organize-recordings", help="Rapikan rekaman shift finalized lama ke <tanggal>_<label>/SesiN/MejaN/")
     o.set_defaults(func=cmd_organize_recordings)
+    z = sub.add_parser("reset-data", help="Kosongkan data uji coba (akun admin & daftar meja dipertahankan)")
+    z.add_argument("--yes", action="store_true", help="Benar-benar menghapus; tanpa ini hanya menampilkan isinya")
+    z.set_defaults(func=cmd_reset_data)
     return parser
 
 
