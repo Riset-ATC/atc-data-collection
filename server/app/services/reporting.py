@@ -328,6 +328,7 @@ def export_shift_json(db: Session, shift_id: str, now: datetime) -> dict:
             "shift_id": shift.shift_id, "label": shift.label, "note": shift.note, "status": shift.status,
             "test_mode": test_mode, "session_duration_min": shift.session_duration_min,
             "start_requested_at_utc": iso(shift.start_requested_at), "first_segment_at_utc": iso(shift.first_segment_at),
+            "max_duration_min": shift.max_duration_min, "sessions": shift.sessions_per_shift,
             "swap_at_utc": iso(shift.swap_at), "auto_stop_at_utc": iso(shift.auto_stop_at),
             "stop_requested_at_utc": iso(shift.stop_requested_at), "finalized_at_utc": iso(shift.finalized_at),
             "stop_reason": shift.stop_reason,
@@ -429,13 +430,20 @@ def _summary_sessions(db: Session, shift: Shift, settings: Settings) -> list[dic
             "ID subjek": a.subject_id, "Mulai (WIB)": _wib(a.starts_at, settings),
             "Selesai (WIB)": _wib(a.ends_at, settings), "Durasi (menit)": _minutes(a.ends_at, a.starts_at),
         })
-    seq1_end = max((a.ends_at for a in shift.assignments if a.seq == 1 and a.ends_at), default=None)
-    seq2_start = min((a.starts_at for a in shift.assignments if a.seq == 2 and a.starts_at), default=None)
-    if seq1_end is not None:
-        rows.insert(sum(1 for r in rows if r["Sesi"] == "Sesi 1"), {
+    # Masa pergantian operator hanya ada pada shift model lama (sesi 2 mulai setelah sesi 1 berakhir).
+    # Pada Ganti sesi (24/11) akhir sesi k = awal sesi k+1, jadi tidak ada baris pergantian.
+    seqs = sorted({a.seq for a in shift.assignments})
+    for prev, nxt in reversed(list(zip(seqs, seqs[1:]))):
+        prev_end = max((a.ends_at for a in shift.assignments if a.seq == prev and a.ends_at), default=None)
+        nxt_start = min((a.starts_at for a in shift.assignments if a.seq == nxt and a.starts_at), default=None)
+        if prev_end is None or (nxt_start is not None and nxt_start <= prev_end):
+            continue
+        # Urutan terbalik: baris pergantian yang lebih awal belum disisipkan, jadi posisi = jumlah baris
+        # "Sesi k" dengan k <= prev.
+        rows.insert(sum(1 for r in rows if r["Sesi"].startswith("Sesi ") and int(r["Sesi"][5:]) <= prev), {
             "Sesi": "Pergantian operator", "Meja": "semua meja", "Nama subjek": "", "ID subjek": "",
-            "Mulai (WIB)": _wib(seq1_end, settings), "Selesai (WIB)": _wib(seq2_start, settings),
-            "Durasi (menit)": _minutes(seq2_start, seq1_end),
+            "Mulai (WIB)": _wib(prev_end, settings), "Selesai (WIB)": _wib(nxt_start, settings),
+            "Durasi (menit)": _minutes(nxt_start, prev_end),
         })
     return rows
 

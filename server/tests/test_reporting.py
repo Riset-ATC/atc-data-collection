@@ -1,7 +1,7 @@
 """Status & ekspor kuesioner/PVT per shift untuk dashboard admin (K3).
 
 Port `src/services/reporting.js` (sessionStatus, ekspor JSON/CSV) dan `pvtStatusFor` branch
-`test-questionnaire`, dengan unit = shift (dua sesi, dua meja).
+`test-questionnaire`, dengan unit = shift (sesi 1..N, dua meja; sesi fleksibel 24/11).
 """
 
 from __future__ import annotations
@@ -54,11 +54,11 @@ def by_seat(st: dict) -> dict:
 
 def test_status_before_start_waits_for_session(shift):
     st = status(shift["shift_id"], T0)
-    assert len(st["participants"]) == 4, "2 sesi × 2 meja"
+    assert len(st["participants"]) == 2, "sesi 1 × 2 meja; sesi berikutnya dibuat saat Ganti sesi"
     assert {p["schedule_state"] for p in st["participants"]} == {"WAITING_SESSION"}
     assert {p["baseline_status"] for p in st["participants"]} == {"NOT_AVAILABLE"}
     seats = by_seat(st)
-    assert seats[(1, "meja1")]["subject_id"] == seats[(2, "meja2")]["subject_id"] == shift["A"]
+    assert seats[(1, "meja1")]["subject_id"] == shift["A"] and seats[(1, "meja2")]["subject_id"] == shift["B"]
     assert seats[(1, "meja1")]["session_id"] == f"{shift['shift_id']}-S1"
     assert st["protocol"]["period_ms"] == 15 * 60_000 and st["test_mode"] is False
     assert [x["subject_id"] for x in st["pvt"]] == [shift["A"], shift["B"]]
@@ -89,7 +89,7 @@ def test_status_during_session_and_pvt(shift):
     assert m1["recent"][0]["kss_score"] == 7
     assert (m2["baseline_status"], m2["schedule_state"], m2["online"]) == ("DUE", "WAITING_BASELINE", False)
     assert m2["current"]["kind"] == "BASELINE" and m2["next_due_at_utc"] is None
-    assert by_seat(st)[(2, "meja1")]["schedule_state"] == "WAITING_SESSION"
+    assert set(by_seat(st)) == {(1, "meja1"), (1, "meja2")}
 
     pa, pb = st["pvt"]
     assert pa["PRE"]["state"] == "DITERIMA" and pa["PRE"]["attempts"] == 1
@@ -112,7 +112,7 @@ def test_export_json_and_csv(shift):
     assert out["export_format"] == "atc-shift-questionnaire-export.v1"
     assert out["shift"]["shift_id"] == sid and out["shift"]["protocol"]["period_ms"] == 15 * 60_000
     assert set(out) >= {"participants", "assessments", "reminders", "pvt_results", "pvt_trials", "events"}
-    assert len(out["participants"]) == 4
+    assert len(out["participants"]) == 2
     base = next(a for a in out["assessments"] if a["session_participant_id"] == f"SP-{a1}")
     assert (base["kind"], base["status"], base["kss_score"], base["sp7_score"]) == ("BASELINE", "SUBMITTED", 6, 2)
     assert base["fill_duration_ms"] == 10_000 and base["start_delay_ms"] == 0
@@ -145,7 +145,7 @@ def test_csv_cell_rules():
 def test_http_endpoints(admin_client, shift, client):
     sid = shift["shift_id"]
     r = admin_client.get(f"/api/admin/shifts/{sid}/questionnaire")
-    assert r.status_code == 200 and len(r.json()["participants"]) == 4
+    assert r.status_code == 200 and len(r.json()["participants"]) == 2
     assert r.json()["csv_tables"] == ["participants", "assessments", "reminders", "pvt_results", "pvt_trials", "events"]
     assert admin_client.get("/api/admin/shifts/SH-TIDAKADA/questionnaire").status_code == 404
 
@@ -194,7 +194,7 @@ def test_summary_tables_in_wib_with_names(admin_client):
     from sqlalchemy import select
 
     from app.models import RecordingSegment, SegmentStatus, Station
-    from test_questionnaire import end_session, start_session_2
+    from test_questionnaire import change_session
 
     a = admin_client.post("/api/admin/subjects", json={"note": "Budi"}).json()["subject_id"]
     b = admin_client.post("/api/admin/subjects", json={"note": "Citra"}).json()["subject_id"]
@@ -205,8 +205,7 @@ def test_summary_tables_in_wib_with_names(admin_client):
     tick(clock.now)
     complete_current(clock, assignment_id(sid, "meja1"), kss=6, sp7=2)
     swap = T0 + 60 * MIN
-    end_session(sid, 1, swap)
-    start_session_2(sid, swap + 2 * MIN)
+    change_session(sid, swap)  # Ganti sesi tepat di menit 60 (tanpa masa pergantian)
     with Session(get_engine()) as db:
         st = {s.name: s.id for s in db.scalars(select(Station))}
         for k in range(5):
@@ -219,9 +218,9 @@ def test_summary_tables_in_wib_with_names(admin_client):
     assert sesi[0] == ["Sesi", "Meja", "Nama subjek", "ID subjek", "Mulai (WIB)", "Selesai (WIB)", "Durasi (menit)"]
     assert sesi[1][:4] == ["Sesi 1", "Meja 1", "Budi", a] and sesi[1][4] == "2026-11-21 08:00:00", "T0 01:00 UTC = 08:00 WIB"
     assert sesi[1][6] == "60"
-    pergantian = next(r for r in sesi if r[0] == "Pergantian operator")
-    assert pergantian[4:] == ["2026-11-21 09:00:00", "2026-11-21 09:02:00", "2"]
+    assert all(r[0] != "Pergantian operator" for r in sesi), "Ganti sesi tanpa jeda: tidak ada baris pergantian"
     assert [r[:3] for r in sesi if r[0] == "Sesi 2"] == [["Sesi 2", "Meja 1", "Citra"], ["Sesi 2", "Meja 2", "Budi"]]
+    assert next(r for r in sesi if r[0] == "Sesi 2")[4] == "2026-11-21 09:00:00"
 
     kss = summary(sid, "ringkasan_kss_sp7")
     budi = next(r for r in kss[1:] if r[2] == "Budi" and r[4] == "Baseline")

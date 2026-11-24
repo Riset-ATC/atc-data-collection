@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { apiPost, type Shift } from '../lib/api'
-import { formatCountdown, SHIFT_STATUS_LABEL } from '../lib/format'
+import { formatCountdown, formatElapsed, SHIFT_STATUS_LABEL } from '../lib/format'
 
 interface Props {
   shift: Shift
@@ -14,24 +14,51 @@ interface Props {
   startBlockedReason?: string | null
 }
 
-// Kepala shift (arsitektur §16): status, Mulai/Hentikan/Batalkan, hitung mundur,
-// dan masa pergantian operator. Semua aksi lewat API; tampilan mengikuti state server.
+type Action = 'start' | 'stop' | 'cancel' | 'next-session'
+
+function subjectName(a: Shift['assignments'][number]): string {
+  return a.subject_note || a.subject_id
+}
+
+// Kepala shift (arsitektur §16): status, Mulai/Hentikan/Batalkan, Ganti sesi (sesi fleksibel 24/11),
+// durasi sesi berjalan, dan hitung mundur batas shift. Semua aksi lewat API; tampilan mengikuti state server.
 export default function ShiftControls({ shift, serverNow, onChanged, linkToDetail, startBlockedReason }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function act(action: 'start' | 'stop' | 'cancel' | 'handover-done', confirmText?: string) {
+  async function act(action: Action, confirmText?: string, body?: unknown) {
     if (confirmText && !window.confirm(confirmText)) return
     setBusy(true)
     setError(null)
     try {
-      await apiPost<Shift>(`/api/admin/shifts/${shift.shift_id}/${action}`)
+      await apiPost<Shift>(`/api/admin/shifts/${shift.shift_id}/${action}`, body)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
       await onChanged()
     }
+  }
+
+  const seq = shift.current_seq
+  const running = seq == null ? [] : shift.assignments.filter((a) => a.seq === seq)
+  const sessionStart = shift.current_session_started_at
+  const sessionMs = sessionStart ? serverNow - new Date(sessionStart).getTime() : 0
+  const longSession = sessionStart != null && sessionMs >= shift.session_duration_min * 60_000
+  const canChange = shift.status === 'recording' && Boolean(shift.first_segment_at) && seq != null && running.length === 2
+
+  function changeSession() {
+    if (seq == null) return
+    // Kedua operator bertukar meja: subjek meja A pindah ke meja B dan sebaliknya.
+    const lines = running.map((a) => {
+      const other = running.find((b) => b.station !== a.station)!
+      return `${a.station_label}: ${subjectName(a)} → ${subjectName(other)}`
+    })
+    const text =
+      `Ganti ke sesi ${seq + 1}? Kedua operator bertukar meja:\n\n${lines.join('\n')}\n\n` +
+      `Sesi ${seq} berakhir dan sesi ${seq + 1} dimulai sekarang (jam server). Rekaman tetap berjalan, ` +
+      `dan tablet tiap meja langsung menampilkan baseline KSS/SP-7 untuk operator barunya.`
+    void act('next-session', text, { expected_seq: seq })
   }
 
   return (
@@ -63,13 +90,22 @@ export default function ShiftControls({ shift, serverNow, onChanged, linkToDetai
           </>
         )}
         {shift.status === 'recording' && (
-          <button
-            className="danger"
-            onClick={() => act('stop', `Hentikan rekaman shift "${shift.label}" sekarang, sebelum jadwal auto-stop?`)}
-            disabled={busy}
-          >
-            Hentikan shift
-          </button>
+          <>
+            <button
+              onClick={changeSession}
+              disabled={busy || !canChange}
+              title={canChange ? undefined : 'Tunggu sesi 1 benar-benar mulai (segmen pertama)'}
+            >
+              {busy ? 'Memproses…' : seq != null ? `Ganti sesi (→ sesi ${seq + 1})` : 'Ganti sesi'}
+            </button>
+            <button
+              className="danger"
+              onClick={() => act('stop', `Hentikan rekaman shift "${shift.label}" sekarang? Sesi yang berjalan ikut berakhir.`)}
+              disabled={busy}
+            >
+              Hentikan shift
+            </button>
+          </>
         )}
       </div>
       {shift.status === 'prepared' && startBlockedReason && <p className="warn small">{startBlockedReason}</p>}
@@ -77,20 +113,17 @@ export default function ShiftControls({ shift, serverNow, onChanged, linkToDetai
       {shift.status === 'recording' && (
         <div className="countdown">
           {!shift.first_segment_at ? (
-            <span className="warn">Menunggu segmen pertama dari MediaMTX… timer belum berjalan.</span>
+            <span className="warn">Menunggu segmen pertama dari MediaMTX… sesi 1 dan timer belum berjalan.</span>
           ) : (
             <>
-              {shift.phase === 'session_1' && (
-                <>
-                  <span>Sesi 1 dari {shift.sessions_per_shift}</span>
-                  <span>
-                    Sesi 1 berakhir dalam <strong className="mono">{formatCountdown(shift.swap_at, serverNow)}</strong>
-                  </span>
-                </>
+              {seq != null && (
+                <span>
+                  <strong>Sesi {seq}</strong> berjalan{' '}
+                  <strong className={`mono${longSession ? ' warn' : ''}`}>{formatElapsed(sessionStart, serverNow)}</strong>
+                </span>
               )}
-              {shift.phase === 'session_2' && <span>Sesi 2 dari {shift.sessions_per_shift}</span>}
               <span>
-                Auto-stop{shift.phase !== 'session_2' && ' (perkiraan)'} dalam{' '}
+                Auto-stop (batas shift{shift.max_duration_min ? ` ${formatHours(shift.max_duration_min)}` : ''}) dalam{' '}
                 <strong className="mono">{formatCountdown(shift.auto_stop_at, serverNow)}</strong>
               </span>
             </>
@@ -98,17 +131,11 @@ export default function ShiftControls({ shift, serverNow, onChanged, linkToDetai
         </div>
       )}
 
-      {shift.status === 'recording' && shift.phase === 'handover' && (
-        <div className="handover">
-          <div>
-            <strong>Masa pergantian operator.</strong> Sesi 1 sudah berakhir; rekaman tetap berjalan. Tekan tombol ini
-            saat operator sesi 2 sudah duduk di mejanya. Bila tidak ditekan, sesi 2 dimulai otomatis dalam{' '}
-            <strong className="mono">{formatCountdown(shift.handover_deadline_at, serverNow)}</strong>.
-          </div>
-          <button onClick={() => act('handover-done')} disabled={busy}>
-            Pergantian selesai
-          </button>
-        </div>
+      {shift.status === 'recording' && longSession && (
+        <p className="warn small">
+          Sesi {seq} sudah berjalan ≥ {shift.session_duration_min} menit. Tekan <strong>Ganti sesi</strong> saat kedua
+          operator bertukar meja (tidak ada pergantian otomatis).
+        </p>
       )}
 
       {shift.status === 'stopping' && <p className="warn">Menunggu segmen terakhir kedua meja dan menulis manifest…</p>}
@@ -116,4 +143,8 @@ export default function ShiftControls({ shift, serverNow, onChanged, linkToDetai
       {error && <p className="error">{error}</p>}
     </>
   )
+}
+
+function formatHours(minutes: number): string {
+  return minutes % 60 === 0 ? `${minutes / 60} jam` : `${minutes} menit`
 }

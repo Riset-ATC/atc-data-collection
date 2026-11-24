@@ -32,6 +32,7 @@ export function SessionPlan({ shift }: { shift: Shift }) {
 function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[]; subjects: Subject[]; onCreated: (s: Shift) => void }) {
   const { uiConfig } = useAdmin()
   const [duration, setDuration] = useState(String(uiConfig.session_min))
+  const [maxDuration, setMaxDuration] = useState(String(uiConfig.shift_max_hours * 60))
   const [label, setLabel] = useState('')
   const [note, setNote] = useState('')
   const [picked, setPicked] = useState<Record<string, string>>({})
@@ -39,7 +40,7 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
   const [busy, setBusy] = useState(false)
 
   const second = useMemo(() => {
-    // Sesi 2 = subjek bertukar meja (dibuat otomatis oleh server).
+    // Sesi 2 = subjek bertukar meja (dibuat saat peneliti menekan Ganti sesi).
     const order = stations.map((s) => picked[s.name] ?? '')
     return Object.fromEntries(stations.map((s, i) => [s.name, [...order].reverse()[i]]))
   }, [stations, picked])
@@ -53,8 +54,9 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
         label,
         note: note.trim() || null,
         assignments: picked,
-        // Durasi lain hanya diterima server di mode uji (ATC_TEST_MODE).
+        // Durasi acuan & batas shift lain hanya diterima server di mode uji (ATC_TEST_MODE).
         session_duration_min: uiConfig.test_mode ? Number(duration) : undefined,
+        max_duration_min: uiConfig.test_mode ? Number(maxDuration) : undefined,
       })
       setLabel('')
       setNote('')
@@ -90,16 +92,27 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
               ))}
             </select>
             <span className="muted small">
-              Sesi 2: <span className="mono">{second[st.name] || '—'}</span>
+              Setelah Ganti sesi: <span className="mono">{second[st.name] || '—'}</span>
             </span>
           </label>
         ))}
       </div>
+      <p className="muted small">
+        Sesi berganti hanya saat Anda menekan <strong>Ganti sesi</strong> di Monitor (kedua operator bertukar meja); jumlah
+        sesi tidak dibatasi. Shift berhenti otomatis {uiConfig.shift_max_hours} jam setelah rekaman mulai bila tidak
+        dihentikan.
+      </p>
       {uiConfig.test_mode && (
-        <label>
-          Durasi tiap sesi (menit) — MODE UJI aktif; selain {uiConfig.session_min} menit shift diberi label MODE UJI
-          <input type="number" min={1} max={240} value={duration} onChange={(e) => setDuration(e.target.value)} />
-        </label>
+        <div className="grid-2">
+          <label>
+            Durasi sesi acuan (menit, tanda di Monitor) — MODE UJI
+            <input type="number" min={1} max={240} value={duration} onChange={(e) => setDuration(e.target.value)} />
+          </label>
+          <label>
+            Batas shift (menit) — MODE UJI; selain bawaan shift diberi label MODE UJI
+            <input type="number" min={1} max={1440} value={maxDuration} onChange={(e) => setMaxDuration(e.target.value)} />
+          </label>
+        </div>
       )}
       <label>
         Catatan (opsional)

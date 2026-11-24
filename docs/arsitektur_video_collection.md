@@ -8,6 +8,14 @@ Label yang dipakai:
 
 > **Revisi 2026-11-19 — model shift.** Berdasarkan diskusi tim 17/11 (`kejelasan kuisioner.md`) dan keputusan pemilik proyek 19/11, unit kerja berubah dari "1 sesi = 1 peserta × 1 meja" menjadi **shift**: **1 shift = 2 sesi × 60 menit**. Di menit 60, dua operator bertukar meja, dan server menukar subjek di kamera serta tablet secara otomatis tanpa menghentikan rekaman. Kode peserta `P01` diganti `subject_id`. Semua kendali dipusatkan di satu dashboard admin (FastAPI). Bagian yang terdampak: §1, §3, §5, §7, §8, §9, §13, §14, §16, §17, §18. Kode C1–C3 masih memakai model lama; penyesuaiannya dilakukan di C5 (migrasi `0002`).
 
+> **Revisi 2026-11-24 — sesi fleksibel (menggantikan pergantian otomatis di menit 60).** **[Fakta]** Rekaman suara asli TWR1 (folder data ATC "TWR1 MD") menunjukkan pembicara berganti di detik **3440** (± menit 57) dan **6562** (± 52 menit kemudian): pergantian tidak tepat di menit 60, dan satu shift bisa lebih dari 2 sesi. **[Keputusan 24/11]**
+> - Sesi berganti **hanya** saat peneliti menekan **Ganti sesi** di Monitor (satu klik, konfirmasi). Sesi `k` ditutup dan sesi `k+1` dimulai pada waktu server yang sama; **kedua operator bertukar meja** otomatis; rekaman tidak berhenti.
+> - **Jumlah sesi tidak dibatasi.** Satu shift = dua operator yang sama (tidak ada ATC pengganti; skenario pengganti ditunda sampai dibahas dengan stakeholder).
+> - **Setiap sesi** mulai dengan baseline KSS/SP-7 baru, lalu jadwal 15 menit dari baseline itu.
+> - Tidak ada lagi masa pergantian otomatis, `swap_at`, maupun `ATC_HANDOVER_TIMEOUT_S`. `ATC_SESSION_MIN` hanya menjadi **ambang tanda** di Monitor ("sesi sudah ≥ N menit").
+> - **Batas pengaman shift 8 jam** (`ATC_SHIFT_MAX_HOURS`): auto-stop = segmen pertama + batas; Stop manual tetap ada.
+> - Migrasi `0005`. Bagian yang terdampak: §1, §5, §8, §14, §16, §17.3, §17.5, §17.6. Bila teks lain di dokumen ini menyebut "menit 60", "Pergantian selesai", atau "2 sesi", **catatan ini yang berlaku** (teks lama dibiarkan sebagai riwayat keputusan 19/11).
+
 ## 0. Konteks proyek
 
 - **Riset:** deteksi *fatigue* (kelelahan) petugas Air Traffic Controller (ATC) dari indikator visual, seperti kedipan mata dan kantuk.
@@ -229,9 +237,45 @@ paths:
 
 ---
 
-## 5. Alur shift (rev. 19/11)
+## 5. Alur shift (rev. 24/11: sesi fleksibel)
 
-**[Keputusan]** 1 shift = 2 sesi × 60 menit penuh. Start shift menyalakan rekaman **kedua meja sekaligus**. Di menit 60 sesi 1 berakhir dan masa pergantian operator dimulai **tanpa menghentikan rekaman**. Sesi 2 berjalan 60 menit sejak pergantian selesai, lalu rekaman berhenti otomatis.
+**[Keputusan 24/11]** Start shift menyalakan rekaman **kedua meja sekaligus**; sesi 1 dimulai saat segmen pertama tiba. Sesi berganti **hanya** saat peneliti menekan **Ganti sesi**: kedua operator bertukar meja, sesi berikutnya dimulai pada waktu klik (jam server), dan rekaman **tidak berhenti**. Jumlah sesi tidak dibatasi. Shift berakhir lewat Stop manual, atau otomatis pada batas pengaman (segmen pertama + `ATC_SHIFT_MAX_HOURS`, bawaan 8 jam).
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant R as Peneliti (dashboard admin)
+  participant A as FastAPI
+  participant M as MediaMTX
+  participant T as Tablet meja 1 & 2
+  participant D as SQLite
+
+  Note over T: PVT PRE dikerjakan sebelum shift dimulai (di luar alur rekaman)
+  R->>A: buat shift (subjek A → meja1, subjek B → meja2)
+  A->>D: shift status=prepared + penugasan seq 1 (A@meja1, B@meja2)
+  R->>A: START shift
+  A->>M: PATCH meja1 & meja2 {record: true, recordPath: .../<shift_id>/%path_...}
+  M->>A: hook runOnRecordSegmentCreate (tiap meja)
+  A->>D: first_segment_at + sesi 1 mulai + auto_stop_at (segmen pertama + 8 jam)
+  loop setiap sesi
+    T->>A: baseline KSS + SP7, lalu tiap 15 menit dari baseline
+    Note over R: operator bertukar meja (kapan saja, mis. detik 3440)
+    R->>A: POST /shifts/{id}/next-session {expected_seq: k}
+    A->>D: tutup penugasan seq k, buka seq k+1 (meja ditukar) + event session_changed
+    Note over M: TIDAK ada PATCH: rekaman meja berjalan terus
+    Note over T: tablet tiap meja langsung melayani operator barunya (baseline baru)
+  end
+  alt peneliti menghentikan
+    R->>A: STOP shift
+  else batas shift (8 jam) tercapai
+    A->>A: auto-stop (timer server)
+  end
+  A->>M: PATCH meja1 & meja2 {record: false}
+  A->>D: manifest ditulis, status=finalized
+  Note over T: PVT POST dikerjakan sesudah shift selesai
+```
+
+**Alur lama (keputusan 19/11, digantikan 24/11)**, disimpan sebagai riwayat: 1 shift = 2 sesi × 60 menit penuh. Di menit 60 sesi 1 berakhir dan masa pergantian operator dimulai **tanpa menghentikan rekaman**. Sesi 2 berjalan 60 menit sejak pergantian selesai, lalu rekaman berhenti otomatis.
 
 ```mermaid
 sequenceDiagram
@@ -279,11 +323,11 @@ sequenceDiagram
   Note over T: PVT POST dikerjakan sesudah shift selesai
 ```
 
-**[Keputusan 19/11] Masa pergantian operator.** Pergantian operator di ATC berupa serah terima: operator baru datang dan diberi briefing, sementara operator lama tetap memegang posisi. **[Fakta]** Ekspor voice recorder dua posisi TWR (9 Nov 2026, 02:00–04:00, dua jam penuh) tidak menunjukkan jeda radio di sekitar menit 60, tetapi data itu tidak memuat identitas operator, sehingga tidak bisa mengukur lama pergantian. Karena itu lama pergantian **diukur di lapangan**: sistem mencatat akhir sesi 1 (menit 60) dan awal sesi 2 (klik peneliti, atau otomatis setelah batas waktu). Video tetap utuh; bagian di antara keduanya ditandai sebagai masa pergantian di manifest.
+**[Keputusan 19/11, digantikan 24/11] Masa pergantian operator.** Pergantian operator di ATC berupa serah terima: operator baru datang dan diberi briefing, sementara operator lama tetap memegang posisi. **[Fakta]** Ekspor voice recorder dua posisi TWR (9 Nov 2026, 02:00–04:00, dua jam penuh) tidak menunjukkan jeda radio di sekitar menit 60, tetapi data itu tidak memuat identitas operator, sehingga tidak bisa mengukur lama pergantian. Karena itu lama pergantian **diukur di lapangan**: sistem mencatat akhir sesi 1 (menit 60) dan awal sesi 2 (klik peneliti, atau otomatis setelah batas waktu). Video tetap utuh; bagian di antara keduanya ditandai sebagai masa pergantian di manifest.
 
 **[Usulan] Rekaman menerus per meja.** Satu shift menghasilkan satu rekaman menerus per meja di folder `<shift_id>/`. Rekaman itu dipecah MediaMTX menjadi segmen fMP4 (`recordSegmentDuration`) tanpa jeda. Siapa yang terlihat di video pada waktu tertentu dibaca dari tabel penugasan (§8) dan manifest, dengan waktu server. Alasannya: mengganti `recordPath` di menit 60 lewat `record:false → true` menimbulkan jeda ≤ 1 detik (hasil spike di bawah), sedangkan mengganti `recordPath` saat sedang merekam belum pernah diuji.
 
-**[Usulan] Jangkar waktu.** Akhir sesi 1 (menit 60) dihitung dari `first_segment_at` shift, dan auto-stop dari awal sesi 2 (§17.5). `first_segment_at` adalah yaitu rekaman yang terbukti aktif (hook `segment-create` pertama dari meja mana pun), bukan dari klik Start. Bila kedua meja selisih beberapa detik, selisih itu tercatat di segmen masing-masing.
+**[Usulan] Jangkar waktu.** (Rev. 24/11: sesi 1 dan auto-stop dihitung dari `first_segment_at`; akhir sesi lain = waktu Ganti sesi.) Model lama: akhir sesi 1 (menit 60) dihitung dari `first_segment_at` shift, dan auto-stop dari awal sesi 2 (§17.5). `first_segment_at` adalah yaitu rekaman yang terbukti aktif (hook `segment-create` pertama dari meja mana pun), bukan dari klik Start. Bila kedua meja selisih beberapa detik, selisih itu tercatat di segmen masing-masing.
 
 **[Fakta]** Control API MediaMTX v1.21.3 (`api/openapi.yaml`) memiliki `PATCH /v3/config/paths/patch/{name}`, `POST /v3/config/paths/add/{name}`, `POST /v3/config/paths/replace/{name}`, dan `DELETE /v3/config/paths/delete/{name}`. Objek Path memuat antara lain `available`, `availableTime`, `online`, `tracks2`, `readers`, `inboundBytes`, `inboundFramesInError`. Data ini bisa dipakai panel status admin.
 
@@ -797,9 +841,11 @@ atc-data-collection/
 | `MEDIAMTX_API_URL` | `http://127.0.0.1:9997` | Control API |
 | `ATC_DISPLAY_TZ` | `Asia/Jakarta` | Zona waktu tampilan |
 | `ATC_MIN_FREE_DISK_GB` | `20` | Ambang tolak Start |
-| `ATC_SESSION_MIN` | `60` | Durasi satu sesi dalam shift (rev. 19/11; menggantikan `ATC_DEFAULT_SESSION_MIN=120`). Sesi 1 berakhir di menit ke-N; sesi 2 berjalan N menit sejak pergantian selesai, lalu auto-stop |
-| `ATC_TEST_MODE` | `false` | Mode uji: izinkan durasi sesi dipercepat (mis. 1 menit) dan beri label uji pada data |
-| `ATC_HANDOVER_TIMEOUT_S` | `120` | Batas masa pergantian operator; setelahnya sesi 2 dimulai otomatis (10–1800 dtk) |
+| `ATC_SESSION_MIN` | `60` | Durasi sesi **acuan** (rev. 24/11): Monitor memberi tanda bila sesi sudah sepanjang ini. Tidak ada pergantian otomatis |
+| `ATC_SHIFT_MAX_HOURS` | `8` | Batas pengaman shift (1–24 jam): auto-stop = segmen pertama + batas (rev. 24/11) |
+| `ATC_TEST_MODE` | `false` | Mode uji: izinkan durasi sesi acuan dan batas shift dipercepat per shift (`session_duration_min`, `max_duration_min`) dan beri label uji pada data |
+
+`ATC_HANDOVER_TIMEOUT_S` (masa pergantian otomatis, model 19/11) dihapus 24/11; bila masih ada di file env, nilainya diabaikan.
 
 Variabel untuk KSS/SP7/PVT (mis. interval 15 menit) ditambahkan bersama logika kuesioner.
 
@@ -816,10 +862,10 @@ Variabel untuk KSS/SP7/PVT (mis. interval 15 menit) ditambahkan bersama logika k
 
 ```mermaid
 stateDiagram-v2
-  [*] --> prepared: buat shift (penugasan seq 1 & 2)
+  [*] --> prepared: buat shift (penugasan seq 1)
   prepared --> recording: Start shift (PATCH record=true kedua meja berhasil)
-  recording --> recording: menit 60 — sesi 1 berakhir, masa pergantian; sesi 2 mulai saat klik/batas waktu (tanpa PATCH)
-  recording --> stopping: Stop manual ATAU auto-stop (awal sesi 2 + N; PATCH record=false kedua meja)
+  recording --> recording: Ganti sesi (klik peneliti) — seq k ditutup, seq k+1 dibuka, meja ditukar (tanpa PATCH)
+  recording --> stopping: Stop manual ATAU auto-stop (segmen pertama + batas shift; PATCH record=false kedua meja)
   stopping --> finalized: hook segment-complete terakhir tiap meja diterima + manifest ditulis
   prepared --> cancelled: dibatalkan sebelum rekam
   recording --> error: PATCH/MediaMTX gagal berulang
@@ -847,10 +893,10 @@ recordings/2026-11-22_SHIFT_1/
 └── Sesi2/ …
 ```
 - Nama folder = tanggal mulai shift (WIB) + label shift (spasi → `_`; bila sudah dipakai ditambah `_2`).
-- Segmen yang mulai sebelum akhir sesi 1 (menit 60) → `Sesi1`, selainnya → `Sesi2`. Masa pergantian ada di awal segmen pertama `Sesi2`.
+- Segmen masuk ke folder sesi tempat ia **mulai** (rev. 24/11: batas sesi k = waktu Ganti sesi ke-k, jadi folder bisa `Sesi1` … `SesiN`). Segmen 15 menit tidak dipotong saat Ganti sesi; waktu pergantian persisnya ada di manifest (`assignments`, event `session_changed`). Model lama: segmen yang mulai sebelum akhir sesi 1 (menit 60) → `Sesi1`, selainnya → `Sesi2`, dan masa pergantian ada di awal segmen pertama `Sesi2`.
   - Batas ini diberi toleransi 5 detik. **[Fakta, uji 22/11]** Segmen batas meja2 mulai 0,16 ms *sebelum* `swap_at`, dan sempat masuk Sesi1 sebelum aturan ini diperbaiki.
   - `organize-recordings` juga membetulkan shift yang sudah dirapikan: hanya file yang lokasinya salah yang dipindah.
-- **[Fakta, uji 22/11]** Potongan 15 menit jatuh tepat di batas menit 60, karena `swap_at` = segmen pertama + 60 menit.
+- **[Fakta, uji 22/11, model lama]** Potongan 15 menit jatuh tepat di batas menit 60, karena `swap_at` = segmen pertama + 60 menit. Dengan Ganti sesi manual, batas sesi umumnya jatuh di tengah segmen.
 - Waktu mulai asli tiap segmen tetap tercatat (`file_start_at` di manifest), dan pemetaan nama lama → baru ada di event `recording_organized`.
 - Bila ada file yang gagal dipindah, file itu tetap di folder ID shift dan masalahnya dicatat. Shift tetap `finalized`.
 - Shift yang selesai sebelum fitur ini ada dirapikan dengan `python -m app.cli organize-recordings` (idempoten).
@@ -859,9 +905,17 @@ recordings/2026-11-22_SHIFT_1/
 
 4. Bila PATCH salah satu meja gagal: batalkan meja yang sudah merekam (`record: false`), catat error, dan tampilkan alasannya. Shift tidak berjalan dengan satu meja saja. **[Keputusan 19/11]** **[Fakta C7]** Implementasi: start dibatalkan dan shift **kembali `prepared`** (event `shift_start_failed`, `error_message` terisi), sehingga bisa di-start ulang setelah penyebabnya beres. Segmen yang sempat terbentuk tetap tercatat lewat hook.
 5. Status menjadi `recording`, `start_requested_at` diisi waktu server.
-6. Hook `segment-create` pertama menetapkan `first_segment_at`, `swap_at = first_segment_at + ATC_SESSION_MIN`, dan `auto_stop_at` **sementara** = `swap_at + ATC_HANDOVER_TIMEOUT_S + ATC_SESSION_MIN` (batas terlama yang mungkin, supaya pengaman selalu ada).
+6. Hook `segment-create` pertama menetapkan `first_segment_at`, memulai sesi 1 (`starts_at` seq 1), dan memasang `auto_stop_at = first_segment_at + max_duration_min` (rev. 24/11; bawaan `ATC_SHIFT_MAX_HOURS` × 60).
 
-**Pergantian sesi (menit 60) [Keputusan 19/11]:**
+**Ganti sesi [Keputusan 24/11]** (`POST /api/admin/shifts/{id}/next-session`, body `{expected_seq}`):
+
+1. Hanya saat `recording` dan sesi berjalan (segmen pertama sudah tiba); selain itu 409.
+2. Dalam satu transaksi: `ends_at` semua penugasan seq `k` = waktu klik; penugasan seq `k+1` dibuat dengan subjek **bertukar meja** dan `starts_at` = waktu yang sama (tanpa jeda); `sessions_per_shift = k+1`; event `session_changed` (`from_seq`, `to_seq`, `session_duration_s`, `previous`, `next`).
+3. `expected_seq` = sesi yang dilihat peneliti. Klik ganda/retry aman: bila sesi sudah `expected_seq + 1`, permintaan dianggap terlaksana (idempoten); nilai lain ditolak 409 agar dua klik tidak melompati sesi.
+4. **Tidak ada** panggilan ke MediaMTX; rekaman berjalan terus. Tablet membaca penghuni baru pada polling berikutnya; form `IN_PROGRESS` operator lama menjadi `INCOMPLETE` setelah grace 5 menit.
+5. `auto_stop_at` tidak berubah.
+
+**Pergantian sesi (menit 60) [Keputusan 19/11, digantikan 24/11]:**
 
 1. Timer server pada `swap_at`: `ends_at` penugasan seq 1 diisi `swap_at`. Event `handover_started` (fase `handover`).
 2. Sesi 2 dimulai saat peneliti menekan **Pergantian selesai** (`POST /api/admin/shifts/{id}/handover-done`, waktu = klik), atau otomatis pada `swap_at + ATC_HANDOVER_TIMEOUT_S` (waktu = batas). `starts_at` seq 2 diisi; event `handover_completed` mencatat `source` (manual/otomatis) dan `handover_duration_s`. Klik ulang aman (idempoten).
@@ -878,10 +932,10 @@ recordings/2026-11-22_SHIFT_1/
 
 **Auto-stop [Keputusan: auto-stop + bisa diinterupsi; detail = Usulan]:**
 
-- **Durasi:** 2 sesi × `ATC_SESSION_MIN` (default 60). Disimpan per shift (`session_duration_min`) dan **tidak bisa diubah** setelah `recording`. Di mode uji, durasi boleh dipercepat (mis. 1 menit) dan data diberi label uji.
+- **Durasi (rev. 24/11):** batas pengaman `max_duration_min` (bawaan `ATC_SHIFT_MAX_HOURS` = 8 jam) sejak segmen pertama, disimpan per shift. Di mode uji, batas dan durasi sesi acuan boleh dipercepat dan data diberi label uji. Model lama: 2 sesi × `ATC_SESSION_MIN`.
 - **Timer mulai** dari rekaman yang terbukti aktif, yaitu hook `segment-create` pertama, bukan dari klik Start.
 - **Batas waktu = jam dinding:** jeda karena kamera terputus **tidak memperpanjang** shift, karena jadwal eksperimen tetap; jedanya tetap tercatat di event log.
-- **Ketahanan:** `swap_at` dan `auto_stop_at` disimpan di database. Timer berjalan di server (bukan di browser) dan dipulihkan saat FastAPI restart. Bila restart melewati salah satunya, aksi dijalankan segera dengan waktu efektif = waktu terjadwal, dan event mencatat keterlambatan **[Keputusan 19/11]**.
+- **Ketahanan:** `auto_stop_at` (dan pada model lama `swap_at`) disimpan di database. Timer berjalan di server (bukan di browser) dan dipulihkan saat FastAPI restart. Bila restart melewati salah satunya, aksi dijalankan segera dengan waktu efektif = waktu terjadwal, dan event mencatat keterlambatan **[Keputusan 19/11]**.
 - **Satu prosedur stop:** stop manual dan otomatis memakai prosedur stop yang sama (idempoten). Event membedakan `stop_reason`: `manual` / `auto_duration` / `error`.
 
 **Rekonsiliasi saat startup [Usulan]:** ketika FastAPI menyala, setiap shift `recording`/`stopping` dicocokkan dengan status MediaMTX (Control API) dan file segmen di disk. Event yang terlewat dicatat sebagai `reconciled`, lalu timer tukar dan auto-stop dipasang ulang.
@@ -913,13 +967,13 @@ recordings/2026-11-22_SHIFT_1/
 | `POST /api/auth/logout` | — |
 | `GET /api/auth/me` | → `{username, role}` (cek status login) |
 | `GET /api/time` | → `{t1, t2}` (UTC ms; dipakai juga oleh tablet nanti) |
-| `GET /api/ui-config` | → `{stations, display_tz, session_min, handover_timeout_s, test_mode}` (publik, tidak rahasia; C8) |
+| `GET /api/ui-config` | → `{stations, display_tz, session_min, shift_max_hours, test_mode}` (publik, tidak rahasia; C8; rev. 24/11) |
 | `GET/POST /api/admin/subjects` | `{note?}` → `{subject_id: "SUB-XXXXXX", ...}` |
-| `GET/POST /api/admin/shifts` | `{label, note?, assignments: {meja1: subject_id, meja2: subject_id}, session_duration_min?}` → shift `prepared` + penugasan seq 1 & 2. `GET ?status=` untuk filter. `session_duration_min` selain `ATC_SESSION_MIN` hanya diterima di mode uji (shift diberi `test_mode`) |
-| `GET /api/admin/shifts/{id}` | → detail, status, penugasan, `swap_at`, `auto_stop_at` |
+| `GET/POST /api/admin/shifts` | `{label, note?, assignments: {meja1: subject_id, meja2: subject_id}, session_duration_min?, max_duration_min?}` → shift `prepared` + penugasan seq 1 (rev. 24/11). `GET ?status=` untuk filter. `session_duration_min`/`max_duration_min` selain bawaan hanya diterima di mode uji (shift diberi `test_mode`) |
+| `GET /api/admin/shifts/{id}` | → detail, status, penugasan, `current_seq`, `current_session_started_at`, `sessions_per_shift`, `max_duration_min`, `auto_stop_at` (`swap_at` hanya terisi pada shift model lama) |
 | `POST /api/admin/shifts/{id}/cancel` | → `cancelled` (hanya dari `prepared`; idempoten) — C5 |
 | `POST /api/admin/shifts/{id}/start` · `/stop` (C7) | → status baru / error berisi alasan (mis. "stream meja1 belum tersedia") |
-| `POST /api/admin/shifts/{id}/handover-done` (C7) | Peneliti menandai operator sudah bertukar → sesi 2 dimulai (409 bila sesi 1 belum berakhir; idempoten) |
+| `POST /api/admin/shifts/{id}/next-session` (rev. 24/11) | `{expected_seq}` → Ganti sesi: operator bertukar meja, sesi `expected_seq + 1` dimulai sekarang (409 bila tidak merekam/sesi belum mulai/`expected_seq` basi; idempoten terhadap klik ganda). Menggantikan `handover-done` |
 | `GET /api/admin/shifts/{id}/events` · `/segments` · `/manifest` | → daftar / file JSON |
 | `GET /api/admin/stations` | C5: `{name, label}` dari `ATC_STATIONS`. Mulai C6 ditambah per meja: `available`, subjek saat ini, shift aktif, durasi, segmen, `inboundBytes`, FPS terukur |
 | `GET /api/admin/system` | → disk, versi, jam server |

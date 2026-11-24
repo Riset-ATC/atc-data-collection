@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import cli
 from app.config import get_settings
 from app.db import get_engine
-from app.models import RecordingSegment, SegmentStatus, SessionEvent, Shift, ShiftStatus, Station
+from app.models import RecordingSegment, SegmentStatus, SessionEvent, Shift, ShiftAssignment, ShiftStatus, Station
 from app.services import organize
 
 WIB = timezone(timedelta(hours=7))
@@ -26,14 +26,42 @@ def make_shift(admin_client, label: str = "SHIFT 1") -> str:
     return admin_client.post("/api/admin/shifts", json={"label": label, "assignments": {"meja1": a, "meja2": b}}).json()["shift_id"]
 
 
+def set_sessions(db: Session, shift: Shift, changes: list[datetime], *, legacy_gap: timedelta | None = None) -> None:
+    """Penugasan seperti hasil Ganti sesi pada waktu `changes` (operator bertukar meja tiap kali).
+
+    `legacy_gap`: tiru shift model lama: sesi 2 mulai `legacy_gap` setelah sesi 1 berakhir (masa
+    pergantian) dan `swap_at` = akhir sesi 1.
+    """
+    first = sorted((a for a in shift.assignments if a.seq == 1), key=lambda a: a.station_id)
+    for a in first:
+        a.starts_at = T0
+    prev, subjects = first, [a.subject_id for a in first]
+    for seq, at in enumerate(changes, start=2):
+        subjects = subjects[1:] + subjects[:1]
+        start = at + (legacy_gap or timedelta(0))
+        for a in prev:
+            a.ends_at = at
+        prev = [ShiftAssignment(shift_id=shift.shift_id, seq=seq, station_id=a.station_id, subject_id=s, starts_at=start)
+                for a, s in zip(first, subjects, strict=True)]
+        db.add_all(prev)
+    shift.sessions_per_shift = len(changes) + 1
+    if legacy_gap is not None and changes:
+        shift.swap_at = changes[0]
+
+
 def finalize_with_segments(shift_id: str, starts: dict[str, list[datetime]], *, swap: datetime | None = T0 + 60 * MIN,
+                           changes: list[datetime] | None = None, legacy_gap: timedelta | None = None,
                            missing: set[str] = frozenset()) -> None:
-    """Shift selesai dengan segmen fMP4 (berisi nama aslinya) di <recordings>/<shift_id>/."""
+    """Shift selesai dengan segmen fMP4 (berisi nama aslinya) di <recordings>/<shift_id>/.
+
+    Sesi: `changes` (waktu Ganti sesi) atau, bila tidak diisi, satu Ganti sesi di `swap`.
+    """
     root = get_settings().resolved_recordings_dir
     with Session(get_engine()) as db:
         shift = db.get(Shift, shift_id)
         shift.status = ShiftStatus.FINALIZED.value
-        shift.first_segment_at, shift.swap_at, shift.recording_dir = T0, swap, shift_id
+        shift.first_segment_at, shift.recording_dir = T0, shift_id
+        set_sessions(db, shift, changes if changes is not None else ([swap] if swap else []), legacy_gap=legacy_gap)
         stations = {s.name: s for s in db.scalars(select(Station))}
         for station, times in starts.items():
             for at in times:
@@ -122,8 +150,36 @@ def test_safe_label(label, expected):
     assert organize.safe_label(label) == expected
 
 
+def test_many_sessions_and_segment_spanning_a_change(admin_client):
+    """Sesi fleksibel 24/11: Ganti sesi di detik 3440 dan 6562 (data rekaman asli) → Sesi1..Sesi3.
+
+    Segmen 15 menit tidak dipotong saat Ganti sesi: segmen masuk sesi tempat ia MULAI.
+    """
+    sid = make_shift(admin_client)
+    changes = [T0 + timedelta(seconds=3440), T0 + timedelta(seconds=6562)]
+    starts = [T0 + k * 15 * MIN for k in range(9)]  # 0,15,…,120 menit
+    finalize_with_segments(sid, {"meja1": starts}, changes=changes)
+    run(sid)
+    base = get_settings().resolved_recordings_dir / "2026-11-22_SHIFT_1"
+    # Mulai 0/15/30/45 → sesi 1 (segmen 45 melintasi Ganti sesi di menit 57,3);
+    # 60/75/90/105 → sesi 2 (ganti di 109,4); 120 → sesi 3.
+    counts = {n: len(list((base / f"Sesi{n}" / "Meja1").iterdir())) for n in (1, 2, 3)}
+    assert counts == {1: 4, 2: 4, 3: 1}
+
+
+def test_legacy_handover_period_belongs_to_session_2(admin_client):
+    """Shift model lama: segmen yang mulai di masa pergantian (setelah sesi 1 berakhir) → Sesi2."""
+    sid = make_shift(admin_client)
+    swap = T0 + 60 * MIN
+    finalize_with_segments(sid, {"meja1": [T0, swap, swap + 15 * MIN]}, swap=swap, legacy_gap=timedelta(seconds=75))
+    run(sid)
+    base = get_settings().resolved_recordings_dir / "2026-11-22_SHIFT_1"
+    assert len(list((base / "Sesi1" / "Meja1").iterdir())) == 1
+    assert len(list((base / "Sesi2" / "Meja1").iterdir())) == 2
+
+
 def test_boundary_segment_a_hair_before_swap_is_session_2(admin_client):
-    """Uji lapangan 22/11: segmen meja2 mulai 0,16 ms sebelum swap_at, isinya pergantian + sesi 2."""
+    """Uji lapangan 22/11: segmen meja2 mulai 0,16 ms sebelum batas sesi, isinya sesi 2."""
     sid = make_shift(admin_client)
     swap = T0 + 60 * MIN
     early = swap - timedelta(microseconds=157)

@@ -1,5 +1,7 @@
 # Rencana Implementasi Platform Video Collection
 
+> **Rev. 2026-11-24 — sesi fleksibel.** Pergantian otomatis di menit 60 digantikan tombol **Ganti sesi** (jumlah sesi tidak dibatasi, batas shift 8 jam, migrasi `0005`). Teks C7 di bawah adalah rencana dengan model 19/11; perilaku yang berlaku ada di catatan revisi 24/11 dokumen arsitektur.
+
 Dokumen ini memecah Fase 1 menjadi unit kecil untuk ditinjau, di-commit, dan di-push terpisah. Satu kode C = satu PR/commit reviewable. Setelah satu C siap, tunggu review sebelum lanjut.
 
 ## Cakupan

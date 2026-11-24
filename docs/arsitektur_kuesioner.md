@@ -39,7 +39,7 @@ Skenario uji `tests/scheduler.test.js` dan `tests/assessment.test.js` branch kue
 
 | Di branch kuesioner | Di sistem ini | Alasan |
 |---|---|---|
-| Sesi kuesioner dimulai/diakhiri peneliti; tutup otomatis pada `mulai + durasi` | Sesi kuesioner = **sesi shift**. Sesi 1 dimulai saat segmen video pertama dan berakhir di akhir sesi 1 (menit 60). Sesi 2 dimulai saat "Pergantian selesai" (atau batas waktu) dan berakhir saat auto-stop/stop | Satu dashboard admin; satu tombol Mulai shift (keputusan 19/11) |
+| Sesi kuesioner dimulai/diakhiri peneliti; tutup otomatis pada `mulai + durasi` | Sesi kuesioner = **sesi shift**. Sesi 1 dimulai saat segmen video pertama. Tiap **Ganti sesi** menutup sesi berjalan dan memulai sesi berikutnya pada waktu yang sama (rev. 24/11; jumlah sesi tidak dibatasi). Sesi terakhir berakhir saat Stop/auto-stop (batas shift 8 jam). Setiap sesi mendapat **baseline baru**, lalu jadwal 15 menit dari baseline itu | Satu dashboard admin; satu tombol Mulai shift (keputusan 19/11); Ganti sesi manual (keputusan 24/11) |
 | `planned_end_at` = mulai + durasi | Sesi 1: `swap_at`; sesi 2: `auto_stop_at` | Mengikuti lifecycle shift (C7) |
 | `session_participants` (tabel sendiri) | Baris `shift_assignments` (+ `questionnaire_participants` untuk anchor/baseline/heartbeat) | Subjek per meja per sesi sudah dicatat lifecycle shift |
 | Tablet `TABLET-N`, isi tablet ditaruh/ditukar manual | Tablet **terikat ke meja**. Penghuni dihitung server dari penugasan shift, sehingga tukar subjek otomatis | Tablet tetap di meja (keputusan 19/11) |
@@ -78,7 +78,8 @@ Uji dijalankan di MediaMTX dev + kamera virtual dengan mode uji: sesi 1 menit, p
   - slot periodik muncul tepat di anchor + 20 dtk;
   - pengingat `LATE_START` muncul dan di-ack;
   - tunda berfungsi.
-- **Masa pergantian:** tablet kembali ke layar menunggu, dengan peserta terdaftar = subjek sesi 2. Setelah "Pergantian selesai", meja1 melayani subjek B dengan baseline baru.
+- **Masa pergantian (model 19/11):** tablet kembali ke layar menunggu, dengan peserta terdaftar = subjek sesi 2. Setelah "Pergantian selesai", meja1 melayani subjek B dengan baseline baru.
+- **Ganti sesi (rev. 24/11, diuji dengan pytest dan Chrome headless):** tanpa layar menunggu; tablet meja1 langsung melayani subjek B dengan baseline baru pada polling berikutnya. Form `IN_PROGRESS` operator sebelumnya tidak bisa dilanjutkan di tablet itu dan menjadi `INCOMPLETE` setelah grace 5 menit.
 - **Selesai:** shift `finalized` dan tablet kembali menunggu. Form yang belum diisi menjadi `MISSED (session_closed)`.
 
 ## 6. PVT-B (K2)
@@ -164,7 +165,7 @@ Fitur dashboard peneliti Node (`web/researcher`) dilebur ke dashboard React admi
 |---|---|
 | **Tablet & PVT** (menu baru) | Tautan tablet per meja (dipindah dari Sistem): status tautan, online/offline, penghuni. Setelah "Buat tautan", tampil **QR code** untuk dipindai kamera tablet, dengan tautan teks di bawahnya bila QR gagal dipindai (keputusan 21/11). QR dibuat di browser admin (pustaka `qrcode`), sehingga token tidak dikirim ke layanan luar. Kartu **Akses PVT**: alamat `/pvt/`, kode besar, jumlah perangkat masuk/online, tombol Buat/Ganti kode (dengan konfirmasi) |
 | **Monitor** → kartu meja | **Tablet**: online / offline sejak … / belum ada tautan (tautan ke halaman Tablet & PVT). **KSS/SP-7** penghuni: form aktif dan statusnya (terlambat berapa lama, jumlah pengingat, alasan tunda) atau jadwal berikutnya dengan hitung mundur; baseline dan rekap status. Saat masa pergantian: "Menunggu sesi 2" |
-| **Detail shift** | **Kuesioner KSS/SP-7**: satu baris per peserta sesi (2 sesi × 2 meja): jadwal, form & rekap, tablet, riwayat 6 form terakhir (skor KSS/SP-7). **PVT**: per subjek, sebelum/sesudah shift (diterima/dibatalkan/belum ada, jumlah percobaan, median RT, lapse, skor, flag). **Ekspor**: JSON lengkap + CSV per tabel. Timeline event kini berlabel Indonesia untuk event kuesioner & PVT |
+| **Detail shift** | **Kuesioner KSS/SP-7**: satu baris per peserta sesi (sesi 1..N × 2 meja): jadwal, form & rekap, tablet, riwayat 6 form terakhir (skor KSS/SP-7). **PVT**: per subjek, sebelum/sesudah shift (diterima/dibatalkan/belum ada, jumlah percobaan, median RT, lapse, skor, flag). **Ekspor**: JSON lengkap + CSV per tabel. Timeline event kini berlabel Indonesia untuk event kuesioner & PVT |
 
 Status ditampilkan dengan label Indonesia (mis. `DUE` → "menunggu diisi"). Kode aslinya tetap dipakai di ekspor.
 

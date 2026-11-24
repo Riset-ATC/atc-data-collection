@@ -58,6 +58,12 @@ def run_migrations_online() -> None:
     engine = make_engine(_db_path())
     try:
         with engine.connect() as connection:
+            # Mode batch SQLite membuat ulang tabel (salin → DROP → RENAME). Dengan foreign_keys=ON,
+            # DROP tabel induk yang barisnya masih dirujuk (mis. `shifts`) langsung gagal. PRAGMA ini
+            # hanya berlaku di luar transaksi, jadi dimatikan sebelum migrasi mulai; keutuhan relasi
+            # diperiksa ulang dengan `foreign_key_check` sesudahnya (resep Alembic untuk SQLite).
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            connection.commit()
             context.configure(
                 connection=connection,
                 target_metadata=target_metadata,
@@ -69,6 +75,12 @@ def run_migrations_online() -> None:
             )
             with context.begin_transaction():
                 context.run_migrations()
+                broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+                if broken:
+                    # Batalkan seluruh migrasi: lebih baik gagal daripada menyimpan relasi rusak.
+                    raise RuntimeError(f"Migrasi merusak relasi foreign key: {broken[:10]}")
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            connection.commit()
     finally:
         engine.dispose()
 

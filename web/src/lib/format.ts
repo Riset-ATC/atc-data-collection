@@ -41,3 +41,13 @@ export function formatBytes(bytes: number | null): string {
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
   return `${(bytes / 1024).toFixed(0)} KB`
 }
+
+// Lama berjalan "h:mm:ss" sejak `fromIso` (jam server = jam lokal + offset).
+export function formatElapsed(fromIso: string | null, nowMs: number): string {
+  if (!fromIso) return '—'
+  const total = Math.max(0, Math.floor((nowMs - new Date(fromIso).getTime()) / 1000))
+  const h = Math.floor(total / 3600)
+  const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0')
+  const sec = String(total % 60).padStart(2, '0')
+  return `${h}:${m}:${sec}`
+}

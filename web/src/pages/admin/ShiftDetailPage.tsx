@@ -66,11 +66,20 @@ export default function ShiftDetailPage() {
             <dl className="kv">
               <dt>ID shift</dt>
               <dd className="mono">{shift.shift_id}</dd>
-              <dt>Durasi</dt>
+              <dt>Sesi</dt>
               <dd>
-                {shift.sessions_per_shift} sesi × {shift.session_duration_min} menit penuh. Sesi 1 berakhir di menit{' '}
-                {shift.session_duration_min}, lalu masa pergantian operator; sesi 2 berjalan {shift.session_duration_min}{' '}
-                menit sejak pergantian selesai, lalu rekaman berhenti otomatis.
+                {shift.swap_at ? (
+                  <>
+                    Shift model lama: 2 sesi × {shift.session_duration_min} menit, pergantian otomatis di menit{' '}
+                    {shift.session_duration_min}.
+                  </>
+                ) : (
+                  <>
+                    {shift.sessions_per_shift} sesi sejauh ini. Sesi berganti saat peneliti menekan <strong>Ganti sesi</strong>{' '}
+                    (kedua operator bertukar meja); tanda muncul setelah {shift.session_duration_min} menit.
+                    {shift.max_duration_min && <> Batas shift {shift.max_duration_min / 60} jam sejak rekaman mulai.</>}
+                  </>
+                )}
               </dd>
               {shift.note && (
                 <>
@@ -82,15 +91,14 @@ export default function ShiftDetailPage() {
               <dd>{formatDateTime(shift.created_at, tz)}</dd>
               <dt>Segmen pertama</dt>
               <dd>{formatDateTime(shift.first_segment_at, tz)}</dd>
-              <dt>Sesi 1 berakhir</dt>
-              <dd>{formatDateTime(shift.swap_at, tz)}</dd>
-              <dt>Auto-stop</dt>
-              <dd>
-                {formatDateTime(shift.auto_stop_at, tz)}
-                {shift.auto_stop_at && shift.phase !== 'session_2' && shift.status === 'recording' && (
-                  <span className="muted"> (perkiraan; pasti setelah sesi 2 dimulai)</span>
-                )}
-              </dd>
+              {shift.swap_at && (
+                <>
+                  <dt>Sesi 1 berakhir</dt>
+                  <dd>{formatDateTime(shift.swap_at, tz)}</dd>
+                </>
+              )}
+              <dt>Auto-stop (batas shift)</dt>
+              <dd>{formatDateTime(shift.auto_stop_at, tz)}</dd>
               <dt>Berhenti</dt>
               <dd>
                 {formatDateTime(shift.stop_requested_at, tz)}

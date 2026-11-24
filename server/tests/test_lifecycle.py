@@ -1,8 +1,9 @@
 """Lifecycle shift (kriteria review C7).
 
-Start ditolak bila prasyarat gagal; kegagalan satu meja membatalkan start; timer dari
-segmen pertama; tukar subjek di menit N tanpa PATCH; auto-stop di menit 2N dengan waktu
-efektif = jadwal; stop manual idempoten; stopping bertahan sampai segmen akhir & manifest;
+Start ditolak bila prasyarat gagal; kegagalan satu meja membatalkan start; sesi 1 & timer dari
+segmen pertama; Ganti sesi manual (sesi fleksibel 24/11: operator bertukar meja tanpa PATCH,
+jumlah sesi tidak dibatasi, tanpa pergantian otomatis); auto-stop pada batas shift (8 jam) dengan
+waktu efektif = jadwal; stop manual idempoten; stopping bertahan sampai segmen akhir & manifest;
 restart FastAPI/MediaMTX memulihkan status. Waktu disuntikkan (tanpa menunggu sungguhan).
 """
 
@@ -28,6 +29,7 @@ from app.services.mediamtx import MediaMTXClient
 LOCAL = ("127.0.0.1", 50123)
 WIB = timezone(timedelta(hours=7))
 T0 = datetime(2026, 11, 20, 8, 0, 0, 500000, tzinfo=WIB)  # waktu di nama segmen pertama
+MAX = timedelta(hours=8)  # ATC_SHIFT_MAX_HOURS bawaan
 
 
 class FakeMediaMTX:
@@ -134,6 +136,10 @@ def tick(lifecycle: Lifecycle, now: datetime, **kw) -> None:
     asyncio.run(lifecycle.tick(now, **kw))
 
 
+def change(lifecycle: Lifecycle, shift_id: str, expected_seq: int, now: datetime) -> None:
+    asyncio.run(lifecycle.change_session(shift_id, expected_seq, now))
+
+
 def start_and_first_segment(admin_client, hooks_client, shift_id: str) -> Shift:
     r = admin_client.post(f"/api/admin/shifts/{shift_id}/start")
     assert r.status_code == 200, r.text
@@ -218,12 +224,11 @@ def test_first_segment_sets_schedule(admin_client, fake, hooks_client, shift_ab)
     shift = start_and_first_segment(admin_client, hooks_client, shift_id)
     t0 = T0.astimezone(timezone.utc)
     assert shift.first_segment_at == t0  # dari nama file segmen, bukan waktu klik
-    assert shift.swap_at == t0 + timedelta(minutes=60)
-    # Sementara: akhir sesi 1 (60) + batas pergantian (2 menit) + sesi 2 penuh (60).
-    assert shift.auto_stop_at == t0 + timedelta(minutes=122)
+    assert shift.swap_at is None  # tidak ada pergantian terjadwal (sesi fleksibel)
+    assert shift.auto_stop_at == t0 + MAX and shift.max_duration_min == 480
     rows = assignments(shift_id)
     assert rows[(1, "meja1")].starts_at == t0 and rows[(1, "meja1")].subject_id == a
-    assert rows[(2, "meja1")].starts_at is None
+    assert set(rows) == {(1, "meja1"), (1, "meja2")}  # sesi berikutnya baru dibuat saat Ganti sesi
     assert event_types(shift_id).count("recording_started") == 1  # meja2 tidak memasang ulang
 
 
@@ -235,105 +240,134 @@ def test_first_segment_fallback_when_hook_missing(admin_client, fake, lifecycle,
     assert load(shift_id).first_segment_at is None
     tick(lifecycle, started + timedelta(seconds=FIRST_SEGMENT_TIMEOUT_S + 1))
     shift = load(shift_id)
-    assert shift.first_segment_at == started and shift.auto_stop_at == started + timedelta(minutes=122)
+    assert shift.first_segment_at == started and shift.auto_stop_at == started + MAX
     assert event(shift_id, "recording_started").payload["source"] == "fallback_waktu_start"
 
 
-# ---- Tukar subjek di menit N ------------------------------------------------------------
+# ---- Ganti sesi (sesi fleksibel 24/11) ----------------------------------------------------
 
 
-def test_session_1_ends_at_minute_sixty_and_handover_begins(admin_client, fake, lifecycle, hooks_client, shift_ab):
+def test_no_automatic_session_change(admin_client, fake, lifecycle, hooks_client, shift_ab):
+    """Tidak ada lagi pergantian di menit 60: sesi 1 berjalan sampai Ganti sesi / stop."""
+    shift_id = shift_ab[0]
+    shift = start_and_first_segment(admin_client, hooks_client, shift_id)
+    for minutes in (59, 61, 125, 7 * 60):
+        tick(lifecycle, shift.first_segment_at + timedelta(minutes=minutes))
+    body = admin_client.get(f"/api/admin/shifts/{shift_id}").json()
+    assert body["status"] == "recording" and body["current_seq"] == 1 and body["sessions_per_shift"] == 1
+    assert set(assignments(shift_id)) == {(1, "meja1"), (1, "meja2")}
+    assert not {"session_changed", "handover_started", "handover_completed"} & set(event_types(shift_id))
+
+
+def test_change_session_swaps_desks_at_click_time(admin_client, fake, lifecycle, hooks_client, shift_ab):
     shift_id, a, b = shift_ab
     shift = start_and_first_segment(admin_client, hooks_client, shift_id)
     patches_before = len(fake.patches)
+    click = shift.first_segment_at + timedelta(seconds=3440)  # sebelum menit 60 (data rekaman asli)
+    change(lifecycle, shift_id, 1, click)
 
-    tick(lifecycle, shift.swap_at - timedelta(seconds=1))
-    assert admin_client.get(f"/api/admin/shifts/{shift_id}").json()["phase"] == "session_1"
-
-    tick(lifecycle, shift.swap_at + timedelta(milliseconds=400))
-    tick(lifecycle, shift.swap_at + timedelta(seconds=2))  # tick berulang tidak mengulang
     rows = assignments(shift_id)
-    assert rows[(1, "meja1")].ends_at == shift.swap_at and rows[(1, "meja2")].ends_at == shift.swap_at
-    assert rows[(2, "meja1")].starts_at is None and rows[(2, "meja2")].starts_at is None  # menunggu pergantian
-    started = event(shift_id, "handover_started")
-    assert started.payload["delay_s"] == pytest.approx(0.4)
-    assert started.payload["session_2_planned"] == {"meja1": b, "meja2": a}
-    assert started.payload["timeout_s"] == get_settings().handover_timeout_s == 120
+    assert rows[(1, "meja1")].ends_at == rows[(1, "meja2")].ends_at == click
+    assert rows[(2, "meja1")].subject_id == b and rows[(2, "meja2")].subject_id == a  # bertukar meja
+    assert rows[(2, "meja1")].starts_at == rows[(2, "meja2")].starts_at == click  # tanpa jeda
+    assert rows[(2, "meja1")].ends_at is None
+    changed = event(shift_id, "session_changed")
+    assert changed.source == "admin"
+    assert changed.payload["from_seq"] == 1 and changed.payload["to_seq"] == 2
+    assert changed.payload["session_duration_s"] == pytest.approx(3440)
+    assert changed.payload["previous"] == {"meja1": a, "meja2": b}
+    assert changed.payload["next"] == {"meja1": b, "meja2": a}
     body = admin_client.get(f"/api/admin/shifts/{shift_id}").json()
-    assert body["phase"] == "handover" and body["status"] == "recording"
-    assert body["handover_deadline_at"] is not None
-    # Rekaman tidak dihentikan selama masa pergantian.
-    assert all(p.get("record") is not False for _, p in fake.patches[patches_before:])
+    assert body["current_seq"] == 2 and body["sessions_per_shift"] == 2
+    assert body["current_session_started_at"].startswith(click.isoformat()[:19])
+    # Rekaman tidak disentuh, dan auto-stop tetap dari segmen pertama.
+    assert fake.patches[patches_before:] == []
+    assert load(shift_id).auto_stop_at == shift.auto_stop_at
 
 
-def test_handover_done_starts_session_2_at_click_time(admin_client, fake, lifecycle, hooks_client, shift_ab):
+def test_change_session_unlimited_alternates_operators(admin_client, fake, lifecycle, hooks_client, shift_ab):
     shift_id, a, b = shift_ab
     shift = start_and_first_segment(admin_client, hooks_client, shift_id)
-    # Sebelum menit 60 tombol ditolak.
-    assert admin_client.post(f"/api/admin/shifts/{shift_id}/handover-done").status_code == 409
-    tick(lifecycle, shift.swap_at + timedelta(seconds=1))
-    click = shift.swap_at + timedelta(seconds=75)
-    asyncio.run(lifecycle.complete_handover(shift_id, click))
+    t = shift.first_segment_at
+    clicks = [t + timedelta(seconds=s) for s in (3440, 6562, 9900, 13000)]
+    for seq, click in enumerate(clicks, start=1):
+        change(lifecycle, shift_id, seq, click)
     rows = assignments(shift_id)
-    assert rows[(2, "meja1")].starts_at == click and rows[(2, "meja1")].subject_id == b
-    assert rows[(2, "meja2")].subject_id == a
-    done = event(shift_id, "handover_completed")
-    assert done.payload["source"] == "manual" and done.payload["handover_duration_s"] == pytest.approx(75)
-    assert done.source == "admin"
-    # Sesi 2 mendapat 60 menit penuh sejak klik (auto-stop maju dari perkiraan menit 122).
-    assert load(shift_id).auto_stop_at == click + timedelta(minutes=60)
-    # Klik ulang & batas waktu otomatis sesudahnya tidak mengubah apa pun.
-    assert admin_client.post(f"/api/admin/shifts/{shift_id}/handover-done").status_code == 200
-    tick(lifecycle, shift.swap_at + timedelta(seconds=200))
-    assert event_types(shift_id).count("handover_completed") == 1
-    assert admin_client.get(f"/api/admin/shifts/{shift_id}").json()["phase"] == "session_2"
+    assert max(seq for seq, _ in rows) == 5
+    for seq in range(1, 6):
+        expected = (a, b) if seq % 2 else (b, a)
+        assert (rows[(seq, "meja1")].subject_id, rows[(seq, "meja2")].subject_id) == expected
+    for seq, click in enumerate(clicks, start=1):  # akhir sesi k = awal sesi k+1
+        assert rows[(seq, "meja1")].ends_at == rows[(seq + 1, "meja1")].starts_at == click
+    assert load(shift_id).sessions_per_shift == 5
+    assert event_types(shift_id).count("session_changed") == 4
 
 
-def test_handover_completes_automatically_after_timeout(admin_client, fake, lifecycle, hooks_client, shift_ab):
+def test_change_session_double_click_is_idempotent_and_stale_rejected(admin_client, fake, hooks_client, shift_ab):
     shift_id = shift_ab[0]
-    shift = start_and_first_segment(admin_client, hooks_client, shift_id)
-    tick(lifecycle, shift.swap_at + timedelta(seconds=1))
-    deadline = shift.swap_at + timedelta(seconds=120)
-    tick(lifecycle, deadline - timedelta(seconds=1))
-    assert assignments(shift_id)[(2, "meja1")].starts_at is None
-    tick(lifecycle, deadline + timedelta(seconds=0.3))
-    assert assignments(shift_id)[(2, "meja1")].starts_at == deadline  # waktu efektif = batas, bukan waktu tick
-    done = event(shift_id, "handover_completed")
-    assert done.payload["source"] == "otomatis_batas_waktu" and done.source == "system"
-    assert done.payload["handover_duration_s"] == pytest.approx(120)
-    assert load(shift_id).auto_stop_at == deadline + timedelta(minutes=60)
+    start_and_first_segment(admin_client, hooks_client, shift_id)
+    url = f"/api/admin/shifts/{shift_id}/next-session"
+    r1 = admin_client.post(url, json={"expected_seq": 1})
+    r2 = admin_client.post(url, json={"expected_seq": 1})  # klik ganda / retry
+    assert r1.status_code == r2.status_code == 200, r1.text
+    assert r2.json()["current_seq"] == 2 and event_types(shift_id).count("session_changed") == 1
+    r3 = admin_client.post(url, json={"expected_seq": 5})  # tampilan basi
+    assert r3.status_code == 409 and "sesi 2" in r3.json()["detail"]
+    assert admin_client.post(url, json={"expected_seq": 0}).status_code == 422
+    assert admin_client.post(url, json={}).status_code == 422
+    assert admin_client.post(url, json={"expected_seq": 2}).json()["current_seq"] == 3
 
 
-def test_handover_timeout_configurable(admin_client, fake, lifecycle, hooks_client, shift_ab, monkeypatch):
-    monkeypatch.setenv("ATC_HANDOVER_TIMEOUT_S", "30")
-    get_settings.cache_clear()
+def test_change_session_rejected_when_not_running(admin_client, fake, lifecycle, hooks_client, shift_ab):
     shift_id = shift_ab[0]
-    shift = start_and_first_segment(admin_client, hooks_client, shift_id)
-    tick(lifecycle, shift.swap_at + timedelta(seconds=31))
-    assert assignments(shift_id)[(2, "meja1")].starts_at == shift.swap_at + timedelta(seconds=30)
-
-
-def test_manual_stop_during_handover(admin_client, fake, lifecycle, hooks_client, shift_ab):
-    shift_id = shift_ab[0]
-    shift = start_and_first_segment(admin_client, hooks_client, shift_id)
-    tick(lifecycle, shift.swap_at + timedelta(seconds=1))
+    url = f"/api/admin/shifts/{shift_id}/next-session"
+    assert admin_client.post(url, json={"expected_seq": 1}).status_code == 409  # prepared
+    assert admin_client.post(f"/api/admin/shifts/{shift_id}/start").status_code == 200
+    r = admin_client.post(url, json={"expected_seq": 1})  # segmen pertama belum tiba
+    assert r.status_code == 409 and "segmen pertama" in r.json()["detail"]
+    for station in ("meja1", "meja2"):
+        hook(hooks_client, "segment-create", path=station, segment=seg_path(shift_id, station, T0))
     assert admin_client.post(f"/api/admin/shifts/{shift_id}/stop").status_code == 200
-    rows = assignments(shift_id)
-    assert rows[(2, "meja1")].starts_at is None and rows[(2, "meja1")].ends_at is None  # sesi 2 tidak pernah mulai
-    assert admin_client.post(f"/api/admin/shifts/{shift_id}/handover-done").status_code == 409
+    assert admin_client.post(url, json={"expected_seq": 1}).status_code == 409  # sudah berhenti
+    assert admin_client.post("/api/admin/shifts/SH-00000000/next-session", json={"expected_seq": 1}).status_code == 404
 
 
-def test_stations_status_during_handover(admin_client, fake, lifecycle, hooks_client, shift_ab):
+def test_stations_status_follows_session_change(admin_client, fake, lifecycle, hooks_client, shift_ab):
     shift_id, a, b = shift_ab
     shift = start_and_first_segment(admin_client, hooks_client, shift_id)
     current = {s["name"]: s["current"] for s in admin_client.get("/api/admin/stations").json()}
-    assert current["meja1"]["subject_id"] == a and current["meja1"]["phase"] == "session_1"
-    tick(lifecycle, shift.swap_at + timedelta(seconds=1))
-    current = {s["name"]: s["current"] for s in admin_client.get("/api/admin/stations").json()}
-    assert current["meja1"]["phase"] == "handover" and current["meja1"]["subject_id"] is None
-    asyncio.run(lifecycle.complete_handover(shift_id, shift.swap_at + timedelta(seconds=60)))
+    assert current["meja1"]["subject_id"] == a and current["meja1"]["seq"] == 1
+    change(lifecycle, shift_id, 1, shift.first_segment_at + timedelta(minutes=50))
     current = {s["name"]: s["current"] for s in admin_client.get("/api/admin/stations").json()}
     assert current["meja1"]["subject_id"] == b and current["meja2"]["subject_id"] == a
+    assert current["meja1"]["seq"] == 2
+
+
+def test_max_duration_only_in_test_mode(admin_client, fake, lifecycle, hooks_client, monkeypatch):
+    a = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
+    b = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
+    body = {"label": "Batas", "assignments": {"meja1": a, "meja2": b}, "max_duration_min": 90}
+    r = admin_client.post("/api/admin/shifts", json=body)
+    assert r.status_code == 422 and "ATC_SHIFT_MAX_HOURS" in r.json()["detail"]
+    monkeypatch.setenv("ATC_TEST_MODE", "true")
+    get_settings.cache_clear()
+    r = admin_client.post("/api/admin/shifts", json=body)
+    assert r.status_code == 201 and r.json()["test_mode"] is True and r.json()["max_duration_min"] == 90
+    shift = start_and_first_segment(admin_client, hooks_client, r.json()["shift_id"])
+    assert shift.auto_stop_at == shift.first_segment_at + timedelta(minutes=90)
+    tick(lifecycle, shift.auto_stop_at + timedelta(seconds=1))
+    assert load(shift.shift_id).stop_reason == "auto_duration"
+
+
+def test_shift_max_hours_configurable(admin_client, fake, hooks_client, monkeypatch):
+    monkeypatch.setenv("ATC_SHIFT_MAX_HOURS", "6")
+    get_settings.cache_clear()
+    a = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
+    b = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
+    r = admin_client.post("/api/admin/shifts", json={"label": "Enam", "assignments": {"meja1": a, "meja2": b}})
+    assert r.json()["max_duration_min"] == 360 and r.json()["test_mode"] is False
+    shift = start_and_first_segment(admin_client, hooks_client, r.json()["shift_id"])
+    assert shift.auto_stop_at == shift.first_segment_at + timedelta(hours=6)
 
 
 # ---- Auto-stop & finalisasi --------------------------------------------------------------
@@ -342,7 +376,7 @@ def test_stations_status_during_handover(admin_client, fake, lifecycle, hooks_cl
 def test_auto_stop_and_finalize_with_manifest(admin_client, fake, lifecycle, hooks_client, shift_ab):
     shift_id, a, b = shift_ab
     shift = start_and_first_segment(admin_client, hooks_client, shift_id)
-    tick(lifecycle, shift.swap_at + timedelta(seconds=1))
+    change(lifecycle, shift_id, 1, shift.first_segment_at + timedelta(minutes=57))
     stop_now = shift.auto_stop_at + timedelta(seconds=1)
     tick(lifecycle, stop_now)
 
@@ -384,7 +418,8 @@ def test_auto_stop_and_finalize_with_manifest(admin_client, fake, lifecycle, hoo
         (1, "meja1"): a, (1, "meja2"): b, (2, "meja1"): b, (2, "meja2"): a,
     }
     assert [s["status"] for s in manifest["segments"]] == ["complete", "complete"]
-    assert {"handover_started", "handover_completed"} <= {e["type"] for e in manifest["events"]}
+    assert "session_changed" in {e["type"] for e in manifest["events"]}
+    assert manifest["shift"]["max_duration_min"] == 480 and manifest["shift"]["sessions_per_shift"] == 2
     # Manifest juga tersedia lewat API, dan segmen bisa dilihat.
     api_manifest = admin_client.get(f"/api/admin/shifts/{shift_id}/manifest")
     assert api_manifest.status_code == 200 and "attachment" in api_manifest.headers["content-disposition"]
@@ -443,7 +478,7 @@ def test_manual_stop_before_swap_is_idempotent(admin_client, fake, lifecycle, ho
     assert event_types(shift_id).count("stop_requested") == 1
     rows = assignments(shift_id)
     assert rows[(1, "meja1")].ends_at is not None
-    assert rows[(2, "meja1")].starts_at is None  # sesi 2 tidak pernah dimulai
+    assert (2, "meja1") not in rows  # tidak ada Ganti sesi: hanya sesi 1
     assert fake.conf["meja1"]["record"] is False
 
 
@@ -472,7 +507,7 @@ def test_mediamtx_restart_resumes_recording(admin_client, fake, lifecycle, hooks
 
 
 def test_fastapi_restart_reconciles_from_disk_and_catches_up(admin_client, fake, hooks_client, shift_ab):
-    """FastAPI mati saat merekam: hook segmen hilang, jadwal tukar & stop terlewat."""
+    """FastAPI mati saat merekam: hook segmen hilang, jadwal auto-stop terlewat."""
     shift_id, a, b = shift_ab
     assert admin_client.post(f"/api/admin/shifts/{shift_id}/start").status_code == 200
     # Selama FastAPI mati, MediaMTX tetap menulis segmen (hook tidak sampai).
@@ -480,7 +515,7 @@ def test_fastapi_restart_reconciles_from_disk_and_catches_up(admin_client, fake,
         seg_path(shift_id, station, T0)
         seg_path(shift_id, station, T0 + timedelta(minutes=15))
     t0 = T0.astimezone(timezone.utc)
-    restart_now = t0 + timedelta(minutes=125)  # lewat jadwal tukar (60) dan stop (120)
+    restart_now = t0 + MAX + timedelta(minutes=5)  # lewat jadwal auto-stop (8 jam)
 
     fresh = Lifecycle(lambda: admin_client.app.state.mediamtx)  # instans baru = proses baru
     asyncio.run(fresh.reconcile(restart_now))
@@ -491,15 +526,10 @@ def test_fastapi_restart_reconciles_from_disk_and_catches_up(admin_client, fake,
     with Session(get_engine()) as db:
         segs = db.scalars(select(RecordingSegment).where(RecordingSegment.shift_id == shift_id)).all()
     assert len(segs) == 4
-    # Jadwal menit 60 (akhir sesi 1) dan menit 62 (batas pergantian) dijalankan di menit 125.
-    assert event(shift_id, "handover_started").payload["delay_s"] == pytest.approx(65 * 60)
-    done = event(shift_id, "handover_completed")
-    assert done.payload["source"] == "otomatis_batas_waktu" and done.payload["delay_s"] == pytest.approx(63 * 60)
-    assert event(shift_id, "stop_requested").payload["delay_s"] == pytest.approx(3 * 60)  # auto-stop menit 122
+    assert event(shift_id, "stop_requested").payload["delay_s"] == pytest.approx(5 * 60)
     rows = assignments(shift_id)
-    assert rows[(1, "meja1")].ends_at == shift.swap_at
-    assert rows[(2, "meja1")].starts_at == shift.swap_at + timedelta(seconds=120)
-    assert rows[(2, "meja1")].ends_at == shift.auto_stop_at
+    assert rows[(1, "meja1")].starts_at == t0 and rows[(1, "meja1")].ends_at == shift.auto_stop_at == t0 + MAX
+    assert set(rows) == {(1, "meja1"), (1, "meja2")}
     assert "reconciled" in event_types(shift_id)
 
 
@@ -509,6 +539,7 @@ def test_shift_detail_endpoints_require_login(client, admin):
         ("POST", "/api/admin/shifts/SH-00000000/stop"),
         ("GET", "/api/admin/shifts/SH-00000000/segments"),
         ("GET", "/api/admin/shifts/SH-00000000/manifest"),
+        ("POST", "/api/admin/shifts/SH-00000000/next-session"),
     ]:
         assert client.request(method, url).status_code == 401
 
@@ -534,5 +565,5 @@ def test_first_segment_schedule_set_once_under_race(admin_client, fake, shift_ab
         s2.commit()
         assert shift2.first_segment_at == t_meja1  # nilai pemenang terbaca ulang
     shift = load(shift_id)
-    assert shift.first_segment_at == t_meja1 and shift.swap_at == t_meja1 + timedelta(minutes=60)
+    assert shift.first_segment_at == t_meja1 and shift.auto_stop_at == t_meja1 + MAX
     assert event_types(shift_id).count("recording_started") == 1

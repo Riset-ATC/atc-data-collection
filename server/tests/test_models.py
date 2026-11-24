@@ -188,9 +188,19 @@ def test_invalid_status_rejected(db):
     db.rollback()
 
 
-def test_sessions_per_shift_fixed_at_two(db):
+def test_sessions_per_shift_unlimited_but_positive(db):
     s = _shift(db)
-    s.sessions_per_shift = 3
+    s.sessions_per_shift = 7  # sesi fleksibel (24/11): jumlah sesi tidak dibatasi
+    db.commit()
+    s.sessions_per_shift = 0
+    with pytest.raises(IntegrityError):
+        db.commit()
+    db.rollback()
+
+
+def test_max_duration_must_be_positive(db):
+    s = _shift(db)
+    s.max_duration_min = 0
     with pytest.raises(IntegrityError):
         db.commit()
     db.rollback()
@@ -227,10 +237,12 @@ def test_same_subject_allowed_in_other_session_of_shift(db):
     db.commit()
 
 
-def test_assignment_seq_limited(db):
+def test_assignment_seq_positive_and_unlimited(db):
     meja1, _ = _stations(db)
     shift, a = _shift(db), _subject(db)
-    db.add(ShiftAssignment(shift_id=shift.shift_id, seq=3, station_id=meja1.id, subject_id=a.subject_id))
+    db.add(ShiftAssignment(shift_id=shift.shift_id, seq=5, station_id=meja1.id, subject_id=a.subject_id))
+    db.commit()
+    db.add(ShiftAssignment(shift_id=shift.shift_id, seq=0, station_id=meja1.id, subject_id=a.subject_id))
     with pytest.raises(IntegrityError):
         db.commit()
     db.rollback()

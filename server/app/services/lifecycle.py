@@ -1,7 +1,7 @@
-"""Lifecycle shift: start, tukar subjek, auto-stop, finalisasi, rekonsiliasi (C7; arsitektur §5, §17.5).
+"""Lifecycle shift: start, ganti sesi, auto-stop, finalisasi, rekonsiliasi (C7; arsitektur §5, §17.5).
 
 Aturan wajib (rencana C7):
-- Timer tukar & stop mulai dari rekaman yang **terbukti aktif** (segmen pertama), bukan klik.
+- Sesi 1 dan timer auto-stop mulai dari rekaman yang **terbukti aktif** (segmen pertama), bukan klik.
 - Timer berjalan di server (loop latar `tick()` tiap detik), dipulihkan dari database
   setelah restart. Bila restart melewati jadwal, aksi dijalankan dengan waktu efektif =
   waktu terjadwal, dan keterlambatannya dicatat.
@@ -12,9 +12,11 @@ Aturan wajib (rencana C7):
 Keputusan 19/11: bila PATCH salah satu meja gagal saat Start, shift tidak berjalan dengan
 satu meja (meja yang sempat merekam dihentikan, shift kembali `prepared`, alasan ditampilkan).
 
-Keputusan 19/11 (auto-stop): kedua sesi sama-sama N menit penuh. Auto-stop = awal sesi 2 + N.
-Sebelum sesi 2 dimulai, auto-stop dipasang *sementara* pada batas terlama yang mungkin
-(akhir sesi 1 + ATC_HANDOVER_TIMEOUT_S + N), sehingga pengaman selalu ada.
+Sesi fleksibel (24/11, menggantikan pergantian otomatis di menit N dari keputusan 19/11):
+- sesi berganti HANYA saat peneliti menekan "Ganti sesi": penugasan sesi k ditutup dan sesi k+1
+  (kedua operator bertukar meja) dimulai pada waktu server yang sama; rekaman tidak berhenti;
+- jumlah sesi tidak dibatasi; tidak ada masa pergantian otomatis;
+- auto-stop = segmen pertama + `max_duration_min` (batas pengaman, bawaan ATC_SHIFT_MAX_HOURS).
 """
 
 from __future__ import annotations
@@ -103,24 +105,16 @@ def _plan(assignments: list[ShiftAssignment], seq: int) -> dict[str, str]:
     return {a.station.name: a.subject_id for a in assignments if a.seq == seq}
 
 
-def handover_deadline(shift: Shift) -> datetime | None:
-    """Batas otomatis masa pergantian: akhir sesi 1 + ATC_HANDOVER_TIMEOUT_S."""
-    if shift.swap_at is None:
-        return None
-    return shift.swap_at + timedelta(seconds=get_settings().handover_timeout_s)
+def current_seq(assignments: list[ShiftAssignment]) -> int | None:
+    """Nomor sesi yang sedang berjalan (penugasan sudah mulai, belum berakhir); None bila tidak ada."""
+    running = [a.seq for a in assignments if a.starts_at is not None and a.ends_at is None]
+    return max(running) if running else None
 
 
-def shift_phase(assignments: list[ShiftAssignment]) -> str | None:
-    """`session_1` | `handover` (sesi 1 selesai, sesi 2 belum) | `session_2` | None (belum mulai)."""
-    first = [a for a in assignments if a.seq == 1]
-    second = [a for a in assignments if a.seq == 2]
-    if any(a.starts_at is not None for a in second):
-        return "session_2"
-    if first and all(a.ends_at is not None for a in first):
-        return "handover"
-    if any(a.starts_at is not None for a in first):
-        return "session_1"
-    return None
+def max_duration(shift: Shift) -> timedelta:
+    """Batas pengaman shift; shift model lama (kolom kosong) memakai ATC_SHIFT_MAX_HOURS."""
+    minutes = shift.max_duration_min or get_settings().shift_max_hours * 60
+    return timedelta(minutes=minutes)
 
 
 # ---------------------------------------------------------------------------
@@ -129,16 +123,13 @@ def shift_phase(assignments: list[ShiftAssignment]) -> str | None:
 
 
 def mark_first_segment(db: Session, shift: Shift, at: datetime, source: str) -> bool:
-    """Pasang jadwal tukar & stop dari waktu rekaman benar-benar mulai. Tidak commit.
+    """Mulai sesi 1 dan pasang auto-stop dari waktu rekaman benar-benar mulai. Tidak commit.
 
     Hook segmen pertama kedua meja datang hampir bersamaan (uji E2E C7: selisih 7 ms) dari
     thread berbeda. Jadwal dipasang dengan satu UPDATE bersyarat `first_segment_at IS NULL`
     sebagai pernyataan pertama transaksi, sehingga hanya satu pemanggil yang menang.
     """
-    minutes = timedelta(minutes=shift.session_duration_min)
-    swap_at = at + minutes
-    # Sementara: sesi 2 paling lambat mulai di batas masa pergantian, lalu berjalan N menit.
-    auto_stop_at = swap_at + timedelta(seconds=get_settings().handover_timeout_s) + minutes
+    auto_stop_at = at + max_duration(shift)
     result = db.execute(
         update(Shift)
         .where(
@@ -146,13 +137,13 @@ def mark_first_segment(db: Session, shift: Shift, at: datetime, source: str) -> 
             Shift.status == ShiftStatus.RECORDING.value,
             Shift.first_segment_at.is_(None),
         )
-        .values(first_segment_at=at, swap_at=swap_at, auto_stop_at=auto_stop_at)
+        .values(first_segment_at=at, auto_stop_at=auto_stop_at)
         .execution_options(synchronize_session=False)
     )
     if result.rowcount != 1:
         db.expire(shift)  # pemanggil lain sudah memasang jadwal; baca ulang nilainya
         return False
-    db.expire(shift, ["first_segment_at", "swap_at", "auto_stop_at"])
+    db.expire(shift, ["first_segment_at", "auto_stop_at"])
     for a in _assignments(db, shift.shift_id):
         if a.seq == 1:
             a.starts_at = at
@@ -163,8 +154,8 @@ def mark_first_segment(db: Session, shift: Shift, at: datetime, source: str) -> 
         shift_id=shift.shift_id,
         payload={
             "first_segment_at": at.isoformat(),
-            "swap_at": swap_at.isoformat(),
             "auto_stop_at": auto_stop_at.isoformat(),
+            "max_duration_min": round(max_duration(shift).total_seconds() / 60),
             "source": source,
         },
     )
@@ -199,6 +190,7 @@ def build_manifest(db: Session, shift_id: str) -> dict:
             "test_mode": shift.test_mode,
             "session_duration_min": shift.session_duration_min,
             "sessions_per_shift": shift.sessions_per_shift,
+            "max_duration_min": shift.max_duration_min,
             "created_at": _iso(shift.created_at),
             "start_requested_at": _iso(shift.start_requested_at),
             "first_segment_at": _iso(shift.first_segment_at),
@@ -441,7 +433,7 @@ class Lifecycle:
                 await run_in_threadpool(self._try_finalize, shift_id, now, confirmed)
 
     def _advance(self, now: datetime) -> tuple[str, str, bool] | None:
-        """Bagian database tick: timer segmen pertama, akhir sesi 1, batas pergantian, auto-stop."""
+        """Bagian database tick: timer segmen pertama dan auto-stop (sesi hanya berganti lewat Ganti sesi)."""
         with _session() as db:
             shift = recording_shift(db)
             if shift is None:
@@ -449,12 +441,6 @@ class Lifecycle:
             if shift.status == ShiftStatus.RECORDING.value:
                 if shift.first_segment_at is None:
                     self._first_segment_fallback(db, shift, now)
-                if shift.swap_at is not None and now >= shift.swap_at:
-                    self._end_session_1(db, shift, now)
-                    deadline = handover_deadline(shift)
-                    if deadline is not None and now >= deadline:
-                        # Peneliti tidak menekan "Pergantian selesai": sesi 2 dimulai pada batas waktu.
-                        self._complete_handover(db, shift, deadline, now, source="otomatis_batas_waktu")
                 db.commit()
                 due = shift.auto_stop_at is not None and now >= shift.auto_stop_at
                 return shift.shift_id, shift.status, due
@@ -473,72 +459,61 @@ class Lifecycle:
         logger.warning("Shift %s: hook segmen pertama tidak datang; jadwal dipasang dari %s", shift.shift_id, at)
         mark_first_segment(db, shift, at, source="fallback_segmen_di_db" if earliest else "fallback_waktu_start")
 
-    def _end_session_1(self, db: Session, shift: Shift, now: datetime) -> None:
-        """Menit N: sesi 1 berakhir dan masa pergantian operator dimulai (tanpa PATCH; rekaman jalan terus)."""
-        assignments = _assignments(db, shift.shift_id)
-        first = [a for a in assignments if a.seq == 1]
-        if not first or any(a.ends_at is not None for a in first):
-            return  # sudah diakhiri
-        at = shift.swap_at
-        for a in first:
-            a.ends_at = at
-        record_event(
-            db,
-            type="handover_started",
-            source=EventSource.SYSTEM,
-            shift_id=shift.shift_id,
-            payload={
-                "effective_at": at.isoformat(),
-                "delay_s": round((now - at).total_seconds(), 3),
-                "auto_complete_at": handover_deadline(shift).isoformat(),
-                "timeout_s": get_settings().handover_timeout_s,
-                "session_1": _plan(assignments, 1),
-                "session_2_planned": _plan(assignments, 2),
-            },
-        )
+    # ---- Ganti sesi (24/11) ------------------------------------------------------
 
-    def _complete_handover(self, db: Session, shift: Shift, at: datetime, now: datetime, source: str) -> bool:
-        """Sesi 2 dimulai: subjek yang bertukar meja sudah duduk. Idempoten."""
-        assignments = _assignments(db, shift.shift_id)
-        second = [a for a in assignments if a.seq == 2]
-        if not second or any(a.starts_at is not None for a in second):
-            return False
-        for a in second:
-            a.starts_at = at
-        # Sesi 2 mendapat N menit penuh sejak benar-benar dimulai (keputusan 19/11).
-        shift.auto_stop_at = at + timedelta(minutes=shift.session_duration_min)
-        record_event(
-            db,
-            type="handover_completed",
-            source=EventSource.ADMIN if source == "manual" else EventSource.SYSTEM,
-            shift_id=shift.shift_id,
-            payload={
-                "effective_at": at.isoformat(),
-                "handover_duration_s": round((at - shift.swap_at).total_seconds(), 3),
-                "delay_s": round((now - at).total_seconds(), 3),
-                "source": source,
-                "auto_stop_at": shift.auto_stop_at.isoformat(),
-                "session_2": _plan(assignments, 2),
-            },
-        )
-        return True
+    async def change_session(self, shift_id: str, expected_seq: int, now: datetime | None = None) -> None:
+        """Peneliti menekan "Ganti sesi": kedua operator bertukar meja, sesi berikutnya dimulai sekarang.
 
-    async def complete_handover(self, shift_id: str, now: datetime | None = None) -> None:
-        """Peneliti menekan "Pergantian selesai" (operator baru sudah duduk)."""
+        `expected_seq` = sesi yang dilihat peneliti saat menekan tombol. Klik ganda/retry aman: bila
+        sesi sudah berganti ke `expected_seq + 1`, permintaan dianggap sudah terlaksana (idempoten);
+        selain itu ditolak (409) agar dua klik tidak melompati satu sesi.
+        """
         async with self._lock:
-            await run_in_threadpool(self._complete_handover_manual, shift_id, now or utc_now())
+            await run_in_threadpool(self._change_session, shift_id, expected_seq, now or utc_now())
 
-    def _complete_handover_manual(self, shift_id: str, now: datetime) -> None:
+    def _change_session(self, shift_id: str, expected_seq: int, now: datetime) -> None:
         with _session() as db:
             shift = _require(db, shift_id)
             if shift.status != ShiftStatus.RECORDING.value:
                 raise ShiftConflict(f"Shift berstatus {shift.status}; tidak sedang merekam")
-            phase = shift_phase(_assignments(db, shift_id))
-            if phase == "session_2":
-                return  # sudah selesai (mis. batas waktu otomatis lebih dulu): idempoten
-            if phase != "handover":
-                raise ShiftConflict("Belum masa pergantian: sesi 1 masih berjalan")
-            self._complete_handover(db, shift, now, now, source="manual")
+            assignments = _assignments(db, shift_id)
+            current = current_seq(assignments)
+            if current is None:
+                raise ShiftConflict("Sesi 1 belum dimulai: tunggu rekaman benar-benar berjalan (segmen pertama)")
+            if current == expected_seq + 1:
+                return  # sudah diganti oleh klik sebelumnya: idempoten
+            if current != expected_seq:
+                raise ShiftConflict(
+                    f"Sesi yang berjalan sekarang sesi {current}, bukan sesi {expected_seq}. Muat ulang halaman."
+                )
+            running = sorted((a for a in assignments if a.seq == current), key=lambda a: a.station_id)
+            if len(running) != 2 or running[0].station_id == running[1].station_id:
+                raise ShiftConflict(f"Penugasan sesi {current} tidak lengkap; ganti sesi butuh dua meja terisi")
+            nxt = current + 1
+            # Kedua operator bertukar meja: subjek meja A pindah ke meja B dan sebaliknya.
+            swapped = [running[1].subject_id, running[0].subject_id]
+            for a in running:
+                a.ends_at = now
+            for a, subject_id in zip(running, swapped, strict=True):
+                db.add(ShiftAssignment(shift_id=shift_id, seq=nxt, station_id=a.station_id,
+                                       subject_id=subject_id, starts_at=now))
+            shift.sessions_per_shift = nxt
+            db.flush()
+            plan = _assignments(db, shift_id)
+            record_event(
+                db,
+                type="session_changed",
+                source=EventSource.ADMIN,
+                shift_id=shift_id,
+                payload={
+                    "effective_at": now.isoformat(),
+                    "from_seq": current,
+                    "to_seq": nxt,
+                    "session_duration_s": round((now - min(a.starts_at for a in running)).total_seconds(), 3),
+                    "previous": _plan(plan, current),
+                    "next": _plan(plan, nxt),
+                },
+            )
             db.commit()
 
     async def _ensure_recording(self, shift_id: str) -> None:

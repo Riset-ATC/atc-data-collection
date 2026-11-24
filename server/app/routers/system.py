@@ -37,7 +37,7 @@ def ui_config() -> dict:
         "display_tz": settings.display_tz,
         # Model shift (C5–C8): dipakai form & teks UI; tidak rahasia.
         "session_min": settings.session_min,
-        "handover_timeout_s": settings.handover_timeout_s,
+        "shift_max_hours": settings.shift_max_hours,
         "test_mode": settings.test_mode,
     }
 

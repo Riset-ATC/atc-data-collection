@@ -43,15 +43,15 @@ class Settings(BaseSettings):
 
     display_tz: str = Field(default="Asia/Jakarta", alias="ATC_DISPLAY_TZ")
     min_free_disk_gb: float = Field(default=20.0, alias="ATC_MIN_FREE_DISK_GB")
-    # Model shift (arsitektur §5, §17.5): 1 shift = 2 sesi × ATC_SESSION_MIN menit.
-    # Sesi 1 berakhir di menit ke-N (sejak segmen pertama); sesi 2 berjalan N menit sejak
-    # pergantian selesai, lalu auto-stop (keputusan 19/11).
+    # Model shift (arsitektur §5, §17.5; sesi fleksibel 24/11): sesi berganti hanya saat peneliti
+    # menekan "Ganti sesi" (operator bertukar meja); jumlah sesi per shift tidak dibatasi.
+    # ATC_SESSION_MIN = durasi sesi acuan: Monitor memberi tanda bila sesi sudah sepanjang ini
+    # (tanpa pergantian otomatis).
     session_min: int = Field(default=60, gt=0, le=720, alias="ATC_SESSION_MIN")
-    # Mode uji: izinkan durasi sesi dipercepat per shift; shift seperti itu diberi label uji.
+    # Batas pengaman: shift berhenti otomatis setelah sekian jam sejak rekaman mulai (24/11).
+    shift_max_hours: int = Field(default=8, ge=1, le=24, alias="ATC_SHIFT_MAX_HOURS")
+    # Mode uji: izinkan durasi sesi acuan dan batas shift dipercepat per shift; shift diberi label uji.
     test_mode: bool = Field(default=False, alias="ATC_TEST_MODE")
-    # Masa pergantian operator di akhir sesi 1 (keputusan 19/11): sesi 2 dimulai saat peneliti
-    # menekan "Pergantian selesai", atau otomatis setelah batas ini (detik). Auto-stop = awal sesi 2 + N.
-    handover_timeout_s: int = Field(default=120, ge=10, le=1800, alias="ATC_HANDOVER_TIMEOUT_S")
     # Masa berlaku tautan tablet per meja (K1). Bawaan 168 jam = STATION_TOKEN_TTL_HOURS branch kuesioner.
     tablet_link_ttl_hours: int = Field(default=168, ge=1, le=24 * 365, alias="ATC_TABLET_LINK_TTL_HOURS")
     # PVT (K2): durasi tes selain 180 dtk HANYA berlaku bila ATC_TEST_MODE aktif (protokol diberi

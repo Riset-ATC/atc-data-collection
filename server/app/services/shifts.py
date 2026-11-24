@@ -1,9 +1,9 @@
-"""Shift & penugasan meja (C5; arsitektur §5, §8, §17.5).
+"""Shift & penugasan meja (C5; arsitektur §5, §8, §17.5; sesi fleksibel 24/11).
 
-1 shift = 2 sesi × `session_duration_min` menit di kedua meja. Saat shift dibuat,
-peneliti menentukan subjek untuk tiap meja di sesi 1; sesi 2 dibuat otomatis
-sebagai kebalikannya (operator bertukar meja). Start, tukar subjek di menit N,
-dan stop dikerjakan di C7.
+1 shift = dua operator di dua meja. Saat shift dibuat, peneliti menentukan subjek untuk
+tiap meja di sesi 1. Sesi berikutnya dibuat saat peneliti menekan "Ganti sesi" (kedua
+operator bertukar meja, lihat `lifecycle.Lifecycle.change_session`); jumlah sesi tidak
+dibatasi. Shift berhenti lewat Stop manual atau batas pengaman `max_duration_min`.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import Settings
 from app.models import (
     OPEN_STATUSES,
-    SESSIONS_PER_SHIFT,
+    STATIONS_PER_SHIFT,
     EventSource,
     SessionEvent,
     Shift,
@@ -31,8 +31,9 @@ from app.models import (
 from app.services.events import record_event
 from app.services.stations import sync_stations
 
-# Durasi sesi yang boleh dipakai di mode uji (menit).
+# Durasi sesi acuan dan batas shift yang boleh dipakai di mode uji (menit).
 TEST_DURATION_RANGE = (1, 240)
+TEST_MAX_DURATION_RANGE = (1, 24 * 60)
 _MAX_ID_ATTEMPTS = 5
 
 # Satu worker Uvicorn (arsitektur §17.1): kunci proses cukup untuk membuat cek
@@ -110,6 +111,22 @@ def _resolve_duration(settings: Settings, requested: int | None) -> tuple[int, b
     return requested, True
 
 
+def _resolve_max_duration(settings: Settings, requested: int | None) -> tuple[int, bool]:
+    """Batas pengaman shift (menit) + penanda uji. Selain ATC_SHIFT_MAX_HOURS hanya di mode uji."""
+    default = settings.shift_max_hours * 60
+    if requested is None or requested == default:
+        return default, False
+    if not settings.test_mode:
+        raise ShiftInvalid(
+            f"Batas shift ditetapkan {settings.shift_max_hours} jam (ATC_SHIFT_MAX_HOURS). "
+            "Nilai lain hanya boleh di mode uji (ATC_TEST_MODE=true)."
+        )
+    low, high = TEST_MAX_DURATION_RANGE
+    if not low <= requested <= high:
+        raise ShiftInvalid(f"Batas shift mode uji harus {low}–{high} menit")
+    return requested, True
+
+
 def _subjects_in_open_shifts(db: Session, subject_ids: list[str]) -> dict[str, str]:
     rows = db.execute(
         select(ShiftAssignment.subject_id, Shift.shift_id)
@@ -128,18 +145,21 @@ def create_shift(
     assignments: dict[str, str],
     note: str | None = None,
     session_duration_min: int | None = None,
+    max_duration_min: int | None = None,
     questionnaire_intervals: dict | None = None,
 ) -> Shift:
-    """Buat shift `prepared` beserta penugasan sesi 1 dan sesi 2 (kebalikannya).
+    """Buat shift `prepared` beserta penugasan sesi 1.
 
-    `assignments` = {nama meja: subject_id} untuk sesi 1.
+    `assignments` = {nama meja: subject_id} untuk sesi 1. Sesi berikutnya dibuat saat Ganti sesi.
+    `session_duration_min` (durasi sesi acuan) dan `max_duration_min` (batas shift) selain
+    bawaan hanya di MODE UJI.
     `questionnaire_intervals` (K1): interval kuesioner uji (period/reminder/grace/defer, detik);
     hanya di MODE UJI, sama dengan aturan branch kuesioner.
     """
     stations = configured_stations(db, settings)
-    if len(stations) != SESSIONS_PER_SHIFT:
+    if len(stations) != STATIONS_PER_SHIFT:
         raise ShiftInvalid(
-            f"Model shift membutuhkan tepat {SESSIONS_PER_SHIFT} meja; konfigurasi ATC_STATIONS "
+            f"Model shift membutuhkan tepat {STATIONS_PER_SHIFT} meja; konfigurasi ATC_STATIONS "
             f"berisi {len(stations)}."
         )
     names = [s.name for s in stations]
@@ -150,6 +170,8 @@ def create_shift(
         raise ShiftInvalid("Satu subjek tidak boleh berada di dua meja sekaligus")
 
     duration, test_mode = _resolve_duration(settings, session_duration_min)
+    max_duration, max_test = _resolve_max_duration(settings, max_duration_min)
+    test_mode = test_mode or max_test
     from app.services.questionnaire import QError, create_protocol, resolve_intervals
 
     try:
@@ -176,18 +198,15 @@ def create_shift(
                     note=note,
                     status=ShiftStatus.PREPARED.value,
                     session_duration_min=duration,
-                    sessions_per_shift=SESSIONS_PER_SHIFT,
+                    sessions_per_shift=1,
+                    max_duration_min=max_duration,
                     test_mode=test_mode,
                 )
             except ValueError as exc:  # validasi label/catatan
                 raise ShiftInvalid(str(exc)) from exc
-            # Sesi 1 sesuai pilihan peneliti; sesi 2 = subjek bertukar meja.
-            session_subjects = {1: subject_ids, 2: list(reversed(subject_ids))}
-            for seq, subjects in session_subjects.items():
-                for station, subject_id in zip(stations, subjects, strict=True):
-                    shift.assignments.append(
-                        ShiftAssignment(seq=seq, station_id=station.id, subject_id=subject_id)
-                    )
+            # Hanya sesi 1; sesi berikutnya dibuat saat Ganti sesi (operator bertukar meja).
+            for station, subject_id in zip(stations, subject_ids, strict=True):
+                shift.assignments.append(ShiftAssignment(seq=1, station_id=station.id, subject_id=subject_id))
             db.add(shift)
             create_protocol(db, shift.shift_id, protocol)
             record_event(
@@ -198,12 +217,10 @@ def create_shift(
                 payload={
                     "label": shift.label,
                     "session_duration_min": duration,
+                    "max_duration_min": max_duration,
                     "test_mode": test_mode,
                     "questionnaire_protocol": {k: v for k, v in protocol.items() if k != "test_mode"},
-                    "assignments": {
-                        str(seq): dict(zip(names, subjects, strict=True))
-                        for seq, subjects in session_subjects.items()
-                    },
+                    "assignments": {"1": dict(zip(names, subject_ids, strict=True))},
                 },
             )
             try:
