@@ -74,8 +74,10 @@ export interface Health {
 export interface UiConfig {
   stations: string[]
   display_tz: string
+  /** Durasi sesi acuan (menit): Monitor memberi tanda bila sesi sudah sepanjang ini. */
   session_min: number
-  handover_timeout_s: number
+  /** Batas pengaman shift (jam), ATC_SHIFT_MAX_HOURS. */
+  shift_max_hours: number
   test_mode: boolean
 }
 
@@ -118,8 +120,12 @@ export interface Shift {
   note: string | null
   status: ShiftStatus
   test_mode: boolean
+  /** Durasi sesi acuan (menit); tidak ada pergantian otomatis. */
   session_duration_min: number
+  /** Jumlah sesi yang sudah dibuat (1 saat dibuat, +1 tiap Ganti sesi). */
   sessions_per_shift: number
+  /** Batas pengaman shift (menit); null pada shift model lama. */
+  max_duration_min: number | null
   created_at: string
   start_requested_at: string | null
   first_segment_at: string | null
@@ -130,9 +136,9 @@ export interface Shift {
   stop_reason: string | null
   error_message: string | null
   recording_dir: string | null
-  /** session_1 | handover (masa pergantian operator) | session_2 | null */
-  phase: 'session_1' | 'handover' | 'session_2' | null
-  handover_deadline_at: string | null
+  /** Sesi yang sedang berjalan; null bila belum mulai/sudah berhenti. */
+  current_seq: number | null
+  current_session_started_at: string | null
   assignments: Assignment[]
 }
 
@@ -176,7 +182,6 @@ export interface StationStatus {
     shift_id: string
     shift_label: string
     shift_status: ShiftStatus
-    phase: Shift['phase']
     seq: number | null
     subject_id: string | null
     subject_note: string | null

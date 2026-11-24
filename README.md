@@ -10,6 +10,8 @@ Dokumen acuan:
 
 > Status: C1–C4 selesai. **C5 (subjek & shift prepared) siap review.** Desain direvisi 2026-11-19 ke **model shift** (1 shift = 2 sesi × 60 menit, subjek ditukar otomatis di menit 60, rekaman menerus per meja); mulai C5 kode memakai model ini (migrasi `0002`).
 >
+> **Rev. 2026-11-24 — sesi fleksibel (migrasi `0005`):** sesi berganti hanya saat peneliti menekan **Ganti sesi** (kedua operator bertukar meja), jumlah sesi tidak dibatasi, dan shift berhenti otomatis setelah `ATC_SHIFT_MAX_HOURS` (8 jam). Tidak ada lagi pergantian otomatis di menit 60. Lihat arsitektur, catatan revisi 24/11.
+>
 > FastAPI menjadi backend induk (satu DB, satu login, satu dashboard admin). Halaman tablet (KSS/SP7) dan PVT diambil dari branch `test-questionnaire` tanpa mengubah tampilannya, dan backend-nya dipindah ke FastAPI (K1–K3); lihat arsitektur §18.
 
 ## Struktur
@@ -89,7 +91,7 @@ Migrasi `0002` (model shift) **menolak berjalan** bila tabel model lama (`partic
 - Cek: <http://127.0.0.1:8000/api/health>
 - Dokumentasi API: <http://127.0.0.1:8000/api/docs>. Di sana Anda bisa mencoba `POST /api/auth/login`; cookie tersimpan otomatis, lalu `GET /api/admin/system` bisa dipanggil.
 
-**Merekam (C7).** Di web admin: buat subjek → buat shift → buka detail shift → **Mulai shift**. Kedua meja merekam sekaligus. Di menit `ATC_SESSION_MIN` (default 60) sesi 1 berakhir dan muncul tombol **Pergantian selesai**: tekan saat operator sudah bertukar meja. Kalau tidak ditekan, sesi 2 dimulai otomatis setelah `ATC_HANDOVER_TIMEOUT_S` (default 120 detik). Rekaman tidak berhenti selama pergantian, dan berhenti otomatis `ATC_SESSION_MIN` menit setelah sesi 2 dimulai (kedua sesi sama panjang). Sebelum sesi 2 dimulai, waktu auto-stop ditampilkan sebagai perkiraan. Timer berjalan di server, jadi browser boleh ditutup. Untuk mencoba cepat, set `ATC_TEST_MODE=true` di `.env` lalu buat shift dengan durasi sesi 1 menit lewat API (`"session_duration_min": 1`); shift seperti itu diberi label MODE UJI. Selama merekam, file ada di `var/recordings/<shift_id>/`. Setelah shift selesai, file dirapikan ke `var/recordings/<tanggal>_<label>/Sesi1/Meja1/meja1_<tanggal>_segmen1.mp4` beserta `manifest.json`.
+**Merekam (C7; sesi fleksibel 24/11).** Di web admin: buat subjek → buat shift (subjek sesi 1 per meja) → **Mulai shift**. Kedua meja merekam sekaligus, dan sesi 1 dimulai saat segmen pertama tiba. Saat kedua operator bertukar meja, tekan **Ganti sesi** di Monitor: sesi berjalan ditutup dan sesi berikutnya dimulai pada waktu klik (jam server), subjek kedua meja otomatis ditukar, dan rekaman tidak berhenti. Jumlah sesi tidak dibatasi; tidak ada pergantian otomatis. Setelah `ATC_SESSION_MIN` menit (default 60), Monitor hanya memberi tanda. Shift berhenti lewat **Hentikan shift**, atau otomatis `ATC_SHIFT_MAX_HOURS` jam (default 8) setelah segmen pertama. Timer berjalan di server, jadi browser boleh ditutup. Untuk mencoba cepat, set `ATC_TEST_MODE=true` di `.env`; form buat shift lalu menampilkan durasi sesi acuan dan batas shift (API: `"session_duration_min"`, `"max_duration_min"`), dan shift seperti itu diberi label MODE UJI. Selama merekam, file ada di `var/recordings/<shift_id>/`. Setelah shift selesai, file dirapikan ke `var/recordings/<tanggal>_<label>/Sesi1/Meja1/meja1_<tanggal>_segmen1.mp4` beserta `manifest.json`.
 
 ### 4. Frontend
 
@@ -105,7 +107,7 @@ Buka <http://127.0.0.1:5173/admin> lalu login. Vite mem-proxy `/api` ke FastAPI 
 
 | Halaman | Isi |
 |---|---|
-| **Monitor** (`/admin`) | Jam server, indikator REC, sisa disk, status MediaMTX; kepala shift (Mulai/Hentikan, hitung mundur, tombol **Pergantian selesai**); dua kartu meja (live view, status kamera/rekaman, subjek saat ini, durasi, segmen, bitrate); panel event terbaru |
+| **Monitor** (`/admin`) | Jam server, indikator REC, sisa disk, status MediaMTX; kepala shift (Mulai/**Ganti sesi**/Hentikan, durasi sesi berjalan, hitung mundur batas shift); dua kartu meja (live view, status kamera/rekaman, subjek saat ini, durasi, segmen, bitrate); panel event terbaru |
 | **Shift** | Buat shift (pilih subjek per meja; durasi sesi bisa diubah hanya di mode uji), daftar & detail shift, segmen, timeline, unduh manifest |
 | **Subjek** | Buat & lihat `subject_id` |
 | **Sistem** | Status API/database, selisih jam laptop vs server, disk, status path MediaMTX |

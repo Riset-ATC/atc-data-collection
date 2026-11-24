@@ -60,10 +60,12 @@ def create_subject(payload: SubjectCreate, db: Session = Depends(get_db)):
 class ShiftCreate(BaseModel):
     label: str = Field(min_length=1, max_length=SHIFT_LABEL_MAX)
     note: str | None = Field(default=None, max_length=SHIFT_NOTE_MAX)
-    # {nama meja: subject_id} untuk sesi 1; sesi 2 dibuat otomatis (subjek bertukar meja).
+    # {nama meja: subject_id} untuk sesi 1; sesi berikutnya dibuat saat Ganti sesi (operator bertukar meja).
     assignments: dict[str, str]
-    # Hanya boleh berbeda dari ATC_SESSION_MIN di mode uji.
+    # Durasi sesi acuan (tanda di Monitor). Hanya boleh berbeda dari ATC_SESSION_MIN di mode uji.
     session_duration_min: int | None = Field(default=None, gt=0)
+    # Batas pengaman shift (menit). Hanya boleh berbeda dari ATC_SHIFT_MAX_HOURS × 60 di mode uji.
+    max_duration_min: int | None = Field(default=None, gt=0)
     # K1: interval kuesioner uji, mis. {"period_seconds": 20, "reminder_interval_seconds": 5,
     # "close_grace_seconds": 10}. Hanya di mode uji; tanpa ini dipakai protokol 15/2/5/5 menit.
     questionnaire_intervals: dict | None = None
@@ -84,6 +86,7 @@ def create_shift(payload: ShiftCreate, db: Session = Depends(get_db)):
             note=payload.note,
             assignments=payload.assignments,
             session_duration_min=payload.session_duration_min,
+            max_duration_min=payload.max_duration_min,
             questionnaire_intervals=payload.questionnaire_intervals,
         )
     except ShiftError as exc:
@@ -129,7 +132,7 @@ def _reload(shift_id: str) -> ShiftOut:
 
 @router.post("/shifts/{shift_id}/start", response_model=ShiftOut)
 async def start_shift(shift_id: str, lifecycle: Lifecycle = Depends(_lifecycle)):
-    """Start shift: kedua meja mulai merekam. Timer tukar & stop dipasang saat segmen pertama tiba."""
+    """Start shift: kedua meja mulai merekam. Sesi 1 dan auto-stop dipasang saat segmen pertama tiba."""
     try:
         await lifecycle.start(shift_id)
     except ShiftError as exc:
@@ -147,14 +150,19 @@ async def stop_shift(shift_id: str, lifecycle: Lifecycle = Depends(_lifecycle)):
     return await run_in_threadpool(_reload, shift_id)
 
 
-@router.post("/shifts/{shift_id}/handover-done", response_model=ShiftOut)
-async def handover_done(shift_id: str, lifecycle: Lifecycle = Depends(_lifecycle)):
-    """Peneliti menandai operator sudah bertukar meja: sesi 2 dimulai sekarang (idempoten).
+class NextSession(BaseModel):
+    # Sesi yang sedang dilihat peneliti saat menekan tombol (pengaman klik ganda).
+    expected_seq: int = Field(ge=1)
 
-    Bila tidak ditekan, sesi 2 dimulai otomatis setelah ATC_HANDOVER_TIMEOUT_S.
+
+@router.post("/shifts/{shift_id}/next-session", response_model=ShiftOut)
+async def next_session(shift_id: str, payload: NextSession, lifecycle: Lifecycle = Depends(_lifecycle)):
+    """Ganti sesi: kedua operator bertukar meja, sesi berikutnya dimulai sekarang (rekaman jalan terus).
+
+    Idempoten terhadap klik ganda: bila sesi sudah berganti ke `expected_seq + 1`, tidak ada perubahan.
     """
     try:
-        await lifecycle.complete_handover(shift_id)
+        await lifecycle.change_session(shift_id, payload.expected_seq)
     except ShiftError as exc:
         raise _http_error(exc) from exc
     return await run_in_threadpool(_reload, shift_id)

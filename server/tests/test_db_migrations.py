@@ -153,3 +153,95 @@ def test_downgrade_0002_restores_0001_schema(migrated_engine, db_path):
         }
     assert "WHERE status IN ('recording', 'stopping')" in sql["uq_sessions_station_recording"]
     assert "WHERE status IN ('prepared', 'recording', 'stopping')" in sql["uq_sessions_participant_active"]
+
+
+# ---- 0005: sesi fleksibel (24/11) ----------------------------------------------------------
+
+
+def _shift_sql(shift_id: str, status: str) -> str:
+    lock = "1" if status in ("recording", "stopping") else "NULL"
+    return (
+        "INSERT INTO shifts (shift_id, label, status, recording_lock, session_duration_min, sessions_per_shift,"
+        f" test_mode, created_at) VALUES ('{shift_id}', 'L', '{status}', {lock}, 60, 2, 0, '2026-11-20')"
+    )
+
+
+def _at_0004_with_shifts(db_path, shifts: dict[str, str]):
+    """DB pada revisi 0004 dengan shift model lama (sesi 1 + sesi 2 kebalikannya)."""
+    cfg = alembic_config(db_path)
+    command.upgrade(cfg, "0004")
+    engine = make_engine(db_path)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO stations (id, name, label, created_at) VALUES (1, 'meja1', 'Meja 1', '2026-11-20'),"
+                          " (2, 'meja2', 'Meja 2', '2026-11-20')"))
+        conn.execute(text("INSERT INTO subjects (subject_id, created_at) VALUES ('SUB-AAAAAA', '2026-11-20'),"
+                          " ('SUB-BBBBBB', '2026-11-20')"))
+        for shift_id, status in shifts.items():
+            conn.execute(text(_shift_sql(shift_id, status)))
+            started = "'2026-11-20 01:00:00'" if status != "prepared" else "NULL"
+            conn.execute(text(
+                "INSERT INTO shift_assignments (shift_id, seq, station_id, subject_id, starts_at) VALUES"
+                f" ('{shift_id}', 1, 1, 'SUB-AAAAAA', {started}), ('{shift_id}', 1, 2, 'SUB-BBBBBB', {started}),"
+                f" ('{shift_id}', 2, 1, 'SUB-BBBBBB', {started}), ('{shift_id}', 2, 2, 'SUB-AAAAAA', {started})"
+            ))
+    return cfg, engine
+
+
+def test_upgrade_0005_drops_planned_session_2_only_for_prepared_shifts(db_path):
+    cfg, engine = _at_0004_with_shifts(db_path, {"SH-PPPPPPPP": "prepared", "SH-FFFFFFFF": "finalized"})
+    try:
+        # Baris anak yang merujuk `shifts`: tabel induk dibuat ulang tanpa merusak relasinya.
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO session_events (shift_id, type, source, server_ts)"
+                              " VALUES ('SH-FFFFFFFF', 'shift_finalized', 'system', '2026-11-20 03:00:00')"))
+        command.upgrade(cfg, "0005")
+        with engine.connect() as conn:
+            assert conn.execute(text("PRAGMA foreign_key_check")).all() == []
+            assert conn.execute(text("SELECT shift_id FROM session_events")).scalar() == "SH-FFFFFFFF"
+            assert conn.execute(text("PRAGMA foreign_keys")).scalar() == 1  # koneksi aplikasi tetap ON
+        with engine.connect() as conn:
+            seqs = dict(conn.execute(text(
+                "SELECT shift_id, group_concat(seq) FROM (SELECT shift_id, seq FROM shift_assignments ORDER BY seq)"
+                " GROUP BY shift_id")).all())
+            sessions = dict(conn.execute(text("SELECT shift_id, sessions_per_shift FROM shifts")).all())
+            max_dur = conn.execute(text("SELECT max_duration_min FROM shifts")).scalars().all()
+        assert seqs == {"SH-PPPPPPPP": "1,1", "SH-FFFFFFFF": "1,1,2,2"}  # riwayat shift selesai utuh
+        assert sessions == {"SH-PPPPPPPP": 1, "SH-FFFFFFFF": 2}
+        assert max_dur == [None, None]
+        # Sesi ke-3 kini boleh (dulu ditolak CHECK seq BETWEEN 1 AND 2).
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO shift_assignments (shift_id, seq, station_id, subject_id)"
+                              " VALUES ('SH-FFFFFFFF', 3, 1, 'SUB-AAAAAA')"))
+            conn.execute(text("UPDATE shifts SET sessions_per_shift = 3 WHERE shift_id = 'SH-FFFFFFFF'"))
+    finally:
+        engine.dispose()
+
+
+def test_upgrade_0005_refuses_while_recording(db_path):
+    cfg, engine = _at_0004_with_shifts(db_path, {"SH-RRRRRRRR": "recording"})
+    try:
+        with pytest.raises(RuntimeError, match="SH-RRRRRRRR"):
+            command.upgrade(cfg, "0005")
+        with engine.connect() as conn:
+            assert MigrationContext.configure(conn).get_current_revision() == "0004"
+    finally:
+        engine.dispose()
+
+
+def test_downgrade_0005_restores_session_2_and_refuses_more_than_two(db_path):
+    cfg, engine = _at_0004_with_shifts(db_path, {"SH-PPPPPPPP": "prepared"})
+    try:
+        command.upgrade(cfg, "0005")
+        command.downgrade(cfg, "0004")
+        with engine.connect() as conn:
+            plan = conn.execute(text("SELECT seq, station_id, subject_id FROM shift_assignments ORDER BY seq, station_id")).all()
+        assert plan == [(1, 1, "SUB-AAAAAA"), (1, 2, "SUB-BBBBBB"), (2, 1, "SUB-BBBBBB"), (2, 2, "SUB-AAAAAA")]
+
+        command.upgrade(cfg, "0005")
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO shift_assignments (shift_id, seq, station_id, subject_id)"
+                              " VALUES ('SH-PPPPPPPP', 3, 1, 'SUB-AAAAAA')"))
+        with pytest.raises(RuntimeError, match="lebih dari 2 sesi"):
+            command.downgrade(cfg, "0004")
+    finally:
+        engine.dispose()

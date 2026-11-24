@@ -79,7 +79,7 @@ def test_subject_note_validated(admin_client, note):
 # ---- Membuat shift -------------------------------------------------------------
 
 
-def test_create_shift_builds_swapped_second_session(admin_client):
+def test_create_shift_builds_only_session_1(admin_client):
     a, b = new_subject(admin_client), new_subject(admin_client)
     r = new_shift(admin_client, a, b, note="Uji coba")
     assert r.status_code == 201, r.text
@@ -87,15 +87,16 @@ def test_create_shift_builds_swapped_second_session(admin_client):
     assert shift["shift_id"].startswith("SH-")
     assert shift["status"] == "prepared"
     assert shift["session_duration_min"] == 60
-    assert shift["sessions_per_shift"] == 2
-    assert shift["test_mode"] is False
+    assert shift["sessions_per_shift"] == 1 and shift["max_duration_min"] == 480
+    assert shift["test_mode"] is False and shift["current_seq"] is None
     plan = {(x["seq"], x["station"]): x["subject_id"] for x in shift["assignments"]}
-    assert plan == {(1, "meja1"): a, (1, "meja2"): b, (2, "meja1"): b, (2, "meja2"): a}
+    assert plan == {(1, "meja1"): a, (1, "meja2"): b}  # sesi berikutnya dibuat saat Ganti sesi
     assert all(x["starts_at"] is None and x["ends_at"] is None for x in shift["assignments"])
 
     ev = events_of_type("shift_created")[0]
     assert ev.shift_id == shift["shift_id"] and ev.source == "admin"
-    assert ev.payload["assignments"] == {"1": {"meja1": a, "meja2": b}, "2": {"meja1": b, "meja2": a}}
+    assert ev.payload["assignments"] == {"1": {"meja1": a, "meja2": b}}
+    assert ev.payload["max_duration_min"] == 480
 
 
 def test_subject_id_input_is_normalized(admin_client):
@@ -213,7 +214,7 @@ def test_get_shift_and_events(admin_client):
     a, b = new_subject(admin_client), new_subject(admin_client)
     shift_id = new_shift(admin_client, a, b).json()["shift_id"]
     detail = admin_client.get(f"/api/admin/shifts/{shift_id}").json()
-    assert detail["shift_id"] == shift_id and len(detail["assignments"]) == 4
+    assert detail["shift_id"] == shift_id and len(detail["assignments"]) == 2
     events = admin_client.get(f"/api/admin/shifts/{shift_id}/events").json()
     assert [e["type"] for e in events] == ["shift_created"]
 

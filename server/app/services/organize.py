@@ -6,8 +6,9 @@ berhasil, file DIPINDAH (rename di disk yang sama: tanpa menyalin, isi file tida
 
     <recordings>/<YYYY-MM-DD>_<label>/Sesi1/Meja1/meja1_<YYYY-MM-DD>_segmen1.mp4
 
-- Sesi: segmen yang MULAI sebelum akhir sesi 1 (`swap_at`, menit 60) → Sesi1, selainnya → Sesi2.
-  Masa pergantian operator ada di awal segmen pertama Sesi2; waktu persisnya di manifest.
+- Sesi: segmen masuk ke sesi tempat ia MULAI (batas sesi k = akhir sesi k-1, yaitu waktu Ganti sesi;
+  pada shift model lama = `swap_at`). Segmen yang melintasi Ganti sesi tetap utuh di folder sesi
+  awalnya; waktu persis pergantian ada di manifest (event `session_changed`, `assignments`).
 - Nomor segmen urut per sesi per meja menurut waktu mulai; tanggal = tanggal mulai segmen (WIB).
 - Nama & waktu asli tidak hilang: `file_start_at` tetap di database/manifest, dan pemetaan nama
   lama → baru dicatat di event `recording_organized` (ikut manifest).
@@ -50,11 +51,31 @@ def safe_label(label: str) -> str:
 SESSION_BOUNDARY_TOLERANCE = timedelta(seconds=5)
 
 
+def session_boundaries(shift: Shift) -> dict[int, datetime]:
+    """{seq: awal sesi} untuk seq >= 2. Awal sesi k = akhir sesi k-1 (waktu Ganti sesi; shift lama:
+    `swap_at`, sehingga masa pergantian ikut sesi 2), atau mulai sesi k bila akhir itu tidak ada."""
+    ends: dict[int, list[datetime]] = {}
+    starts: dict[int, list[datetime]] = {}
+    for a in shift.assignments:
+        if a.ends_at is not None:
+            ends.setdefault(a.seq, []).append(a.ends_at)
+        if a.starts_at is not None:
+            starts.setdefault(a.seq, []).append(a.starts_at)
+    out = {}
+    for seq in sorted({a.seq for a in shift.assignments if a.seq >= 2}):
+        boundary = min(ends[seq - 1]) if seq - 1 in ends else min(starts.get(seq, []), default=None)
+        if boundary is not None:
+            out[seq] = boundary
+    return out
+
+
 def session_of(shift: Shift, start: datetime) -> int:
     """Sesi sebuah segmen menurut waktu mulainya (dipakai penataan folder dan ringkasan segmen)."""
-    if shift.swap_at is None:
-        return 1
-    return 2 if start >= shift.swap_at - SESSION_BOUNDARY_TOLERANCE else 1
+    seq = 1
+    for k, boundary in sorted(session_boundaries(shift).items()):
+        if start >= boundary - SESSION_BOUNDARY_TOLERANCE:
+            seq = k
+    return seq
 
 
 def target_dir_name(db: Session, settings: Settings, shift: Shift) -> str:

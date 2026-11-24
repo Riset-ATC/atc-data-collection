@@ -8,6 +8,8 @@ export const EVENT_LABEL: Record<string, string> = {
   shift_start_requested: 'Mulai shift diminta',
   shift_start_failed: 'Mulai shift GAGAL',
   recording_started: 'Rekaman terbukti berjalan (jadwal dipasang)',
+  session_changed: 'Ganti sesi — operator bertukar meja',
+  // Shift model lama (sebelum 24/11): pergantian otomatis di menit N.
   handover_started: 'Sesi 1 selesai — masa pergantian operator',
   handover_completed: 'Sesi 2 dimulai',
   stop_requested: 'Penghentian diminta',
@@ -56,6 +58,10 @@ export function eventLabel(e: ShiftEvent): string {
   const base = EVENT_LABEL[e.type] ?? e.type
   const p = e.payload ?? {}
   if (e.type === 'stop_requested') return `${base} (${p.reason === 'manual' ? 'manual' : 'otomatis'})`
+  if (e.type === 'session_changed' && typeof p.to_seq === 'number') {
+    const minutes = typeof p.session_duration_s === 'number' ? ` setelah ${Math.round(p.session_duration_s / 60)} menit` : ''
+    return `${base}: sesi ${p.from_seq} → sesi ${p.to_seq}${minutes}`
+  }
   if (e.type === 'handover_completed' && typeof p.handover_duration_s === 'number') {
     const how = p.source === 'manual' ? 'diklik peneliti' : 'otomatis, batas waktu'
     return `${base} — pergantian ${Math.round(p.handover_duration_s)} dtk (${how})`

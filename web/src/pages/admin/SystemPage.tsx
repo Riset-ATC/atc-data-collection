@@ -66,7 +66,7 @@ export default function SystemPage() {
           </dd>
           <dt>Mode</dt>
           <dd>
-            Sesi {uiConfig.session_min} menit · batas pergantian {uiConfig.handover_timeout_s} dtk
+            Sesi acuan {uiConfig.session_min} menit (Ganti sesi manual) · batas shift {uiConfig.shift_max_hours} jam
             {uiConfig.test_mode && <span className="tag">MODE UJI aktif</span>}
           </dd>
         </dl>

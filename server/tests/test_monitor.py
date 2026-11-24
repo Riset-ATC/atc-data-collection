@@ -72,7 +72,8 @@ def test_ui_config_exposes_shift_settings(monkeypatch):
     from app.main import create_app
 
     monkeypatch.setenv("ATC_TEST_MODE", "true")
-    monkeypatch.setenv("ATC_HANDOVER_TIMEOUT_S", "90")
+    monkeypatch.setenv("ATC_SHIFT_MAX_HOURS", "6")
     get_settings.cache_clear()
     body = TestClient(create_app()).get("/api/ui-config").json()
-    assert body["session_min"] == 60 and body["handover_timeout_s"] == 90 and body["test_mode"] is True
+    assert body["session_min"] == 60 and body["shift_max_hours"] == 6 and body["test_mode"] is True
+    assert "handover_timeout_s" not in body

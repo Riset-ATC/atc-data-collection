@@ -36,7 +36,9 @@ class ShiftOut(BaseModel):
     status: str
     test_mode: bool
     session_duration_min: int
+    # Jumlah sesi yang sudah dibuat (1 saat dibuat, +1 tiap Ganti sesi).
     sessions_per_shift: int
+    max_duration_min: int | None
     created_at: datetime
     start_requested_at: datetime | None
     first_segment_at: datetime | None
@@ -47,16 +49,17 @@ class ShiftOut(BaseModel):
     stop_reason: str | None
     error_message: str | None
     recording_dir: str | None
-    # session_1 | handover (masa pergantian operator) | session_2 | None (belum/tidak merekam)
-    phase: str | None
-    # Batas otomatis masa pergantian (akhir sesi 1 + ATC_HANDOVER_TIMEOUT_S)
-    handover_deadline_at: datetime | None
+    # Nomor sesi yang sedang berjalan; None bila belum mulai/sudah berhenti.
+    current_seq: int | None
+    # Waktu mulai sesi yang sedang berjalan (untuk durasi sesi di Monitor).
+    current_session_started_at: datetime | None
     assignments: list[AssignmentOut]
 
     @classmethod
     def of(cls, shift: Shift) -> ShiftOut:
-        from app.services.lifecycle import handover_deadline, shift_phase  # hindari impor melingkar
+        from app.services.lifecycle import current_seq  # hindari impor melingkar
 
+        seq = current_seq(shift.assignments)
         return cls(
             shift_id=shift.shift_id,
             label=shift.label,
@@ -65,6 +68,7 @@ class ShiftOut(BaseModel):
             test_mode=shift.test_mode,
             session_duration_min=shift.session_duration_min,
             sessions_per_shift=shift.sessions_per_shift,
+            max_duration_min=shift.max_duration_min,
             created_at=shift.created_at,
             start_requested_at=shift.start_requested_at,
             first_segment_at=shift.first_segment_at,
@@ -75,8 +79,10 @@ class ShiftOut(BaseModel):
             stop_reason=shift.stop_reason,
             error_message=shift.error_message,
             recording_dir=shift.recording_dir,
-            phase=shift_phase(shift.assignments),
-            handover_deadline_at=handover_deadline(shift),
+            current_seq=seq,
+            current_session_started_at=min(
+                (a.starts_at for a in shift.assignments if a.seq == seq and a.starts_at), default=None
+            ),
             assignments=[
                 AssignmentOut(
                     seq=a.seq,

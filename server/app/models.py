@@ -54,7 +54,9 @@ SHIFT_ID_RE = re.compile(rf"^SH-{_CROCKFORD_CLASS}{{8}}$")
 SUBJECT_NOTE_MAX = 80
 SHIFT_LABEL_MAX = 48
 SHIFT_NOTE_MAX = 200
-SESSIONS_PER_SHIFT = 2
+# Model shift (sesi fleksibel 24/11): tepat dua meja, dua operator yang bertukar meja tiap
+# "Ganti sesi". Jumlah sesi per shift tidak dibatasi.
+STATIONS_PER_SHIFT = 2
 
 
 class UTCDateTime(TypeDecorator):
@@ -212,7 +214,13 @@ class Station(Base):
 
 
 class Shift(Base):
-    """Satu shift = 2 sesi × `session_duration_min` menit di kedua meja (arsitektur §5, §17.5)."""
+    """Satu shift = dua operator di dua meja, sesi 1..N (arsitektur §5, §17.5; sesi fleksibel 24/11).
+
+    Sesi berganti hanya saat peneliti menekan "Ganti sesi" (kedua operator bertukar meja).
+    `session_duration_min` = durasi sesi acuan (tanda di Monitor, tanpa pergantian otomatis);
+    `max_duration_min` = batas pengaman shift (auto-stop sejak segmen pertama).
+    `swap_at` hanya terisi pada shift model lama (pergantian otomatis di menit N).
+    """
 
     __tablename__ = "shifts"
     __table_args__ = (
@@ -223,7 +231,9 @@ class Shift(Base):
             name="ck_shifts_stop_reason",
         ),
         CheckConstraint("session_duration_min > 0", name="ck_shifts_duration_positive"),
-        CheckConstraint(f"sessions_per_shift = {SESSIONS_PER_SHIFT}", name="ck_shifts_two_sessions"),
+        # `sessions_per_shift` = jumlah sesi yang sudah dibuat (1 saat shift dibuat, +1 tiap Ganti sesi).
+        CheckConstraint("sessions_per_shift >= 1", name="ck_shifts_sessions_positive"),
+        CheckConstraint("max_duration_min IS NULL OR max_duration_min > 0", name="ck_shifts_max_duration_positive"),
         # Maksimal satu shift merekam/menghentikan: `recording_lock` bernilai 1 tepat
         # saat status recording/stopping (selain itu NULL), dan kolomnya unik.
         # `IS NOT NULL` wajib: CHECK yang bernilai NULL dianggap lolos oleh SQL.
@@ -243,7 +253,9 @@ class Shift(Base):
     recording_lock: Mapped[int | None] = mapped_column(Integer)
 
     session_duration_min: Mapped[int] = mapped_column(Integer, nullable=False)
-    sessions_per_shift: Mapped[int] = mapped_column(Integer, nullable=False, default=SESSIONS_PER_SHIFT)
+    sessions_per_shift: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # Batas pengaman shift (menit). NULL hanya pada shift model lama (sebelum migrasi 0005).
+    max_duration_min: Mapped[int | None] = mapped_column(Integer)
     # Shift uji (durasi dipercepat) diberi label agar tidak tercampur data riset.
     test_mode: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
@@ -295,7 +307,7 @@ class ShiftAssignment(Base):
 
     __tablename__ = "shift_assignments"
     __table_args__ = (
-        CheckConstraint(f"seq BETWEEN 1 AND {SESSIONS_PER_SHIFT}", name="ck_shift_assignments_seq"),
+        CheckConstraint("seq >= 1", name="ck_shift_assignments_seq"),
         UniqueConstraint("shift_id", "seq", "station_id", name="uq_shift_assignments_station"),
         UniqueConstraint("shift_id", "seq", "subject_id", name="uq_shift_assignments_subject"),
         Index("ix_shift_assignments_subject", "subject_id"),

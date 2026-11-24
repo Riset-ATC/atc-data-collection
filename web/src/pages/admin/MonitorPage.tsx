@@ -139,10 +139,10 @@ export default function MonitorPage() {
             />
             <p className="muted small">
               {chosen.assignments
-                .filter((a) => a.seq === 1)
+                .filter((a) => a.seq === (chosen.current_seq ?? chosen.sessions_per_shift))
                 .map((a) => `${a.station_label}: ${a.subject_note ? `${a.subject_note} (${a.subject_id})` : a.subject_id}`)
                 .join(' · ')}{' '}
-              — sesi 2 bertukar meja.
+              — tiap Ganti sesi, kedua operator bertukar meja.
             </p>
           </>
         ) : (

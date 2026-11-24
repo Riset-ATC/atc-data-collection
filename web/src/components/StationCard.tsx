@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { StationStatus, TabletRow } from '../lib/api'
-import { formatBytes, formatDateTime } from '../lib/format'
+import { formatBytes, formatDateTime, formatElapsed } from '../lib/format'
 import LiveView from './LiveView'
 import QuestionnaireSummary from './QuestionnaireSummary'
 
@@ -20,15 +20,6 @@ function cardState(s: StationStatus): CardState {
   if (s.stream === null) return 'unknown'
   if (!s.stream.available) return recording ? 'disconnected-recording' : 'no-camera'
   return recording ? 'recording' : 'ready'
-}
-
-function formatElapsed(fromIso: string | null, nowMs: number): string {
-  if (!fromIso) return '—'
-  const total = Math.max(0, Math.floor((nowMs - new Date(fromIso).getTime()) / 1000))
-  const h = Math.floor(total / 3600)
-  const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0')
-  const sec = String(total % 60).padStart(2, '0')
-  return `${h}:${m}:${sec}`
 }
 
 /** Bitrate masuk (kbps) dari selisih inbound_bytes antar-polling. */
@@ -95,9 +86,7 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
       <dl className="kv">
         <dt>Subjek</dt>
         <dd>
-          {cur?.phase === 'handover' ? (
-            <span className="warn">Masa pergantian operator</span>
-          ) : cur?.subject_id ? (
+          {cur?.subject_id ? (
             <>
               <strong>{cur.subject_note || cur.subject_id}</strong>{' '}
               {cur.subject_note && <span className="mono small muted">{cur.subject_id}</span>}{' '}
@@ -150,7 +139,7 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
           {tablet?.questionnaire ? (
             <QuestionnaireSummary p={tablet.questionnaire} serverNow={serverNow} timeZone={timeZone} />
           ) : (
-            <span className="muted">{cur?.phase === 'handover' ? 'Menunggu sesi 2' : 'Tidak ada sesi'}</span>
+            <span className="muted">Tidak ada sesi</span>
           )}
         </dd>
       </dl>

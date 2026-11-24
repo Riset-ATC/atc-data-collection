@@ -8,8 +8,9 @@ Sumber perilaku (dipindah apa adanya; lihat docs/arsitektur_kuesioner.md):
 
 Yang disesuaikan (sisi admin, §18.2):
 - peserta sesi = `shift_assignments`; sesi kuesioner = sesi shift (seq). Sesi MULAI saat
-  penugasan mulai (`starts_at`: segmen pertama / pergantian selesai) dan BERAKHIR saat penugasan
-  berakhir (`ends_at`: akhir sesi 1 / stop). Batas waktu sesi = jadwal akhir sesi shift.
+  penugasan mulai (`starts_at`: segmen pertama / Ganti sesi) dan BERAKHIR saat penugasan
+  berakhir (`ends_at`: Ganti sesi berikutnya / stop). Tiap sesi mendapat baseline baru, lalu
+  jadwal 15 menit dari baseline itu (sesi fleksibel 24/11). Batas waktu sesi = auto-stop shift.
 - tautan tablet terikat ke meja; tidak ada tautan per orang (`#t=`) karena tablet tetap di meja.
 - audit → `session_events`.
 """
@@ -177,9 +178,7 @@ class Ctx:
 
     @property
     def planned_end_at(self) -> datetime | None:
-        """Jadwal akhir sesi: sesi 1 = akhir sesi 1 shift; sesi 2 = auto-stop (setelah sesi 2 mulai)."""
-        if self.assignment.seq == 1:
-            return self.shift.swap_at
+        """Batas akhir terjadwal sesi = auto-stop shift. Akhir sebenarnya ditentukan Ganti sesi (tidak terjadwal)."""
         return self.shift.auto_stop_at if self.assignment.starts_at is not None else None
 
     @property
@@ -536,7 +535,8 @@ def _upcoming(db: Session, station: Station) -> tuple[str | None, dict | None]:
         select(Shift).where(Shift.status.in_((ShiftStatus.RECORDING.value, ShiftStatus.STOPPING.value)))
     ).first()
     if recording is not None:
-        # Masa pergantian: subjek sesi 2 yang akan duduk di meja ini.
+        # Penugasan yang sudah dibuat tetapi belum mulai (tidak terjadi pada model sesi fleksibel,
+        # dipertahankan untuk shift model lama).
         nxt = next((a for a in recording.assignments
                     if a.station_id == station.id and a.starts_at is None and recording.status == "recording"), None)
         if nxt is not None:

@@ -33,10 +33,10 @@ Jalankan setelah C1–C11 siap. Pengujian mode dev dan penerimaan Fedora dibedak
 - [ ] B2. Buat subjek (`subject_id` dibuat sistem) dan shift `prepared` (subjek A → meja 1, B → meja 2); penugasan sesi 2 otomatis kebalikannya.
 - [ ] B3. Shift ditolak bila subjek yang sama dipilih untuk kedua meja, atau subjek tidak terdaftar.
 - [ ] B4. Start shift ditolak bila stream salah satu meja belum tersedia, disk di bawah ambang, atau ada shift lain yang sedang merekam.
-- [ ] B5. Start mencatat waktu server; akhir sesi 1 (menit 60) dihitung dari segmen pertama, bukan klik; auto-stop = awal sesi 2 + 60 menit (sebelum itu tampil sebagai perkiraan).
-- [ ] B6. Uji masa pergantian dengan mode uji (mis. 2 × 1 menit): di menit 1 sesi 1 berakhir (`handover_started`) dan tombol "Pergantian selesai" muncul; klik tombol → sesi 2 mulai pada waktu klik (`handover_completed`, lama pergantian tercatat); ulangi tanpa klik → sesi 2 mulai otomatis setelah `ATC_HANDOVER_TIMEOUT_S`; rekaman **tidak** berhenti.
+- [ ] B5. (Rev. 24/11) Start mencatat waktu server; sesi 1 dimulai dari segmen pertama, bukan klik; auto-stop = segmen pertama + `ATC_SHIFT_MAX_HOURS` (8 jam); tidak ada pergantian otomatis di menit 60 (hanya tanda di Monitor).
+- [ ] B6. (Rev. 24/11) **Ganti sesi**: tekan sebelum menit 60 (mis. menit 57) → sesi 1 berakhir dan sesi 2 mulai pada waktu klik (event `session_changed`), subjek kedua meja tertukar, tablet langsung menampilkan baseline baru; ulangi beberapa kali → sesi 3, 4, … dengan operator bergantian; klik ganda tidak melompati sesi; rekaman **tidak** berhenti; setelah finalisasi folder berisi `Sesi1` … `SesiN`.
 - [ ] B7. Uji auto-stop dengan mode uji (sesi 1 dan sesi 2 sama panjang di manifest), lalu verifikasi sekali dengan durasi penuh (2 × 60 menit + pergantian) sebelum shift riset.
-- [ ] B8. Stop manual lebih awal bekerja (sebelum dan sesudah menit 60), menutup penugasan yang terbuka, dan menyimpan waktu aktual.
+- [ ] B8. Stop manual bekerja di sesi mana pun, menutup penugasan yang terbuka, dan menyimpan waktu aktual.
 - [ ] B9. Tutup/refresh browser admin setelah start: timer tukar, auto-stop, dan rekaman server tetap bekerja.
 - [ ] B10. Request start/stop berulang tidak menduplikasi finalisasi, event, file, atau manifest.
 - [ ] B11. PATCH salah satu meja gagal saat Start: shift dibatalkan, meja yang sempat merekam dihentikan, alasan tampil jelas di UI (arsitektur §17.5).

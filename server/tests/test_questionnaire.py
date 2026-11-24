@@ -49,13 +49,16 @@ def shift(admin_client) -> dict:
 
 
 def begin(shift_id: str, start: datetime, session_minutes: int = 60) -> None:
-    """Simulasikan lifecycle C7: shift merekam, sesi 1 mulai pada `start` (segmen pertama)."""
+    """Simulasikan lifecycle C7: shift merekam, sesi 1 mulai pada `start` (segmen pertama).
+
+    `session_minutes` = batas akhir terjadwal sesi = auto-stop shift (sesi fleksibel 24/11: tidak ada
+    akhir sesi terjadwal selain batas shift; tes ini memakai batas pendek supaya cepat).
+    """
     with Session(get_engine()) as db:
         s = db.get(Shift, shift_id)
         s.status = ShiftStatus.RECORDING.value
         s.first_segment_at = start
-        s.swap_at = start + session_minutes * MIN
-        s.auto_stop_at = s.swap_at + 2 * MIN + session_minutes * MIN
+        s.auto_stop_at = start + session_minutes * MIN
         for a in s.assignments:
             if a.seq == 1:
                 a.starts_at = start
@@ -69,14 +72,13 @@ def end_session(shift_id: str, seq: int, at: datetime) -> None:
         db.commit()
 
 
-def start_session_2(shift_id: str, at: datetime, session_minutes: int = 60) -> None:
+def change_session(shift_id: str, at: datetime) -> None:
+    """Peneliti menekan "Ganti sesi" pada `at` (logika lifecycle yang sama, tanpa MediaMTX)."""
+    from app.services.lifecycle import Lifecycle, current_seq
+
     with Session(get_engine()) as db:
-        s = db.get(Shift, shift_id)
-        for a in s.assignments:
-            if a.seq == 2:
-                a.starts_at = at
-        s.auto_stop_at = at + session_minutes * MIN
-        db.commit()
+        seq = current_seq(list(db.get(Shift, shift_id).assignments))
+    Lifecycle(lambda: None)._change_session(shift_id, seq, at)
 
 
 def tick(now: datetime) -> None:
@@ -492,33 +494,50 @@ def test_10_refresh_restores_in_progress(started):
 
 
 def test_session_1_ends_at_minute_60_and_no_slot_at_or_after_end(started):
-    """Slot yang jatuh tepat di akhir sesi tidak ditawarkan (DEC-23); slot menit 60 bukan milik sesi 1."""
+    """Slot yang jatuh tepat di batas akhir terjadwal (auto-stop shift) tidak ditawarkan (DEC-23)."""
     clock, A = started["clock"], started["a1"]
     complete_current(clock, A, fill=0 * SEC)  # anchor = T0 (submit seketika)
     assert anchor(A) == T0
     run_for(clock, 59 * MIN, 30 * SEC)
     assert status(A, clock.now)["next_due_at_utc"] is None, "jadwal berikutnya (menit 60) = akhir sesi → tidak ada"
-    end_session(started["shift_id"], 1, T0 + 60 * MIN)  # lifecycle: akhir sesi 1
+    end_session(started["shift_id"], 1, T0 + 60 * MIN)  # lifecycle: auto-stop
     run_for(clock, 2 * MIN, 10 * SEC)
     assert [r.slot_index for r in rows(A)] == [1, 2, 3], "tidak ada slot ke-4 (menit 60)"
     assert "questionnaire_session_closed" in event_types()
 
 
 def test_session_2_new_occupant_gets_baseline(started):
+    """Ganti sesi (24/11) sebelum menit 60: sesi baru langsung mendapat baseline baru di tiap meja."""
     clock, A = started["clock"], started["a1"]
     sid = started["shift_id"]
     complete_current(clock, A)
-    end_session(sid, 1, T0 + 60 * MIN)
-    clock.now = T0 + 60 * MIN
+    change = T0 + 57 * MIN + 20 * SEC  # detik 3440, seperti data rekaman asli
+    clock.now = change
+    change_session(sid, change)
     tick(clock.now)
-    start_session_2(sid, T0 + 61 * MIN)  # "Pergantian selesai"
-    clock.now = T0 + 61 * MIN
-    tick(clock.now)
+    assert current(A) is None  # sesi 1 ditutup
     A2 = assignment_id(sid, "meja1", seq=2)
     base = current(A2)
-    assert base.kind == "BASELINE" and base.scheduled_at == T0 + 61 * MIN
+    assert base.kind == "BASELINE" and base.scheduled_at == change and base.status == "DUE"
     with Session(get_engine()) as db:
         assert db.get(ShiftAssignment, A2).subject_id == started["B"]  # meja1 kini subjek B
+    # Jadwal 15 menit sesi 2 dihitung dari baseline sesi 2.
+    complete_current(clock, A2, fill=0 * SEC)
+    assert anchor(A2) == clock.now
+
+
+def test_many_sessions_each_get_their_own_baseline(started):
+    clock, sid = started["clock"], started["shift_id"]
+    for k, minutes in enumerate((15, 30, 45), start=2):
+        clock.now = T0 + minutes * MIN
+        change_session(sid, clock.now)
+        tick(clock.now)
+        for station in ("meja1", "meja2"):
+            base = current(assignment_id(sid, station, seq=k))
+            assert base.kind == "BASELINE" and base.scheduled_at == clock.now
+    with Session(get_engine()) as db:
+        subjects = [db.get(ShiftAssignment, assignment_id(sid, "meja1", seq=k)).subject_id for k in (1, 2, 3, 4)]
+    assert subjects == [started["A"], started["B"], started["A"], started["B"]]
 
 
 def test_occupant_follows_assignments(started):
@@ -527,19 +546,30 @@ def test_occupant_follows_assignments(started):
     with Session(get_engine()) as db:
         meja1 = db.scalars(select(Station).where(Station.name == "meja1")).one()
         assert q.occupant(db, meja1, clock.now).subject_id == started["A"]
-    end_session(sid, 1, T0 + 60 * MIN)
-    with Session(get_engine()) as db:
-        assert q.occupant(db, meja1, T0 + 60 * MIN) is None  # masa pergantian
-        idle = q.idle_status(db, meja1, T0 + 60 * MIN)
-        assert idle["idle"] is True and idle["station"]["assigned_subject_id"] == started["B"]
-        assert idle["upcoming_session"]["shift_seq"] == 2
-    start_session_2(sid, T0 + 61 * MIN)
-    with Session(get_engine()) as db:
-        assert q.occupant(db, meja1, T0 + 61 * MIN).subject_id == started["B"]
+    change_session(sid, T0 + 40 * MIN)
+    with Session(get_engine()) as db:  # tanpa masa pergantian: tablet langsung melayani subjek baru
+        assert q.occupant(db, meja1, T0 + 40 * MIN).subject_id == started["B"]
 
 
-def test_in_grace_occupant_until_session_2_starts(started):
-    """Form IN_PROGRESS sesi 1 tetap bisa disimpan di masa pergantian (grace), sampai sesi 2 mulai."""
+def test_in_progress_form_on_session_change_becomes_incomplete(started):
+    """Form IN_PROGRESS saat Ganti sesi: tablet langsung pindah ke subjek baru; form lama INCOMPLETE setelah grace."""
+    clock, A = started["clock"], started["a1"]
+    a = current(A)
+    call(q.start_assessment, A, a.assessment_id, {}, clock.now)
+    change_session(started["shift_id"], T0 + 30 * MIN)
+    with Session(get_engine()) as db:
+        meja1 = db.scalars(select(Station).where(Station.name == "meja1")).one()
+        assert q.occupant(db, meja1, T0 + 31 * MIN).subject_id == started["B"]
+    tick(T0 + 34 * MIN)
+    with Session(get_engine()) as db:
+        assert db.get(Assessment, a.assessment_id).status == "IN_PROGRESS"  # masih dalam grace 5 menit
+    tick(T0 + 36 * MIN)
+    with Session(get_engine()) as db:
+        assert db.get(Assessment, a.assessment_id).status == "INCOMPLETE"
+
+
+def test_in_grace_occupant_after_stop(started):
+    """Setelah shift dihentikan, form IN_PROGRESS sesi terakhir tetap bisa disimpan selama grace."""
     clock, A = started["clock"], started["a1"]
     a = current(A)
     call(q.start_assessment, A, a.assessment_id, {}, clock.now)
