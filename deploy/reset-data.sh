@@ -15,6 +15,9 @@
 set -euo pipefail
 
 main() {
+# Uji 25/11: `sudo -u atc find` gagal "restore initial working directory" bila dijalankan dari
+# /home/admin (user atc tidak boleh masuk ke sana), lalu skrip berhenti sebelum layanan dinyalakan.
+cd /
 APP=/opt/atc-data-collection
 ENV_FILE=/etc/atc/atc.env
 step() { printf '\n== %s\n' "$*"; }
