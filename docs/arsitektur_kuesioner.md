@@ -189,7 +189,7 @@ Status ditampilkan dengan label Indonesia (mis. `DUE` → "menunggu diisi"). Kod
   - `ringkasan_sesi`: sesi × meja, mulai/selesai/durasi, ditambah baris *Pergantian operator*;
   - `ringkasan_kss_sp7`: satu baris per form;
   - `ringkasan_pvt`: satu baris per percobaan;
-  - `ringkasan_segmen`: per file video, beserta sesi dan subjek di meja itu.
+  - `ringkasan_segmen`: per file video, beserta sesi dan subjek di meja itu. Karena file 15 menit tidak dipotong saat **Ganti sesi**, awal sesi baru bisa berada di file terakhir sesi sebelumnya. File seperti itu ditandai (25/11): kolom `Ganti sesi di detik` (detik sejak awal file; dipisah koma bila lebih dari satu) dan `Keterangan ganti sesi` (mis. `Sesi 2 mulai di 12:20 file (… WIB)`).
   - Ekspor lengkap di atas tetap untuk analisis/model.
 
 ### 7.4 Uji (21/11) **[Fakta]**

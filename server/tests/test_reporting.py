@@ -16,6 +16,7 @@ from app.services import questionnaire as q
 from test_pvt import body as pvt_body
 from test_questionnaire import (  # noqa: F401  (fixture `shift` dipakai lewat nama)
     MIN,
+    SEC,
     T0,
     Clock,
     assignment_id,
@@ -232,6 +233,8 @@ def test_summary_tables_in_wib_with_names(admin_client):
     seg = summary(sid, "ringkasan_segmen")
     assert [r[0] for r in seg[1:]] == ["Sesi 1"] * 4 + ["Sesi 2"], "segmen mulai menit 60 = Sesi 2"
     assert seg[5][2] == "Citra" and seg[1][7] == "15" and seg[1][8] == "170"
+    assert seg[0][-2:] == ["Ganti sesi di detik", "Keterangan ganti sesi"]
+    assert all(r[-2:] == ["", ""] for r in seg[1:]), "Ganti sesi tepat di batas file: tidak ada penanda"
 
     r = admin_client.get(f"/api/admin/shifts/{sid}/summary/ringkasan_sesi.csv")
     assert r.status_code == 200 and r.content.startswith("﻿".encode())
@@ -245,3 +248,34 @@ def test_summary_csv_quotes_semicolons_but_not_commas():
     rows = [{"Nama subjek": "Budi; pagi", "Catatan": "a,b"}]
     assert reporting.to_csv(rows, ";") == 'Nama subjek;Catatan\r\n"Budi; pagi";a,b\r\n'
     assert reporting.to_csv(rows) == 'Nama subjek,Catatan\r\nBudi; pagi,"a,b"\r\n', "ekspor mentah tetap koma"
+
+
+def test_segment_summary_marks_session_change_inside_file(admin_client):
+    """Ganti sesi manual (24/11) jatuh di tengah file 15 menit: file ditandai detik pergantiannya (25/11)."""
+    from sqlalchemy import select
+
+    from app.models import RecordingSegment, SegmentStatus, Station
+    from test_questionnaire import change_session
+
+    a = admin_client.post("/api/admin/subjects", json={"note": "Budi"}).json()["subject_id"]
+    b = admin_client.post("/api/admin/subjects", json={"note": "Citra"}).json()["subject_id"]
+    sid = admin_client.post("/api/admin/shifts", json={"label": "Fleksibel", "assignments": {"meja1": a, "meja2": b}}).json()["shift_id"]
+    begin(sid, T0)
+    first = T0 + 57 * MIN + 20 * SEC      # di dalam file ke-4 (45:00-60:00), detik 740
+    second = T0 + 101 * MIN + 30 * SEC    # di dalam file ke-7 (90:00-105:00), detik 690
+    change_session(sid, first)
+    change_session(sid, second)
+    with Session(get_engine()) as db:
+        st = {s.name: s.id for s in db.scalars(select(Station))}
+        for k in range(8):
+            db.add(RecordingSegment(shift_id=sid, station_id=st["meja1"], file_path=f"{sid}/m1_{k}.mp4",
+                                    status=SegmentStatus.COMPLETE.value, file_start_at=T0 + k * 15 * MIN,
+                                    duration_s=None if k == 7 else 900.0, size_bytes=1))
+        db.commit()
+
+    seg = summary(sid, "ringkasan_segmen")
+    marks = [(r[0], r[-2]) for r in seg[1:]]
+    assert marks == [("Sesi 1", ""), ("Sesi 1", ""), ("Sesi 1", ""), ("Sesi 1", "740"),
+                     ("Sesi 2", ""), ("Sesi 2", ""), ("Sesi 2", "690"), ("Sesi 3", "")]
+    assert seg[4][-1] == "Sesi 2 mulai di 12:20 file (2026-11-21 08:57:20 WIB)"
+    assert seg[7][-1].startswith("Sesi 3 mulai di 11:30 file")

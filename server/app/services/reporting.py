@@ -481,17 +481,46 @@ def _summary_pvt(db: Session, shift: Shift, settings: Settings) -> list[dict]:
     )]
 
 
+def _changes_inside(boundaries: dict[int, datetime], start: datetime, end: datetime | None,
+                    settings: Settings) -> tuple[str, str]:
+    """Ganti sesi yang terjadi DI DALAM satu file (25/11): (detik sejak awal file, keterangan).
+
+    File tidak dipotong saat Ganti sesi, jadi awal sesi baru bisa berada di file terakhir sesi
+    sebelumnya. Batas yang jatuh dalam toleransi awal file tidak dihitung: file itu sudah masuk
+    folder sesi baru (sama dengan aturan `organize.session_of`).
+    """
+    from app.services.organize import SESSION_BOUNDARY_TOLERANCE
+
+    seconds, notes = [], []
+    for seq, at in sorted(boundaries.items()):
+        offset = (at - start).total_seconds()
+        if offset <= SESSION_BOUNDARY_TOLERANCE.total_seconds() or (end is not None and at >= end):
+            continue
+        s = int(offset)
+        seconds.append(str(s))
+        notes.append(f"Sesi {seq} mulai di {s // 60:02d}:{s % 60:02d} file ({_wib(at, settings)} WIB)")
+    return ",".join(seconds), "; ".join(notes)
+
+
 def _summary_segments(db: Session, shift: Shift, settings: Settings) -> list[dict]:
+    from app.services.organize import session_boundaries
+
     seat = {(a.seq, a.station_id): a for a in shift.assignments}
-    rows = []
-    for seg in db.scalars(
+    boundaries = session_boundaries(shift)
+    segments = list(db.scalars(
         select(RecordingSegment).where(RecordingSegment.shift_id == shift.shift_id)
         .order_by(RecordingSegment.file_start_at, RecordingSegment.station_id)
-    ):
+    ))
+    rows = []
+    for i, seg in enumerate(segments):
         start = seg.file_start_at or seg.created_at
         seq = _segment_seq(shift, start)
         a = seat.get((seq, seg.station_id))
         end = start + timedelta(seconds=seg.duration_s) if seg.duration_s is not None else None
+        if end is None:  # durasi belum diketahui: pakai awal file berikutnya di meja yang sama
+            end = next(((s.file_start_at or s.created_at) for s in segments[i + 1:] if s.station_id == seg.station_id),
+                       None)
+        change_s, change_note = _changes_inside(boundaries, start, end, settings)
         rows.append({
             "Sesi": f"Sesi {seq}", "Meja": seg.station.label, "Nama subjek": (a.subject.note or "") if a else "",
             "ID subjek": a.subject_id if a else "", "File": seg.file_path, "Mulai (WIB)": _wib(start, settings),
@@ -499,6 +528,8 @@ def _summary_segments(db: Session, shift: Shift, settings: Settings) -> list[dic
             "Durasi (menit)": round(seg.duration_s / 60, 1) if seg.duration_s is not None else None,
             "Ukuran (MB)": round(seg.size_bytes / 1e6, 1) if seg.size_bytes is not None else None,
             "Status": "selesai" if seg.status == "complete" else "sedang ditulis",
+            "Ganti sesi di detik": change_s,
+            "Keterangan ganti sesi": change_note,
         })
     return rows
 
