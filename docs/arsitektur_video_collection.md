@@ -214,23 +214,35 @@ paths:
 - **Contoh perintah** (nilai final ditentukan setelah verifikasi kamera):
 
   ```
-  ffmpeg -f v4l2 -input_format mjpeg -video_size 848x480 -framerate 30 \
+  ffmpeg -f v4l2 -input_format mjpeg -video_size 1280x720 -framerate 30 \
          -i /dev/v4l/by-path/<port-meja1>-video-index0 \
          -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p \
-         -g 30 -b:v 1500k \
+         -g 30 -b:v 4000k \
          -f rtsp rtsp://localhost:$RTSP_PORT/$MTX_PATH
   ```
 
   - `-tune zerolatency`/`ultrafast` → tanpa B-frame (**[Fakta]** H264 dengan B-frame tidak didukung browser via WebRTC).
   - `-g 30` → keyframe tiap ±1 detik, supaya live view cepat tampil dan segmen terpotong rapi.
-  - Bitrate 1500k hanya titik awal uji; 600k di panduan resmi hanya contoh. Bitrate final dipilih dari uji kualitas wajah/mata.
+  - Bitrate 4000k untuk 720p30 (28/11; sebelumnya 1500k untuk 480p). 600k di panduan resmi hanya contoh.
   - Input MJPEG dipilih untuk mengurangi bandwidth USB (dua kamera di satu controller). Ini harus diverifikasi.
 - **Verifikasi wajib di Fedora sebelum implementasi:**
   1. `v4l2-ctl --list-devices` dan `v4l2-ctl -d <dev> --list-formats-ext`: format (MJPEG/YUYV/H264) dan mode 16:9 yang tersedia (848×480? 854×480? atau harus 1280×720 lalu di-scale).
   2. Kedua kamera berjalan bersamaan tanpa error bandwidth USB.
   3. Kontrol eksposur (`v4l2-ctl --list-ctrls`): pastikan FPS tidak turun di ruangan redup (eksposur otomatis bisa memperpanjang waktu frame).
   4. **AI tracking harus ON [Keputusan].** Aplikasi OBSBOT Center tidak dipasang di server, jadi perlu dicek apakah tracking aktif di Linux dengan setting yang tersimpan di perangkat. Jika tidak, setting diatur sekali lewat laptop tim (Windows/macOS) sebelum kamera dipasang ke server, lalu dicek ulang setelah kamera dicolok ulang/listrik padam.
-- **Resolusi:** 848×480 atau 854×480, mana pun yang didukung kamera **[Keputusan]**.
+- **Resolusi:** **1280×720 @ 30 fps, 4000k [Keputusan 28/11]** (sebelumnya 848×480 @ 1500k).
+  - **[Fakta — benchmark lewat platform, 27/11]** 2 kamera (DV20, Rexus SW-10), auto-exposure, 10 menit per resolusi. FPS dihitung dari timestamp tiap frame di file rekaman:
+
+    | | 720p30 (8000k) | 1080p30 (16000k) |
+    |---|---|---|
+    | FPS terekam (kedua kamera) | 30,00 (100% detik ≥ 29) | 30,00 (100% detik ≥ 29) |
+    | CPU total server (16 thread) | rata-rata 6,6%, maks 7,3% | rata-rata 11,9%, maks 17,2% |
+    | Encode per kamera | ±43% satu core | ±91% satu core |
+    | MediaMTX + API + Caddy | 0,8% | 0,7% |
+    | Suhu CPU maks | 50 °C | 68 °C |
+
+  - **FPS bergantung cahaya, bukan CPU:** uji singkat di cahaya lebih redup hanya 10–21 fps (auto-exposure memperpanjang waktu frame). Cek di kondisi cahaya ATC.
+  - Uji 1080p menemukan bug pool koneksi database di API (bukan beban CPU); diperbaiki 28/11.
 - **Konsekuensi AI tracking ON [Usulan — dicatat untuk tim ML]:**
   - posisi dan ukuran wajah dalam frame berubah-ubah (kamera bergerak), dan ini menjadi karakteristik dataset;
   - gerakan gimbal bisa menimbulkan motion blur sesaat, yang dinilai saat uji kualitas.

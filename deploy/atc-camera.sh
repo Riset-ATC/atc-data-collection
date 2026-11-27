@@ -7,10 +7,10 @@
 # diisi manual di /etc/atc/cameras.env. Pengaturan lain di /etc/atc/cameras.env (contoh: deploy/cameras.env.example):
 #   ATC_CAM_<MEJA>          perangkat stabil, mis. /dev/v4l/by-path/...-video-index0
 #   ATC_CAM_INPUT_FORMAT    format dari kamera (default mjpeg)
-#   ATC_CAM_CAPTURE_SIZE    mode yang diminta dari kamera (default 848x480)
+#   ATC_CAM_CAPTURE_SIZE    mode yang diminta dari kamera (default 1280x720; keputusan 28/11)
 #   ATC_CAM_OUTPUT_SIZE     ukuran akhir; bila beda dari capture, di-scale (default = capture)
 #   ATC_CAM_FRAMERATE       default 30
-#   ATC_CAM_BITRATE         default 1500k (titik awal uji; final dari uji kualitas wajah/mata)
+#   ATC_CAM_BITRATE         default 4000k (720p30; benchmark 27/11: 2 kamera 30 fps penuh, CPU ±7% server)
 # Nilai final ditentukan setelah verifikasi kamera di server (arsitektur §6, "Verifikasi wajib").
 set -euo pipefail
 
@@ -32,10 +32,10 @@ fi
 var="ATC_CAM_${MEJA^^}"
 DEVICE="${!var:-}"
 INPUT_FORMAT="${ATC_CAM_INPUT_FORMAT:-mjpeg}"
-CAPTURE_SIZE="${ATC_CAM_CAPTURE_SIZE:-848x480}"
+CAPTURE_SIZE="${ATC_CAM_CAPTURE_SIZE:-1280x720}"
 OUTPUT_SIZE="${ATC_CAM_OUTPUT_SIZE:-$CAPTURE_SIZE}"
 FRAMERATE="${ATC_CAM_FRAMERATE:-30}"
-BITRATE="${ATC_CAM_BITRATE:-1500k}"
+BITRATE="${ATC_CAM_BITRATE:-4000k}"
 
 if [[ -z "$DEVICE" ]]; then
   echo "atc-camera: kamera $MEJA belum dipilih (dashboard: Sistem → Kamera per meja)" >&2
