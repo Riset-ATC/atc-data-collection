@@ -14,11 +14,11 @@ import time
 from collections import deque
 from threading import Lock
 
-from fastapi import Depends, HTTPException, Request, Response, status
+from fastapi import HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.db import get_db
+from app.db import get_engine
 from app.models import AdminAccount
 from app.security import (
     AuthConfigError,
@@ -85,8 +85,14 @@ _UNAUTHORIZED = HTTPException(
 )
 
 
-def require_admin(request: Request, db: Session = Depends(get_db)) -> AdminAccount:
-    """Dependency untuk semua endpoint admin."""
+def require_admin(request: Request) -> AdminAccount:
+    """Dependency untuk semua endpoint admin.
+
+    Akun dibaca dengan sesi database PENDEK yang ditutup sebelum endpoint berjalan (uji 27/11).
+    Dulu dependency ini memakai `get_db`, yang menahan satu koneksi sampai respons selesai; endpoint
+    yang membuka sesi sendiri lalu butuh koneksi KEDUA. Saat ±15 request dashboard datang bersamaan,
+    semua memegang koneksi pertama dan menunggu koneksi kedua: pool (5+10) habis dan API macet.
+    """
     settings = get_settings()
     ensure_auth_configured(settings)
     principal = read_token(
@@ -96,7 +102,10 @@ def require_admin(request: Request, db: Session = Depends(get_db)) -> AdminAccou
     )
     if principal is None or principal.role != ADMIN_ROLE:
         raise _UNAUTHORIZED
-    account = get_admin_account(db)
+    with Session(get_engine()) as db:
+        account = get_admin_account(db)
+        if account is not None:
+            db.expunge(account)  # kolom sudah dimuat; objek tetap bisa dibaca setelah sesi ditutup
     # Akun dihapus, username diganti, atau sandi diganti -> token lama tidak berlaku.
     if account is None or admin_principal(account) != principal:
         raise _UNAUTHORIZED
