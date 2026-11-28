@@ -7,6 +7,24 @@ import QuestionnaireSummary from './QuestionnaireSummary'
 
 type CardState = 'no-camera' | 'ready' | 'recording' | 'disconnected-recording' | 'unknown'
 
+// Live view yang diputar per meja (28/11). 4 stream 720p sekaligus membuat browser tersendat, jadi
+// bawaannya hanya kamera wajah. Pilihan disimpan per meja di browser ini. Rekaman tidak terpengaruh.
+type ViewChoice = 'wajah' | 'atas' | 'keduanya'
+const VIEW_LABEL: Record<ViewChoice, string> = { wajah: 'Wajah', atas: 'Atas', keduanya: 'Keduanya' }
+
+function useViewChoice(station: string): [ViewChoice, (v: ViewChoice) => void] {
+  const key = `atc.liveview.${station}`
+  const [choice, setChoice] = useState<ViewChoice>(() => {
+    const saved = localStorage.getItem(key)
+    return saved === 'atas' || saved === 'keduanya' ? saved : 'wajah'
+  })
+  const set = (v: ViewChoice) => {
+    localStorage.setItem(key, v)
+    setChoice(v)
+  }
+  return [choice, set]
+}
+
 const STATE_LABEL: Record<CardState, string> = {
   'no-camera': 'Kamera tidak terhubung',
   ready: 'Siap',
@@ -59,6 +77,9 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
   const cur = station.current
   const rec = station.recording
   const top = station.top
+  const [view, setView] = useViewChoice(station.name)
+  const showFace = !top || view !== 'atas'
+  const showTop = !!top && view !== 'wajah'
   const topMissing = top != null && top.stream != null && !top.stream.available
 
   return (
@@ -73,9 +94,20 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
         </span>
       </div>
 
+      {top && (
+        <div className="view-picker" role="group" aria-label="Live view yang diputar">
+          {(Object.keys(VIEW_LABEL) as ViewChoice[]).map((v) => (
+            <button key={v} type="button" className={view === v ? 'active' : ''} aria-pressed={view === v}
+              onClick={() => setView(v)}>
+              {VIEW_LABEL[v]}
+            </button>
+          ))}
+          <span className="muted small">hanya tampilan; semua kamera tetap merekam</span>
+        </div>
+      )}
       <div className="station-views">
-        <LiveView path={station.name} title={`Wajah (${station.name})`} />
-        {top && <LiveView path={top.path} title={`Atas (${top.path})`} mic={false} />}
+        {showFace && <LiveView path={station.name} title={`Wajah (${station.name})`} />}
+        {showTop && top && <LiveView path={top.path} title={`Atas (${top.path})`} mic={false} />}
       </div>
 
       {state === 'disconnected-recording' && (

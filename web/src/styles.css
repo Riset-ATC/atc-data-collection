@@ -401,6 +401,28 @@ ul.plain {
   border-color: var(--rec);
 }
 
+/* Pilih live view per meja (28/11): Wajah / Atas / Keduanya. */
+.view-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.view-picker button {
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  padding: 4px 12px;
+}
+
+.view-picker button.active {
+  background: #1f6feb;
+  color: #fff;
+  border-color: #1f6feb;
+}
+
 /* Kamera wajah (atas) + kamera atas (bawah) per meja (28/11): ditumpuk agar tiap live view selebar kartu. */
 .station-views {
   display: grid;
