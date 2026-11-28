@@ -172,7 +172,7 @@ if free_start is not None:
             color=INK2, fontsize=8, va="bottom")
 ax.set_ylabel("GB")
 ax.set_title("Penyimpanan rekaman shift ini dan proyeksinya")
-ax.legend(frameon=False, loc="upper left", fontsize=8)
+ax.legend(frameon=False, loc="center left", fontsize=8)
 finish(fig, ax, "grafik_disk.png", "Penyimpanan")
 
 # ---- grafik audio --------------------------------------------------------------------
@@ -255,7 +255,18 @@ log_lines = (RUN / "log_mediamtx.txt").read_text(encoding="utf-8", errors="repla
 cam_msgs = [line for line in log_lines if "atc-camera:" in line and "belum dipilih" not in line]
 kern = (RUN / "log_kernel.txt").read_text(encoding="utf-8", errors="replace").splitlines() \
     if (RUN / "log_kernel.txt").exists() else []
-usb_err = [line for line in kern if "usb" in line.lower() and any(k in line.lower() for k in ("error", "reset", "disconnect", "bandwidth"))]
+def during_recording(line: str) -> bool:
+    """Hanya log selama rekaman (kamera dicabut setelah shift selesai bukan masalah)."""
+    try:
+        at = datetime.fromisoformat(line.split(" ", 1)[0])
+    except ValueError:
+        return True
+    return (start_utc is None or at >= start_utc) and (stop_utc is None or at <= stop_utc + timedelta(seconds=30))
+
+
+usb_err = [line for line in kern if during_recording(line) and "usb" in line.lower()
+           and any(k in line.lower() for k in ("error", "reset", "disconnect", "bandwidth"))]
+cam_msgs = [line for line in cam_msgs if during_recording(line)]
 checks.append(("Log kamera & USB", not cam_msgs and not usb_err,
                f"{len(cam_msgs)} pesan atc-camera (mis. mic gagal/kamera tercabut), {len(usb_err)} pesan USB error/reset/putus"))
 
