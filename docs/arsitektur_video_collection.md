@@ -243,6 +243,14 @@ paths:
 
   - **FPS bergantung cahaya, bukan CPU:** uji singkat di cahaya lebih redup hanya 10–21 fps (auto-exposure memperpanjang waktu frame). Cek di kondisi cahaya ATC.
   - Uji 1080p menemukan bug pool koneksi database di API (bukan beban CPU); diperbaiki 28/11.
+- **Suara [Keputusan 28/11]:** mic bawaan kamera ikut terekam **di file video yang sama**, tanpa file atau socket terpisah.
+  - FFmpeg `atc-camera.sh` menambah input ALSA dari perangkat USB yang sama dengan kamera terpilih (dicari lewat sysfs), lalu meng-encode ke **Opus mono 48 kHz 64k**. MediaMTX merekam semua track ke fMP4.
+  - Opus dipilih karena WebRTC hanya menerima Opus.
+  - Sinkronisasi: `-ts mono2abs` (timestamp frame kamera disamakan dengan jam ALSA) dan `aresample=async`.
+  - Bila mic tidak ada atau gagal dibuka, kamera merekam video saja (`ATC_CAM_AUDIO=auto|off`).
+  - Live view tetap bisu; Monitor hanya menampilkan **level mic** (WebAudio, tanpa diputar), supaya suara speaker tidak masuk ke mic kamera.
+  - **[Fakta, uji server 28/11]** DV20 dan Rexus punya mic mono 48 kHz. Hasilnya satu file berisi h264 + opus, dan FPS dengan maupun tanpa audio identik (256 frame per 12 dtk pada cahaya saat itu).
+  - MP4+Opus diputar dengan VLC, Chrome, atau FFmpeg/Python. Pemutar bawaan Windows bisa jadi tidak mendukung.
 - **Konsekuensi AI tracking ON [Usulan — dicatat untuk tim ML]:**
   - posisi dan ukuran wajah dalam frame berubah-ubah (kamera bergerak), dan ini menjadi karakteristik dataset;
   - gerakan gimbal bisa menimbulkan motion blur sesaat, yang dinilai saat uji kualitas.

@@ -31,6 +31,8 @@ if ! id atc >/dev/null 2>&1; then
   sudo useradd --system --home-dir /var/lib/atc --shell /usr/sbin/nologin atc
 fi
 sudo usermod -aG video atc
+# Mic bawaan kamera (28/11): /dev/snd/* milik grup audio.
+sudo usermod -aG audio atc
 
 step "Direktori data & konfigurasi"
 sudo install -d -m 750 -o atc -g atc /var/lib/atc /var/lib/atc/data /var/lib/atc/recordings

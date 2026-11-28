@@ -129,7 +129,16 @@ Alamat yang dipakai:
    - Pilihan dikunci selama shift merekam. Satu kamera tidak bisa dipakai dua meja.
    - Kamera identik hanya bisa dibedakan dari **port USB**-nya, jadi label fisik port sangat penting.
 3. Mode kamera (sekali, setelah verifikasi): cek `v4l2-ctl -d <perangkat> --list-formats-ext`, lalu sesuaikan `ATC_CAM_INPUT_FORMAT`, `ATC_CAM_CAPTURE_SIZE`, `ATC_CAM_OUTPUT_SIZE`, `ATC_CAM_FRAMERATE`, `ATC_CAM_BITRATE` di `/etc/atc/cameras.env`, lalu `sudo systemctl restart atc-mediamtx`.
-4. Verifikasi wajib dari arsitektur §6: mode 16:9 ±480p, dua kamera bersamaan tanpa error bandwidth USB, eksposur di ruang redup, dan AI tracking aktif.
+4. Verifikasi wajib dari arsitektur §6: mode 16:9 720p (keputusan 28/11), dua kamera bersamaan tanpa error bandwidth USB, eksposur di ruang redup, dan AI tracking aktif.
+5. **Suara (28/11):** mic bawaan kamera ikut terekam di file video yang sama (Opus). Sekali saja, dijalankan pemilik server:
+   ```
+   sudo usermod -aG audio atc
+   sudo systemctl restart atc-mediamtx
+   ```
+   - Cek di **Sistem → Kamera per meja**: kolom stream menampilkan `H264 + Opus`. Di Monitor, bar level mic di bawah live view bergerak saat ada suara. Suara tidak diputar di browser, untuk mencegah gema masuk ke rekaman.
+   - Tanpa grup `audio` atau tanpa mic, kamera tetap merekam **video saja**. Alasannya tercatat di `journalctl -u atc-mediamtx` (`atc-camera: … rekam video saja`).
+   - Mematikan suara: `ATC_CAM_AUDIO=off` di `/etc/atc/cameras.env`, lalu restart `atc-mediamtx`.
+   - Kejernihan suara dicek dengan mendengarkan potongan rekaman (headphone, di luar ruang rekam).
 
 ## 7. Update rutin
 
