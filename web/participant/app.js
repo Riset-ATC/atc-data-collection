@@ -154,7 +154,16 @@
 
   function renderBanner() {
     const r = status.reminder;
-    const st = status.current && status.current.status;
+    const cur = status.current;
+    const st = cur && cur.status;
+    // Kuesioner berkala yang baru jatuh tempo (28/11): banner langsung tampil bersama getar, tidak
+    // menunggu pengingat 2 menit. Baseline tetap tanpa banner; yang ditunda menunggu pengingatnya.
+    if (!r && cur && cur.kind === 'PERIODIC' && st === 'DUE') {
+      els.banner.hidden = false;
+      els.banner.textContent = `${kindLabel(cur)} sudah tersedia sejak ${wib(cur.scheduled_at_utc)}. `
+        + 'Isi saat aman, atau pilih "Tunda" bila sedang bertugas.';
+      return;
+    }
     if (!r || (st !== 'DUE' && st !== 'DEFERRED')) {
       els.banner.hidden = true;
       return;
