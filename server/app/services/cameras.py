@@ -1,4 +1,6 @@
-"""Pilih kamera per meja dari dashboard (C9).
+"""Pilih kamera per meja dari dashboard (C9; kamera atas 28/11).
+
+Tiap meja punya dua pilihan: kamera wajah (path `meja1`) dan kamera atas (path `meja1_atas`).
 
 Kamera tercolok di SERVER, sedangkan dashboard dibuka dari laptop lain, jadi daftar kamera dibaca
 server (bukan `navigator.mediaDevices` di browser seperti multimodal):
@@ -83,7 +85,7 @@ def list_devices(settings: Settings) -> list[CameraDevice]:
 
 
 def read_assignments(settings: Settings) -> dict[str, str]:
-    """{meja: path} dari file pilihan dashboard."""
+    """{path kamera (meja1 / meja1_atas): perangkat} dari file pilihan dashboard."""
     path = settings.camera_devices_file
     if not path.is_file():
         return {}
@@ -107,7 +109,14 @@ def _write_assignments(settings: Settings, assignments: dict[str, str]) -> None:
     os.replace(tmp, path)  # atomik: atc-camera.sh tidak pernah membaca file setengah jadi
 
 
+def camera_label(labels: dict[str, str], settings: Settings, path: str) -> str:
+    """"Meja 1 · Wajah" / "Meja 1 · Atas"."""
+    station, camera = settings.path_info(path)
+    return f"{labels.get(station, station)} · {camera.capitalize()}"
+
+
 def status(db: Session, settings: Settings) -> dict:
+    labels = {s.name: s.label for s in sync_stations(db, settings.stations)}
     devices = list_devices(settings)
     assignments = read_assignments(settings)
     detected = {d.path for d in devices}
@@ -115,14 +124,17 @@ def status(db: Session, settings: Settings) -> dict:
     return {
         "supported": settings.v4l_by_path_dir.is_dir(),
         "devices": [d.as_dict() for d in devices],
+        # Satu baris per kamera (`station` = path MediaMTX, nama lama dipertahankan untuk API).
         "stations": [
             {
-                "station": s.name,
-                "label": s.label,
-                "device": assignments.get(s.name),
-                "device_detected": assignments.get(s.name) in detected,
+                "station": path,
+                "label": camera_label(labels, settings, path),
+                "station_name": settings.path_info(path)[0],
+                "camera": settings.path_info(path)[1],
+                "device": assignments.get(path),
+                "device_detected": assignments.get(path) in detected,
             }
-            for s in sync_stations(db, settings.stations)
+            for path in settings.camera_paths
         ],
         "locked_by_shift": shift.shift_id if shift else None,
     }
@@ -157,9 +169,12 @@ def restart_station_capture(station: str, proc_dir: Path = Path("/proc")) -> int
 
 
 def assign(db: Session, settings: Settings, station: str, device: str | None) -> dict:
+    """`station` = path kamera (meja1 = wajah, meja1_atas = atas)."""
     stations = {s.name: s for s in sync_stations(db, settings.stations)}
-    if station not in stations:
-        raise CameraError(404, f"Meja {station} tidak dikenal")
+    info = settings.path_info(station)
+    if info is None or info[0] not in stations:
+        raise CameraError(404, f"Kamera {station} tidak dikenal")
+    labels = {name: s.label for name, s in stations.items()}
     shift = recording_shift(db)
     if shift is not None:
         raise CameraError(409, f"Shift {shift.shift_id} sedang merekam; kamera tidak bisa diganti sampai shift selesai")
@@ -170,13 +185,14 @@ def assign(db: Session, settings: Settings, station: str, device: str | None) ->
             raise CameraError(422, "Kamera tidak terdeteksi server. Muat ulang daftar kamera.")
         other = next((s for s, d in assignments.items() if d == device and s != station), None)
         if other:
-            raise CameraError(409, f"Kamera ini sudah dipakai {stations[other].label if other in stations else other}")
+            used_by = camera_label(labels, settings, other) if settings.path_info(other) else other
+            raise CameraError(409, f"Kamera ini sudah dipakai {used_by}")
         assignments[station] = device
     else:
         assignments.pop(station, None)
     _write_assignments(settings, assignments)
-    record_event(db, type="camera_assigned", source=EventSource.ADMIN, station_id=stations[station].id,
-                 payload={"station": station, "device": device})
+    record_event(db, type="camera_assigned", source=EventSource.ADMIN, station_id=stations[info[0]].id,
+                 payload={"station": info[0], "path": station, "camera": info[1], "device": device})
     db.commit()
     restarted = restart_station_capture(station)
     return {**status(db, settings), "restarted_processes": restarted}

@@ -6,8 +6,8 @@ Prinsip:
   muncul di log server, bukan diabaikan diam-diam.
 - **Idempoten.** Hook yang terkirim ulang tidak menggandakan segmen atau event:
   `recording_segments.file_path` unik, dan status `complete` tidak ditimpa.
-- Shift dibaca dari path segmen (`<ATC_RECORDINGS_DIR>/<shift_id>/<meja>_<waktu>.mp4`),
-  meja dari `MTX_PATH`. Cara ini lebih andal daripada menebak dari meja saja.
+- Shift dibaca dari path segmen (`<ATC_RECORDINGS_DIR>/<shift_id>/<path>_<waktu>.mp4`),
+  meja + kamera dari `MTX_PATH` (`meja1` = wajah, `meja1_atas` = atas; 28/11).
 - Segmen pertama shift yang sedang merekam memasang jadwal tukar & stop (C7, `lifecycle`).
 """
 
@@ -27,6 +27,7 @@ from app.config import REPO_ROOT, Settings
 from app.models import (
     RECORDING_STATUSES,
     SHIFT_ID_RE,
+    Camera,
     EventSource,
     RecordingSegment,
     SegmentStatus,
@@ -127,53 +128,71 @@ def station_by_name(db: Session, settings: Settings, name: str) -> Station:
     return stations[name]
 
 
+@dataclass(frozen=True)
+class CameraPath:
+    path: str  # nama path MediaMTX, mis. meja1_atas
+    station: Station
+    camera: str  # Camera.WAJAH / Camera.ATAS
+
+
+def camera_by_path(db: Session, settings: Settings, path: str) -> CameraPath:
+    info = settings.path_info(path)
+    if info is None:
+        raise HookInvalid(f"Path {path!r} bukan kamera meja yang dikenal (ATC_STATIONS/ATC_TOP_CAMERAS)")
+    station_name, camera = info
+    return CameraPath(path=path, station=station_by_name(db, settings, station_name), camera=camera)
+
+
 def recording_shift(db: Session) -> Shift | None:
     """Shift yang sedang merekam/menghentikan (maksimal satu, dijamin database)."""
     return db.scalars(select(Shift).where(Shift.status.in_([s.value for s in RECORDING_STATUSES]))).first()
 
 
-def handle_stream_state(db: Session, settings: Settings, station_name: str, available: bool) -> None:
-    station = station_by_name(db, settings, station_name)
+def handle_stream_state(db: Session, settings: Settings, path: str, available: bool) -> None:
+    cam = camera_by_path(db, settings, path)
     shift = recording_shift(db)
     record_event(
         db,
         type="stream_available" if available else "stream_unavailable",
         source=EventSource.MEDIAMTX,
         shift_id=shift.shift_id if shift else None,
-        station_id=station.id,
-        payload={"path": station_name},
+        station_id=cam.station.id,
+        payload={"path": path, "camera": cam.camera},
     )
     db.commit()
     if not available and shift is not None:
-        logger.warning("Stream %s terputus saat shift %s merekam", station_name, shift.shift_id)
+        # Kamera atas opsional: putusnya tidak menghentikan shift, cukup tercatat.
+        log = logger.warning if cam.camera == Camera.WAJAH else logger.info
+        log("Stream %s terputus saat shift %s merekam", path, shift.shift_id)
 
 
-def _unmapped(db: Session, station: Station, segment_path: str, ref: SegmentRef, stage: str, reason: str) -> None:
+def _unmapped(db: Session, cam: CameraPath, segment_path: str, ref: SegmentRef, stage: str, reason: str) -> None:
     logger.error("Segmen tidak terpetakan (%s, %s): %s — file tetap di disk", stage, reason, segment_path)
     record_event(
         db,
         type="segment_unmapped",
         source=EventSource.MEDIAMTX,
-        station_id=station.id,
-        payload={"stage": stage, "reason": reason, "segment_path": segment_path, "rel_path": ref.rel_path},
+        station_id=cam.station.id,
+        payload={"stage": stage, "reason": reason, "path": cam.path, "segment_path": segment_path,
+                 "rel_path": ref.rel_path},
     )
     db.commit()
 
 
-def _map_segment(db: Session, settings: Settings, station: Station, segment_path: str, stage: str):
-    ref = resolve_segment(settings, station.name, segment_path)
+def _map_segment(db: Session, settings: Settings, cam: CameraPath, segment_path: str, stage: str):
+    ref = resolve_segment(settings, cam.path, segment_path)
     if ref.rel_path is None:
-        _unmapped(db, station, segment_path, ref, stage, "di luar ATC_RECORDINGS_DIR")
+        _unmapped(db, cam, segment_path, ref, stage, "di luar ATC_RECORDINGS_DIR")
         return ref, None
     shift = db.get(Shift, ref.shift_id) if ref.shift_id else None
     if shift is None:
-        _unmapped(db, station, segment_path, ref, stage, "folder bukan shift yang terdaftar")
+        _unmapped(db, cam, segment_path, ref, stage, "folder bukan shift yang terdaftar")
         return ref, None
     return ref, shift
 
 
-def _segment_payload(ref: SegmentRef, shift: Shift) -> dict:
-    payload = {"file_path": ref.rel_path, "file_name": ref.file_name}
+def _segment_payload(ref: SegmentRef, shift: Shift, cam: CameraPath) -> dict:
+    payload = {"file_path": ref.rel_path, "file_name": ref.file_name, "camera": cam.camera}
     if ref.file_start_at is not None:
         payload["file_start_at"] = ref.file_start_at.isoformat()
     warnings = []
@@ -190,11 +209,12 @@ def _existing_segment(db: Session, rel_path: str) -> RecordingSegment | None:
     return db.scalars(select(RecordingSegment).where(RecordingSegment.file_path == rel_path)).first()
 
 
-def _insert_segment(db: Session, ref: SegmentRef, shift: Shift, station: Station, event_type: str) -> RecordingSegment | None:
+def _insert_segment(db: Session, ref: SegmentRef, shift: Shift, cam: CameraPath, event_type: str) -> RecordingSegment | None:
     """Tambah segmen + event dalam satu commit. None bila hook kembar sudah menambahkannya."""
     segment = RecordingSegment(
         shift_id=shift.shift_id,
-        station_id=station.id,
+        station_id=cam.station.id,
+        camera=cam.camera,
         file_path=ref.rel_path,
         status=SegmentStatus.WRITING.value,
         file_start_at=ref.file_start_at,
@@ -205,8 +225,8 @@ def _insert_segment(db: Session, ref: SegmentRef, shift: Shift, station: Station
         type=event_type,
         source=EventSource.MEDIAMTX,
         shift_id=shift.shift_id,
-        station_id=station.id,
-        payload=_segment_payload(ref, shift),
+        station_id=cam.station.id,
+        payload=_segment_payload(ref, shift, cam),
     )
     try:
         db.commit()
@@ -216,36 +236,41 @@ def _insert_segment(db: Session, ref: SegmentRef, shift: Shift, station: Station
     return segment
 
 
-def handle_segment_create(db: Session, settings: Settings, station_name: str, segment_path: str) -> None:
-    station = station_by_name(db, settings, station_name)
-    ref, shift = _map_segment(db, settings, station, segment_path, "create")
+def handle_segment_create(db: Session, settings: Settings, path: str, segment_path: str) -> None:
+    cam = camera_by_path(db, settings, path)
+    ref, shift = _map_segment(db, settings, cam, segment_path, "create")
     if shift is None or _existing_segment(db, ref.rel_path) is not None:
         return
-    segment = _insert_segment(db, ref, shift, station, "segment_created")
+    segment = _insert_segment(db, ref, shift, cam, "segment_created")
     if segment is not None:
         _start_timers(db, shift, segment)
 
 
 def _start_timers(db: Session, shift: Shift, segment: RecordingSegment) -> None:
-    """Segmen pertama shift yang merekam memasang jadwal tukar & stop (C7)."""
+    """Segmen pertama KAMERA WAJAH shift yang merekam memasang jadwal sesi & stop (C7).
+
+    Kamera atas opsional dan bisa menyala belakangan, jadi tidak dipakai sebagai patokan.
+    """
     from app.services.lifecycle import mark_first_segment  # hindari impor melingkar
 
+    if segment.camera != Camera.WAJAH.value:
+        return
     at = segment.file_start_at or segment.created_at
     if mark_first_segment(db, shift, at, source="hook_segment_create"):
         db.commit()
 
 
 def handle_segment_complete(
-    db: Session, settings: Settings, station_name: str, segment_path: str, duration: str | None
+    db: Session, settings: Settings, path: str, segment_path: str, duration: str | None
 ) -> None:
-    station = station_by_name(db, settings, station_name)
-    ref, shift = _map_segment(db, settings, station, segment_path, "complete")
+    cam = camera_by_path(db, settings, path)
+    ref, shift = _map_segment(db, settings, cam, segment_path, "complete")
     if shift is None:
         return
     segment = _existing_segment(db, ref.rel_path)
     if segment is None:
         # Hook create terlewat (mis. FastAPI sedang restart): segmen tetap dicatat.
-        _insert_segment(db, ref, shift, station, "segment_created_late")
+        _insert_segment(db, ref, shift, cam, "segment_created_late")
         segment = _existing_segment(db, ref.rel_path)
         if segment is not None:
             _start_timers(db, shift, segment)
@@ -261,7 +286,7 @@ def handle_segment_complete(
     segment.completed_at = utc_now()
     segment.duration_s = parse_go_duration(duration)
     segment.size_bytes = size
-    payload = _segment_payload(ref, shift) | {"duration_s": segment.duration_s, "size_bytes": size}
+    payload = _segment_payload(ref, shift, cam) | {"duration_s": segment.duration_s, "size_bytes": size}
     if size is None:
         payload.setdefault("warnings", []).append("file tidak ditemukan saat segmen selesai")
     record_event(
@@ -269,7 +294,7 @@ def handle_segment_complete(
         type="segment_completed",
         source=EventSource.MEDIAMTX,
         shift_id=shift.shift_id,
-        station_id=station.id,
+        station_id=cam.station.id,
         payload=payload,
     )
     db.commit()

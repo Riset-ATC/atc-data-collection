@@ -15,9 +15,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import __version__
 from app.auth import LIVE_TOKEN_TTL_S, ensure_auth_configured, issue_live_token, require_admin
-from app.config import get_settings
+from app.config import TOP_SUFFIX, get_settings
 from app.db import get_engine
-from app.models import AdminAccount, RecordingSegment, SegmentStatus, SessionEvent, ShiftAssignment
+from app.models import AdminAccount, Camera, RecordingSegment, SegmentStatus, SessionEvent, ShiftAssignment, Station
 from app.schemas import EventOut
 from app.services.hooks import recording_shift
 from app.services.mediamtx import MediaMTXClient, MediaMTXError, summarize_path
@@ -91,47 +91,64 @@ def _stations_snapshot() -> list[dict]:
             rows = db.execute(
                 select(
                     RecordingSegment.station_id,
+                    RecordingSegment.camera,
                     func.count(RecordingSegment.id),
                     func.coalesce(func.sum(RecordingSegment.size_bytes), 0),
                     func.sum(case((RecordingSegment.status == SegmentStatus.WRITING.value, 1), else_=0)),
                     func.max(RecordingSegment.created_at),
                 )
                 .where(RecordingSegment.shift_id == shift.shift_id)
-                .group_by(RecordingSegment.station_id)
+                .group_by(RecordingSegment.station_id, RecordingSegment.camera)
             )
-            for station_id, count, total, writing, last in rows:
-                recording[station_id] = {
+            for station_id, camera, count, total, writing, last in rows:
+                recording[(station_id, camera)] = {
                     "segments": count,
                     "completed_bytes": int(total or 0),
                     "writing": int(writing or 0),
                     "last_segment_at": last.replace(tzinfo=timezone.utc).isoformat() if last else None,
                 }
-        # Event stream terakhir per meja: dipakai untuk menampilkan "terputus sejak ...".
-        last_stream = {}
+        # Event stream terakhir per kamera: dipakai untuk menampilkan "terputus sejak ...".
+        # Event lama (sebelum 28/11) tidak punya payload.path: dianggap kamera wajah.
+        last_stream: dict[str, dict] = {}
         for station in stations:
-            ev = db.scalars(
+            events = db.scalars(
                 select(SessionEvent)
                 .where(
                     SessionEvent.station_id == station.id,
                     SessionEvent.type.in_(["stream_available", "stream_unavailable"]),
                 )
                 .order_by(SessionEvent.id.desc())
-                .limit(1)
-            ).first()
-            if ev is not None:
-                last_stream[station.id] = {"type": ev.type, "at": ev.server_ts.isoformat()}
+                .limit(20)
+            )
+            for ev in events:
+                path = (ev.payload or {}).get("path") or station.name
+                last_stream.setdefault(path, {"type": ev.type, "at": ev.server_ts.isoformat()})
+
+        def rec(station: Station, camera: str) -> dict | None:
+            if shift is None:
+                return None
+            empty = {"segments": 0, "completed_bytes": 0, "writing": 0, "last_segment_at": None}
+            return {"shift_id": shift.shift_id, "first_segment_at": _iso(shift.first_segment_at)} | recording.get(
+                (station.id, camera), empty
+            )
+
         return [
             {
                 "name": s.name,
                 "label": s.label,
                 "current": current.get(s.id),
-                "recording": (
-                    {"shift_id": shift.shift_id, "first_segment_at": _iso(shift.first_segment_at)}
-                    | recording.get(s.id, {"segments": 0, "completed_bytes": 0, "writing": 0, "last_segment_at": None})
-                    if shift is not None
+                "recording": rec(s, Camera.WAJAH.value),
+                "last_stream_event": last_stream.get(s.name),
+                # Kamera atas (28/11, opsional); null bila ATC_TOP_CAMERAS=false.
+                "top": (
+                    {
+                        "path": s.name + TOP_SUFFIX,
+                        "recording": rec(s, Camera.ATAS.value),
+                        "last_stream_event": last_stream.get(s.name + TOP_SUFFIX),
+                    }
+                    if settings.top_cameras
                     else None
                 ),
-                "last_stream_event": last_stream.get(s.id),
             }
             for s in stations
         ]
@@ -161,6 +178,8 @@ async def stations_status(mediamtx: MediaMTXClient = Depends(get_mediamtx)) -> l
     for station in stations:
         station["stream"] = None if error else summarize_path(paths.get(station["name"]))
         station["stream_error"] = error
+        if station["top"] is not None:
+            station["top"]["stream"] = None if error else summarize_path(paths.get(station["top"]["path"]))
     return stations
 
 

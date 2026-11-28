@@ -13,6 +13,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # server/app/config.py -> akar repo = parents[2]
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# Kamera per meja (28/11): `wajah` = path `<meja>` (dengan mic), `atas` = path `<meja>_atas`.
+CAMERA_FACE = "wajah"
+CAMERA_TOP = "atas"
+TOP_SUFFIX = "_atas"
 DEFAULT_DATA_DIR = REPO_ROOT / "var"
 
 
@@ -39,6 +44,9 @@ class Settings(BaseSettings):
 
     # Meja = nama path MediaMTX (dipakai mulai C2/C6).
     stations_raw: str = Field(default="meja1,meja2", alias="ATC_STATIONS")
+    # Kamera atas (28/11): tiap meja punya kamera kedua yang menyorot mouse/keyboard, path MediaMTX
+    # `<meja>_atas` (tanpa audio). Opsional saat start: shift cukup menunggu kamera wajah.
+    top_cameras: bool = Field(default=True, alias="ATC_TOP_CAMERAS")
     mediamtx_api_url: str = Field(default="http://127.0.0.1:9997", alias="MEDIAMTX_API_URL")
 
     display_tz: str = Field(default="Asia/Jakarta", alias="ATC_DISPLAY_TZ")
@@ -83,6 +91,24 @@ class Settings(BaseSettings):
     @property
     def stations(self) -> list[str]:
         return [s.strip() for s in self.stations_raw.split(",") if s.strip()]
+
+    @property
+    def camera_paths(self) -> list[str]:
+        """Semua path MediaMTX kamera: per meja `<meja>` (wajah) lalu `<meja>_atas` (bila aktif)."""
+        paths = []
+        for station in self.stations:
+            paths.append(station)
+            if self.top_cameras:
+                paths.append(station + TOP_SUFFIX)
+        return paths
+
+    def path_info(self, path: str | None) -> tuple[str, str] | None:
+        """Path MediaMTX → (meja, kamera `wajah`/`atas`); None bila bukan path kamera yang dikenal."""
+        if path in self.stations:
+            return path, CAMERA_FACE
+        if self.top_cameras and path and path.endswith(TOP_SUFFIX) and path[: -len(TOP_SUFFIX)] in self.stations:
+            return path[: -len(TOP_SUFFIX)], CAMERA_TOP
+        return None
 
     @property
     def resolved_recordings_dir(self) -> Path:

@@ -67,10 +67,9 @@ class MediaMTXAuthRequest(BaseModel):
 def authorize(db: Session, payload: MediaMTXAuthRequest) -> tuple[bool, str]:
     """Aturan akses MediaMTX (§6). Kembalikan (diizinkan, alasan)."""
     settings = get_settings()
-    stations = set(settings.stations)
     from_loopback = _is_loopback(payload.ip)
-    if payload.path not in stations:
-        return False, f"path {payload.path!r} bukan meja"
+    if payload.path not in settings.camera_paths:
+        return False, f"path {payload.path!r} bukan kamera meja"
     if payload.action == "publish":
         # Hanya FFmpeg lokal (runOnInit) yang boleh mengirim stream kamera.
         return (True, "publish lokal") if from_loopback else (False, "publish hanya dari localhost")

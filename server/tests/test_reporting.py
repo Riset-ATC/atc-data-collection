@@ -232,7 +232,8 @@ def test_summary_tables_in_wib_with_names(admin_client):
 
     seg = summary(sid, "ringkasan_segmen")
     assert [r[0] for r in seg[1:]] == ["Sesi 1"] * 4 + ["Sesi 2"], "segmen mulai menit 60 = Sesi 2"
-    assert seg[5][2] == "Citra" and seg[1][7] == "15" and seg[1][8] == "170"
+    assert seg[0][1:3] == ["Meja", "Kamera"] and seg[1][2] == "Wajah"
+    assert seg[5][3] == "Citra" and seg[1][8] == "15" and seg[1][9] == "170"
     assert seg[0][-2:] == ["Ganti sesi di detik", "Keterangan ganti sesi"]
     assert all(r[-2:] == ["", ""] for r in seg[1:]), "Ganti sesi tepat di batas file: tidak ada penanda"
 

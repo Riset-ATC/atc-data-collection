@@ -4,12 +4,16 @@ Selama merekam, MediaMTX menulis ke `<recordings>/<shift_id>/<meja>_<waktu>.mp4`
 shift dipakai hook untuk mengenali shift, jadi tidak diubah selama merekam. Setelah finalisasi
 berhasil, file DIPINDAH (rename di disk yang sama: tanpa menyalin, isi file tidak berubah) ke:
 
-    <recordings>/<YYYY-MM-DD>_<label>/Sesi1/Meja1/meja1_<YYYY-MM-DD>_segmen1.mp4
+    <recordings>/<YYYY-MM-DD>_<label>/Sesi1/Meja1/Wajah/meja1_<YYYY-MM-DD>_segmen1.mp4
+    <recordings>/<YYYY-MM-DD>_<label>/Sesi1/Meja1/Atas/meja1_atas_<YYYY-MM-DD>_segmen1.mp4
+
+- Kamera (28/11): tiap meja punya subfolder per kamera, `Wajah` (path `meja1`) dan `Atas`
+  (path `meja1_atas`).
 
 - Sesi: segmen masuk ke sesi tempat ia MULAI (batas sesi k = akhir sesi k-1, yaitu waktu Ganti sesi;
   pada shift model lama = `swap_at`). Segmen yang melintasi Ganti sesi tetap utuh di folder sesi
   awalnya; waktu persis pergantian ada di manifest (event `session_changed`, `assignments`).
-- Nomor segmen urut per sesi per meja menurut waktu mulai; tanggal = tanggal mulai segmen (WIB).
+- Nomor segmen urut per sesi per meja per kamera menurut waktu mulai; tanggal = tanggal mulai segmen (WIB).
 - Nama & waktu asli tidak hilang: `file_start_at` tetap di database/manifest, dan pemetaan nama
   lama → baru dicatat di event `recording_organized` (ikut manifest).
 - Folder: tanggal mulai shift + label (karakter selain huruf/angka/-/_ dibuang, spasi → `_`).
@@ -29,8 +33,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import Settings
-from app.models import EventSource, RecordingSegment, SegmentStatus, Shift, Station
+from app.config import TOP_SUFFIX, Settings
+from app.models import Camera, EventSource, RecordingSegment, SegmentStatus, Shift, Station
 from app.services.events import record_event
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9_-]+")
@@ -104,18 +108,20 @@ def plan(db: Session, settings: Settings, shift: Shift, dir_name: str) -> list[t
             RecordingSegment.shift_id == shift.shift_id, RecordingSegment.status == SegmentStatus.COMPLETE.value
         )
     ))
-    groups: dict[tuple[int, int], list[RecordingSegment]] = {}
+    groups: dict[tuple[int, int, str], list[RecordingSegment]] = {}
     for seg in segments:
-        groups.setdefault((session_of(shift, seg.file_start_at or seg.created_at), seg.station_id), []).append(seg)
+        key = (session_of(shift, seg.file_start_at or seg.created_at), seg.station_id, seg.camera)
+        groups.setdefault(key, []).append(seg)
     out = []
-    for (seq, station_id), segs in sorted(groups.items()):
+    for (seq, station_id, camera), segs in sorted(groups.items()):
         station = stations[station_id].name
+        path = station if camera == Camera.WAJAH.value else f"{station}{TOP_SUFFIX}"
         segs.sort(key=lambda s: (s.file_start_at or s.created_at, s.id))
         for n, seg in enumerate(segs, start=1):
             start = seg.file_start_at or seg.created_at
             ext = Path(seg.file_path).suffix or ".mp4"
-            rel = f"{dir_name}/Sesi{seq}/{station.capitalize()}/{station}_{_local_date(start, settings)}_segmen{n}{ext}"
-            out.append((seg, rel))
+            folder = f"{dir_name}/Sesi{seq}/{station.capitalize()}/{camera.capitalize()}"
+            out.append((seg, f"{folder}/{path}_{_local_date(start, settings)}_segmen{n}{ext}"))
     return out
 
 

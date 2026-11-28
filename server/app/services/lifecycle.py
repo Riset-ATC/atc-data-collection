@@ -17,6 +17,9 @@ Sesi fleksibel (24/11, menggantikan pergantian otomatis di menit N dari keputusa
   (kedua operator bertukar meja) dimulai pada waktu server yang sama; rekaman tidak berhenti;
 - jumlah sesi tidak dibatasi; tidak ada masa pergantian otomatis;
 - auto-stop = segmen pertama + `max_duration_min` (batas pengaman, bawaan ATC_SHIFT_MAX_HOURS).
+
+Kamera atas (28/11): tiap meja punya kamera wajah (path `<meja>`, WAJIB saat start) dan kamera atas
+(path `<meja>_atas`, OPSIONAL: ikut direkam bila menyala; gagal/putus tidak membatalkan shift).
 """
 
 from __future__ import annotations
@@ -216,6 +219,7 @@ def build_manifest(db: Session, shift_id: str) -> dict:
         "segments": [
             {
                 "station": stations[s.station_id].name if s.station_id in stations else s.station_id,
+                "camera": s.camera,
                 "file_path": s.file_path,
                 "status": s.status,
                 "file_start_at": _iso(s.file_start_at),
@@ -286,9 +290,37 @@ class Lifecycle:
                     )
                     started.append(name)
             except MediaMTXError as exc:
-                await self._abort_start(shift_id, stations, started, str(exc))
+                await self._abort_start(shift_id, settings.camera_paths, started, str(exc))
                 raise ShiftUnavailable(f"Start dibatalkan, tidak ada meja yang dibiarkan merekam: {exc}") from exc
+            await self._start_optional_cameras(shift_id, stations)
             self._last_verify = now or utc_now()
+
+    async def _start_optional_cameras(self, shift_id: str, required: list[str]) -> None:
+        """Kamera atas: record:true walau stream belum ada (MediaMTX merekam begitu stream muncul).
+
+        Gagal tidak membatalkan start; dicatat, dan `_ensure_recording` mencobanya lagi tiap 5 dtk.
+        """
+        settings = get_settings()
+        errors = {}
+        for name in settings.camera_paths:
+            if name in required:
+                continue
+            try:
+                await self.mediamtx.patch_path_config(
+                    name, {"record": True, "recordPath": record_path(settings, shift_id)}
+                )
+            except MediaMTXError as exc:
+                errors[name] = str(exc)
+        if errors:
+            logger.warning("Shift %s: kamera opsional belum bisa direkam: %s", shift_id, errors)
+
+            def log() -> None:
+                with _session() as db:
+                    record_event(db, type="optional_camera_record_failed", source=EventSource.SYSTEM,
+                                 shift_id=shift_id, payload={"errors": errors})
+                    db.commit()
+
+            await run_in_threadpool(log)
 
     def _precheck_start(self, shift_id: str) -> list[str]:
         settings = get_settings()
@@ -307,6 +339,7 @@ class Lifecycle:
             return [s.name for s in sync_stations(db, settings.stations)]
 
     async def _check_streams(self, stations: list[str]) -> None:
+        """Hanya kamera wajah (`stations`) yang wajib tersedia; kamera atas opsional (28/11)."""
         try:
             paths = await self.mediamtx.list_paths()
         except MediaMTXError as exc:
@@ -333,7 +366,7 @@ class Lifecycle:
 
     async def _abort_start(self, shift_id: str, stations: list[str], started: list[str], reason: str) -> None:
         errors = {}
-        for name in stations:  # semua meja, bukan hanya yang tercatat berhasil
+        for name in stations:  # semua kamera, bukan hanya yang tercatat berhasil
             try:
                 await self.mediamtx.patch_path_config(name, {"record": False})
             except MediaMTXError as exc:
@@ -399,10 +432,9 @@ class Lifecycle:
             return True
 
     async def _ensure_record_off(self, shift_id: str) -> bool:
-        """PATCH record:false ke semua meja. True bila semua meja dipastikan berhenti."""
-        stations = get_settings().stations
+        """PATCH record:false ke semua kamera. True bila semua kamera dipastikan berhenti."""
         ok = True
-        for name in stations:
+        for name in get_settings().camera_paths:
             try:
                 conf = await self.mediamtx.get_path_config(name)
                 if conf.get("record"):
@@ -519,7 +551,7 @@ class Lifecycle:
     async def _ensure_recording(self, shift_id: str) -> None:
         """MediaMTX yang restart kembali ke record:false (spike C2) → nyalakan lagi."""
         settings = get_settings()
-        for name in settings.stations:
+        for name in settings.camera_paths:
             try:
                 conf = await self.mediamtx.get_path_config(name)
                 expected = record_path(settings, shift_id)
@@ -532,14 +564,16 @@ class Lifecycle:
 
             def log(name: str = name, conf: dict = conf) -> None:
                 with _session() as db:
-                    station = next(s for s in sync_stations(db, settings.stations) if s.name == name)
+                    station_name = settings.path_info(name)[0]
+                    station = next(s for s in sync_stations(db, settings.stations) if s.name == station_name)
                     record_event(
                         db,
                         type="recording_resumed",
                         source=EventSource.SYSTEM,
                         shift_id=shift_id,
                         station_id=station.id,
-                        payload={"found_record": conf.get("record"), "found_record_path": conf.get("recordPath")},
+                        payload={"path": name, "found_record": conf.get("record"),
+                                 "found_record_path": conf.get("recordPath")},
                     )
                     db.commit()
 
@@ -642,21 +676,23 @@ class Lifecycle:
             }
             files = sorted(p for p in folder.glob("*.mp4") if SEGMENT_NAME_RE.fullmatch(p.name)) if folder.is_dir() else []
             newest = {}
-            for p in files:  # nama file berurutan waktu per meja
+            for p in files:  # nama file berurutan waktu per kamera
                 newest[SEGMENT_NAME_RE.fullmatch(p.name).group("path")] = p.name
             found = []
             for p in files:
-                station_name = SEGMENT_NAME_RE.fullmatch(p.name).group("path")
-                if station_name not in stations:
+                path_name = SEGMENT_NAME_RE.fullmatch(p.name).group("path")
+                info = settings.path_info(path_name)
+                if info is None or info[0] not in stations:
                     continue
                 rel = f"{shift.shift_id}/{p.name}"
-                still_open = shift.status == ShiftStatus.RECORDING.value and newest.get(station_name) == p.name
+                still_open = shift.status == ShiftStatus.RECORDING.value and newest.get(path_name) == p.name
                 seg = known.get(rel)
                 if seg is None:
-                    ref = resolve_segment(settings, station_name, p.as_posix())
+                    ref = resolve_segment(settings, path_name, p.as_posix())
                     seg = RecordingSegment(
                         shift_id=shift.shift_id,
-                        station_id=stations[station_name].id,
+                        station_id=stations[info[0]].id,
+                        camera=info[1],
                         file_path=rel,
                         file_start_at=ref.file_start_at,
                         status=SegmentStatus.WRITING.value,
@@ -674,8 +710,9 @@ class Lifecycle:
                 shift_id=shift.shift_id,
                 payload={"status": shift.status, "segments_found_on_disk": found},
             )
-            if shift.status == ShiftStatus.RECORDING.value and shift.first_segment_at is None and files:
-                first = resolve_segment(settings, SEGMENT_NAME_RE.fullmatch(files[0].name).group("path"), files[0].as_posix())
+            face = [p for p in files if SEGMENT_NAME_RE.fullmatch(p.name).group("path") in stations]
+            if shift.status == ShiftStatus.RECORDING.value and shift.first_segment_at is None and face:
+                first = resolve_segment(settings, SEGMENT_NAME_RE.fullmatch(face[0].name).group("path"), face[0].as_posix())
                 mark_first_segment(db, shift, first.file_start_at or shift.start_requested_at or now, "rekonsiliasi_disk")
             db.commit()
             logger.warning("Rekonsiliasi shift %s (%s): %d segmen ditemukan di disk", shift.shift_id, shift.status, len(found))

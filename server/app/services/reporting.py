@@ -509,7 +509,7 @@ def _summary_segments(db: Session, shift: Shift, settings: Settings) -> list[dic
     boundaries = session_boundaries(shift)
     segments = list(db.scalars(
         select(RecordingSegment).where(RecordingSegment.shift_id == shift.shift_id)
-        .order_by(RecordingSegment.file_start_at, RecordingSegment.station_id)
+        .order_by(RecordingSegment.file_start_at, RecordingSegment.station_id, RecordingSegment.camera)
     ))
     rows = []
     for i, seg in enumerate(segments):
@@ -517,12 +517,13 @@ def _summary_segments(db: Session, shift: Shift, settings: Settings) -> list[dic
         seq = _segment_seq(shift, start)
         a = seat.get((seq, seg.station_id))
         end = start + timedelta(seconds=seg.duration_s) if seg.duration_s is not None else None
-        if end is None:  # durasi belum diketahui: pakai awal file berikutnya di meja yang sama
-            end = next(((s.file_start_at or s.created_at) for s in segments[i + 1:] if s.station_id == seg.station_id),
-                       None)
+        if end is None:  # durasi belum diketahui: pakai awal file berikutnya di kamera yang sama
+            end = next(((s.file_start_at or s.created_at) for s in segments[i + 1:]
+                        if s.station_id == seg.station_id and s.camera == seg.camera), None)
         change_s, change_note = _changes_inside(boundaries, start, end, settings)
         rows.append({
-            "Sesi": f"Sesi {seq}", "Meja": seg.station.label, "Nama subjek": (a.subject.note or "") if a else "",
+            "Sesi": f"Sesi {seq}", "Meja": seg.station.label, "Kamera": seg.camera.capitalize(),
+            "Nama subjek": (a.subject.note or "") if a else "",
             "ID subjek": a.subject_id if a else "", "File": seg.file_path, "Mulai (WIB)": _wib(start, settings),
             "Selesai (WIB)": _wib(end, settings),
             "Durasi (menit)": round(seg.duration_s / 60, 1) if seg.duration_s is not None else None,

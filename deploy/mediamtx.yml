@@ -78,3 +78,10 @@ paths:
   meja2:
     runOnInit: /opt/atc-data-collection/deploy/atc-camera.sh $MTX_PATH $RTSP_PORT
     runOnInitRestart: yes
+  # Kamera atas (28/11): menyorot mouse/keyboard, tanpa audio, opsional saat start shift.
+  meja1_atas:
+    runOnInit: /opt/atc-data-collection/deploy/atc-camera.sh $MTX_PATH $RTSP_PORT
+    runOnInitRestart: yes
+  meja2_atas:
+    runOnInit: /opt/atc-data-collection/deploy/atc-camera.sh $MTX_PATH $RTSP_PORT
+    runOnInitRestart: yes

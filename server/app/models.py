@@ -113,6 +113,13 @@ class SegmentStatus(StrEnum):
     COMPLETE = "complete"
 
 
+class Camera(StrEnum):
+    """Kamera di satu meja (28/11): wajah = path `<meja>` (dengan mic), atas = `<meja>_atas`."""
+
+    WAJAH = "wajah"
+    ATAS = "atas"
+
+
 # Shift yang belum selesai: subjeknya tidak boleh dipakai shift lain.
 OPEN_STATUSES = (ShiftStatus.PREPARED, ShiftStatus.RECORDING, ShiftStatus.STOPPING)
 RECORDING_STATUSES = (ShiftStatus.RECORDING, ShiftStatus.STOPPING)
@@ -197,7 +204,7 @@ class Subject(Base):
 
 
 class Station(Base):
-    """Meja = satu kamera = satu path MediaMTX (`meja1`, `meja2`)."""
+    """Meja = kamera wajah (path `meja1`) + kamera atas opsional (path `meja1_atas`, 28/11)."""
 
     __tablename__ = "stations"
 
@@ -355,17 +362,21 @@ class SessionEvent(Base):
 
 
 class RecordingSegment(Base):
-    """Satu file segmen fMP4 yang ditulis MediaMTX untuk satu meja. File-nya sendiri ada di disk."""
+    """Satu file segmen fMP4 yang ditulis MediaMTX untuk satu kamera meja. File-nya sendiri ada di disk."""
 
     __tablename__ = "recording_segments"
     __table_args__ = (
         CheckConstraint(f"status IN {_sql_in(SegmentStatus)}", name="ck_recording_segments_status"),
+        CheckConstraint(f"camera IN {_sql_in(Camera)}", name="ck_recording_segments_camera"),
         Index("ix_recording_segments_shift", "shift_id", "station_id", "id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     shift_id: Mapped[str] = mapped_column(ForeignKey("shifts.shift_id"), nullable=False)
     station_id: Mapped[int] = mapped_column(ForeignKey("stations.id"), nullable=False)
+    camera: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=Camera.WAJAH.value, server_default=Camera.WAJAH.value
+    )
     # Path relatif terhadap ATC_RECORDINGS_DIR; unik agar hook berulang idempoten.
     file_path: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=SegmentStatus.WRITING.value)

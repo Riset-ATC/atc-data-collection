@@ -47,7 +47,7 @@ webrtcIPsFromInterfaces: yes
 
 # ---- Autentikasi (C6) ---------------------------------------------------------
 # Setiap publish/read ditanyakan ke FastAPI (arsitektur §6):
-#   - publish: hanya FFmpeg lokal ke meja1/meja2;
+#   - publish: hanya FFmpeg lokal ke meja1/meja2 (+ meja1_atas/meja2_atas);
 #   - read WHEP (live view): wajib token dari /api/admin/live-token;
 #   - read RTSP: hanya dari localhost (alat pemeriksa).
 # FastAPI harus berjalan di 127.0.0.1:8000. Bila belum menyala, publish FFmpeg
@@ -99,6 +99,23 @@ paths:
     runOnInit: >-
       ffmpeg -hide_banner -loglevel warning -re
       -f lavfi -i testsrc2=size=848x480:rate=30
+      -vf "drawtext=text='$MTX_PATH  %{localtime}  f%{n}':x=20:y=h-th-20:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6"
+      -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 -b:v 1500k
+      -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH
+    runOnInitRestart: yes
+  # Kamera atas (28/11): pola berbeda agar mudah dibedakan dari kamera wajah.
+  meja1_atas:
+    runOnInit: >-
+      ffmpeg -hide_banner -loglevel warning -re
+      -f lavfi -i smptebars=size=848x480:rate=30
+      -vf "drawtext=text='$MTX_PATH  %{localtime}  f%{n}':x=20:y=h-th-20:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6"
+      -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 -b:v 1500k
+      -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH
+    runOnInitRestart: yes
+  meja2_atas:
+    runOnInit: >-
+      ffmpeg -hide_banner -loglevel warning -re
+      -f lavfi -i smptebars=size=848x480:rate=30
       -vf "drawtext=text='$MTX_PATH  %{localtime}  f%{n}':x=20:y=h-th-20:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6"
       -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 -b:v 1500k
       -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH

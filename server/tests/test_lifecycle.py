@@ -36,7 +36,9 @@ class FakeMediaMTX:
     """Control API MediaMTX tiruan yang menyimpan state record/recordPath per path."""
 
     def __init__(self) -> None:
-        self.conf = {n: {"record": False, "recordPath": "./var/recordings/_unassigned/x"} for n in ("meja1", "meja2")}
+        # Kamera atas (28/11) ada di konfigurasi MediaMTX, tapi streamnya opsional (bawaan: belum ada).
+        paths = ("meja1", "meja1_atas", "meja2", "meja2_atas")
+        self.conf = {n: {"record": False, "recordPath": "./var/recordings/_unassigned/x"} for n in paths}
         self.available = {"meja1": True, "meja2": True}
         self.fail_patch: set[str] = set()
         self.down = False
@@ -163,7 +165,35 @@ def test_start_patches_both_stations(admin_client, fake, shift_ab):
     assert expected.endswith(f"/{shift_id}/%path_%Y-%m-%d_%H-%M-%S-%f_%z")
     assert fake.conf["meja1"] == {"record": True, "recordPath": expected}
     assert fake.conf["meja2"] == {"record": True, "recordPath": expected}
+    # Kamera atas (28/11) ikut dinyalakan walau streamnya belum ada: opsional.
+    assert fake.conf["meja1_atas"] == fake.conf["meja2_atas"] == {"record": True, "recordPath": expected}
     assert event_types(shift_id)[-1] == "shift_start_requested"
+
+
+def test_top_camera_patch_failure_does_not_abort_start(admin_client, fake, shift_ab):
+    shift_id = shift_ab[0]
+    fake.fail_patch.add("meja2_atas")
+    r = admin_client.post(f"/api/admin/shifts/{shift_id}/start")
+    assert r.status_code == 200, r.text
+    assert load(shift_id).status == "recording"
+    assert fake.conf["meja1"]["record"] and fake.conf["meja2"]["record"] and fake.conf["meja1_atas"]["record"]
+    assert "meja2_atas" in event(shift_id, "optional_camera_record_failed").payload["errors"]
+
+
+def test_top_camera_segments_are_tagged_and_do_not_start_timers(admin_client, fake, hooks_client, shift_ab):
+    shift_id = shift_ab[0]
+    assert admin_client.post(f"/api/admin/shifts/{shift_id}/start").status_code == 200
+    early = T0 - timedelta(seconds=2)  # kamera atas kebetulan mulai lebih dulu
+    hook(hooks_client, "segment-create", path="meja1_atas", segment=seg_path(shift_id, "meja1_atas", early))
+    assert load(shift_id).first_segment_at is None  # patokan sesi hanya dari kamera wajah
+    hook(hooks_client, "segment-create", path="meja1", segment=seg_path(shift_id, "meja1", T0))
+    assert load(shift_id).first_segment_at == T0.astimezone(timezone.utc)
+    with Session(get_engine()) as db:
+        segs = {s.file_path.rsplit("/", 1)[-1].split("_2026")[0]: s for s in db.scalars(select(RecordingSegment))}
+        assert segs["meja1_atas"].camera == "atas" and segs["meja1_atas"].station.name == "meja1"
+        assert segs["meja1"].camera == "wajah"
+    r = hooks_client.post("/internal/mediamtx/hooks/available", params={"path": "meja3_atas"})
+    assert r.status_code == 422
 
 
 @pytest.mark.parametrize(
@@ -396,12 +426,12 @@ def test_auto_stop_and_finalize_with_manifest(admin_client, fake, lifecycle, hoo
 
     final = load(shift_id)
     assert final.status == "finalized" and final.finalized_at is not None
-    # Dirapikan (22/11): <tanggal WIB>_<label>/Sesi1/Meja1/meja1_<tanggal>_segmen1.mp4; folder ID shift hilang.
+    # Dirapikan (22/11): <tanggal WIB>_<label>/Sesi1/Meja1/Wajah/meja1_<tanggal>_segmen1.mp4; folder ID shift hilang.
     root = get_settings().resolved_recordings_dir
     assert final.recording_dir == "2026-11-20_Uji_C7"
     assert not (root / shift_id).exists()
     for station in ("meja1", "meja2"):
-        moved = root / "2026-11-20_Uji_C7" / "Sesi1" / station.capitalize() / f"{station}_2026-11-20_segmen1.mp4"
+        moved = root / "2026-11-20_Uji_C7" / "Sesi1" / station.capitalize() / "Wajah" / f"{station}_2026-11-20_segmen1.mp4"
         assert moved.is_file() and moved.stat().st_size == 100  # isi tidak berubah
     organized = event(shift_id, "recording_organized").payload
     assert organized["problems"] == [] and len(organized["moves"]) == 2
@@ -410,8 +440,8 @@ def test_auto_stop_and_finalize_with_manifest(admin_client, fake, lifecycle, hoo
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     assert manifest["shift"]["recording_dir"] == "2026-11-20_Uji_C7"
     assert {s["file_path"] for s in manifest["segments"]} == {
-        "2026-11-20_Uji_C7/Sesi1/Meja1/meja1_2026-11-20_segmen1.mp4",
-        "2026-11-20_Uji_C7/Sesi1/Meja2/meja2_2026-11-20_segmen1.mp4",
+        "2026-11-20_Uji_C7/Sesi1/Meja1/Wajah/meja1_2026-11-20_segmen1.mp4",
+        "2026-11-20_Uji_C7/Sesi1/Meja2/Wajah/meja2_2026-11-20_segmen1.mp4",
     }
     assert manifest["shift"]["status"] == "finalized" and manifest["shift"]["stop_reason"] == "auto_duration"
     assert {(x["seq"], x["station"]): x["subject_id"] for x in manifest["assignments"]} == {

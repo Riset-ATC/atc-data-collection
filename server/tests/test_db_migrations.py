@@ -6,6 +6,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from app.db import make_engine
 from app.models import Base
@@ -243,5 +244,36 @@ def test_downgrade_0005_restores_session_2_and_refuses_more_than_two(db_path):
                               " VALUES ('SH-PPPPPPPP', 3, 1, 'SUB-AAAAAA')"))
         with pytest.raises(RuntimeError, match="lebih dari 2 sesi"):
             command.downgrade(cfg, "0004")
+    finally:
+        engine.dispose()
+
+
+# ---- 0006: kamera atas (28/11) -------------------------------------------------------------
+
+
+def test_upgrade_0006_tags_old_segments_as_face_camera_and_downgrade_guards_top(db_path):
+    cfg, engine = _at_0004_with_shifts(db_path, {"SH-FFFFFFFF": "finalized"})
+    try:
+        command.upgrade(cfg, "0005")
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO recording_segments (shift_id, station_id, file_path, status, created_at)"
+                              " VALUES ('SH-FFFFFFFF', 1, 'SH-FFFFFFFF/meja1_x.mp4', 'complete', '2026-11-20')"))
+        command.upgrade(cfg, "0006")
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT camera FROM recording_segments")).scalar() == "wajah"
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO recording_segments (shift_id, station_id, camera, file_path, status, created_at)"
+                              " VALUES ('SH-FFFFFFFF', 1, 'atas', 'SH-FFFFFFFF/meja1_atas_x.mp4', 'complete', '2026-11-20')"))
+        with pytest.raises(IntegrityError):
+            with engine.begin() as conn:
+                conn.execute(text("UPDATE recording_segments SET camera = 'samping'"))
+        with pytest.raises(RuntimeError, match="kamera atas"):
+            command.downgrade(cfg, "0005")
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM recording_segments WHERE camera = 'atas'"))
+        command.downgrade(cfg, "0005")
+        with engine.connect() as conn:
+            cols = [r[1] for r in conn.execute(text("PRAGMA table_info(recording_segments)"))]
+        assert "camera" not in cols
     finally:
         engine.dispose()

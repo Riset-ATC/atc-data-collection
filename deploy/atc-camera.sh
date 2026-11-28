@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Kamera USB satu meja -> H.264 -> RTSP lokal MediaMTX (arsitektur §6).
-# Dipanggil MediaMTX (runOnInit) dengan: atc-camera.sh <path meja> <port RTSP>
+# Dipanggil MediaMTX (runOnInit) dengan: atc-camera.sh <path kamera> <port RTSP>
+# Path kamera (28/11): `meja1` = kamera wajah (dengan mic), `meja1_atas` = kamera atas
+# (mouse/keyboard, selalu TANPA audio).
 # MediaMTX menyalakannya ulang bila berhenti (runOnInitRestart), mis. kamera dicabut.
 #
 # Perangkat per meja dipilih di dashboard (disimpan di /var/lib/atc/camera-devices.env), atau
 # diisi manual di /etc/atc/cameras.env. Pengaturan lain di /etc/atc/cameras.env (contoh: deploy/cameras.env.example):
-#   ATC_CAM_<MEJA>          perangkat stabil, mis. /dev/v4l/by-path/...-video-index0
+#   ATC_CAM_<PATH>          perangkat stabil, mis. ATC_CAM_MEJA1 / ATC_CAM_MEJA1_ATAS=/dev/v4l/by-path/...-video-index0
 #   ATC_CAM_INPUT_FORMAT    format dari kamera (default mjpeg)
 #   ATC_CAM_CAPTURE_SIZE    mode yang diminta dari kamera (default 1280x720; keputusan 28/11)
 #   ATC_CAM_OUTPUT_SIZE     ukuran akhir; bila beda dari capture, di-scale (default = capture)
@@ -22,7 +24,7 @@
 # Nilai final ditentukan setelah verifikasi kamera di server (arsitektur §6, "Verifikasi wajib").
 set -euo pipefail
 
-MEJA="${1:?path meja (meja1/meja2) wajib}"
+MEJA="${1:?path kamera (meja1/meja1_atas/...) wajib}"
 RTSP_PORT="${2:-8554}"
 CONF="${ATC_CAMERAS_ENV:-/etc/atc/cameras.env}"
 
@@ -46,6 +48,9 @@ FRAMERATE="${ATC_CAM_FRAMERATE:-30}"
 BITRATE="${ATC_CAM_BITRATE:-4000k}"
 AUDIO_MODE="${ATC_CAM_AUDIO:-auto}"
 AUDIO_BITRATE="${ATC_CAM_AUDIO_BITRATE:-64k}"
+if [[ "$MEJA" == *_atas ]]; then
+  AUDIO_MODE=off  # kamera atas hanya merekam gambar tangan/keyboard
+fi
 
 if [[ -z "$DEVICE" ]]; then
   echo "atc-camera: kamera $MEJA belum dipilih (dashboard: Sistem → Kamera per meja)" >&2

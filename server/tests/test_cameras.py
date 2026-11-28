@@ -71,12 +71,15 @@ def test_assign_via_api_writes_file_and_validates(admin_client, fake_v4l):
     assert r.status_code == 200
     body = r.json()
     assert body["supported"] is True and len(body["devices"]) == 2 and body["locked_by_shift"] is None
-    assert [s["device"] for s in body["stations"]] == [None, None]
+    # Satu baris per kamera (28/11): wajah + atas per meja.
+    assert [s["station"] for s in body["stations"]] == ["meja1", "meja1_atas", "meja2", "meja2_atas"]
+    assert [s["label"] for s in body["stations"]][:2] == ["Meja 1 · Wajah", "Meja 1 · Atas"]
+    assert [s["device"] for s in body["stations"]] == [None] * 4
 
     r = admin_client.put("/api/admin/cameras/meja1", json={"device": fake_v4l["cam1"]})
     assert r.status_code == 200, r.text
-    assert r.json()["stations"][0] == {"station": "meja1", "label": r.json()["stations"][0]["label"],
-                                       "device": fake_v4l["cam1"], "device_detected": True}
+    assert r.json()["stations"][0] == {"station": "meja1", "label": "Meja 1 · Wajah", "station_name": "meja1",
+                                       "camera": "wajah", "device": fake_v4l["cam1"], "device_detected": True}
     text = get_settings().camera_devices_file.read_text(encoding="utf-8")
     assert f"ATC_CAM_MEJA1={fake_v4l['cam1']}" in text
 
@@ -84,6 +87,8 @@ def test_assign_via_api_writes_file_and_validates(admin_client, fake_v4l):
     assert admin_client.put("/api/admin/cameras/meja2", json={"device": fake_v4l["cam1"]}).status_code == 409
     assert admin_client.put("/api/admin/cameras/meja2", json={"device": "/dev/video9"}).status_code == 422
     assert admin_client.put("/api/admin/cameras/meja9", json={"device": fake_v4l["cam2"]}).status_code == 404
+    r = admin_client.put("/api/admin/cameras/meja1_atas", json={"device": fake_v4l["cam1"]})
+    assert r.status_code == 409 and "Meja 1 · Wajah" in r.json()["detail"]
     assert admin_client.put("/api/admin/cameras/meja2", json={"device": fake_v4l["cam2"]}).status_code == 200
 
     # Kosongkan pilihan meja1.
@@ -94,7 +99,14 @@ def test_assign_via_api_writes_file_and_validates(admin_client, fake_v4l):
     # Kamera yang dipilih lalu dicabut: tetap tersimpan, ditandai tidak terdeteksi.
     os.remove(fake_v4l["cam2"])
     st = admin_client.get("/api/admin/cameras").json()
-    assert st["stations"][1]["device"] == fake_v4l["cam2"] and st["stations"][1]["device_detected"] is False
+    assert st["stations"][2]["device"] == fake_v4l["cam2"] and st["stations"][2]["device_detected"] is False
+
+    # Kamera atas disimpan dengan nama path-nya sendiri.
+    admin_client.put("/api/admin/cameras/meja2", json={"device": None})
+    admin_client.put("/api/admin/cameras/meja1", json={"device": None})
+    assert admin_client.put("/api/admin/cameras/meja1_atas", json={"device": fake_v4l["cam1"]}).status_code == 200
+    assert f"ATC_CAM_MEJA1_ATAS={fake_v4l['cam1']}" in get_settings().camera_devices_file.read_text(encoding="utf-8")
+    assert cameras.read_assignments(get_settings()) == {"meja1_atas": fake_v4l["cam1"]}
 
 
 def test_assign_locked_while_recording(admin_client, fake_v4l):
@@ -122,3 +134,21 @@ def test_restart_station_capture_ignores_unrelated_processes():
 
 def test_restart_station_capture_without_proc(tmp_path):
     assert cameras.restart_station_capture("meja1", proc_dir=tmp_path / "tidak-ada") == 0
+
+
+def test_restart_station_capture_does_not_touch_top_camera(tmp_path, monkeypatch):
+    """`meja1` tidak boleh ikut mematikan FFmpeg/skrip `meja1_atas` (dan sebaliknya)."""
+    procs = {
+        "101": ["/bin/bash", "/opt/atc-data-collection/deploy/atc-camera.sh", "meja1", "8554"],
+        "102": ["ffmpeg", "-i", "/dev/video0", "-f", "rtsp", "rtsp://127.0.0.1:8554/meja1"],
+        "201": ["/bin/bash", "/opt/atc-data-collection/deploy/atc-camera.sh", "meja1_atas", "8554"],
+        "202": ["ffmpeg", "-i", "/dev/video2", "-f", "rtsp", "rtsp://127.0.0.1:8554/meja1_atas"],
+    }
+    for pid, args in procs.items():
+        (tmp_path / pid).mkdir()
+        (tmp_path / pid / "cmdline").write_bytes(b"\0".join(a.encode() for a in args) + b"\0")
+    killed: list[int] = []
+    monkeypatch.setattr(cameras.os, "kill", lambda pid, sig: killed.append(pid))
+    assert cameras.restart_station_capture("meja1", proc_dir=tmp_path) == 2 and sorted(killed) == [101, 102]
+    killed.clear()
+    assert cameras.restart_station_capture("meja1_atas", proc_dir=tmp_path) == 2 and sorted(killed) == [201, 202]
