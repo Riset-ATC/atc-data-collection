@@ -76,14 +76,27 @@ camera_mic_card() {
   done
 }
 
+# Saat kamera di-restart, FFmpeg lama bisa masih memegang mic beberapa saat (uji 28/11: mic
+# gagal dibuka -> satu meja terekam tanpa suara). Jadi dicoba beberapa kali sebelum menyerah.
+mic_opens() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if timeout 5 ffmpeg -hide_banner -loglevel error -nostdin -f alsa -channels 1 -sample_rate 48000 \
+        -i "plughw:$1" -t 0.2 -f null - 2>/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
 AUDIO_IN=()
 AUDIO_OUT=()
 if [[ "$AUDIO_MODE" != "off" ]]; then
   card=$(camera_mic_card)
   if [[ -z "$card" ]]; then
     echo "atc-camera: $MEJA tanpa mic (kamera tidak punya perangkat audio): rekam video saja" >&2
-  elif ! timeout 5 ffmpeg -hide_banner -loglevel error -nostdin -f alsa -channels 1 -sample_rate 48000 \
-      -i "plughw:$card" -t 0.2 -f null - 2>/dev/null; then
+  elif ! mic_opens "$card"; then
     echo "atc-camera: mic $MEJA (plughw:$card) tidak bisa dibuka (user atc di grup audio?): rekam video saja" >&2
   else
     AUDIO_IN=(-f alsa -thread_queue_size 1024 -channels 1 -sample_rate 48000 -i "plughw:$card")
