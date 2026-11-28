@@ -18,8 +18,12 @@ Sesi fleksibel (24/11, menggantikan pergantian otomatis di menit N dari keputusa
 - jumlah sesi tidak dibatasi; tidak ada masa pergantian otomatis;
 - auto-stop = segmen pertama + `max_duration_min` (batas pengaman, bawaan ATC_SHIFT_MAX_HOURS).
 
-Kamera atas (28/11): tiap meja punya kamera wajah (path `<meja>`, WAJIB saat start) dan kamera atas
-(path `<meja>_atas`, OPSIONAL: ikut direkam bila menyala; gagal/putus tidak membatalkan shift).
+Kamera atas + potong saat Ganti sesi (28/11):
+- tiap meja punya kamera wajah (path `<meja>`, WAJIB saat start) dan kamera atas (path `<meja>_atas`,
+  OPSIONAL: ikut direkam bila menyala; gagal/putus tidak membatalkan shift);
+- saat Ganti sesi, rekaman SEMUA kamera dipotong (record:false lalu record:true, recordPath sama;
+  uji server 28/11: jeda ±0,27 dtk) sehingga file sesi baru mulai tepat di pergantian dan timer
+  segmen 15 menit MediaMTX mulai lagi dari situ. Gagal memotong tidak membatalkan Ganti sesi.
 """
 
 from __future__ import annotations
@@ -501,9 +505,44 @@ class Lifecycle:
         selain itu ditolak (409) agar dua klik tidak melompati satu sesi.
         """
         async with self._lock:
-            await run_in_threadpool(self._change_session, shift_id, expected_seq, now or utc_now())
+            now = now or utc_now()
+            changed = await run_in_threadpool(self._change_session, shift_id, expected_seq, now)
+            if changed:
+                await self._cut_recording(shift_id, "session_changed", now)
 
-    def _change_session(self, shift_id: str, expected_seq: int, now: datetime) -> None:
+    async def _cut_recording(self, shift_id: str, reason: str, now: datetime) -> None:
+        """Potong rekaman semua kamera yang merekam: segmen lama ditutup, segmen baru dibuka (28/11).
+
+        record:false lalu record:true dengan recordPath yang sama (path tidak di-restart; kamera
+        tetap jalan). Gagal tidak membatalkan Ganti sesi: dicatat, dan `_ensure_recording`
+        menyalakan lagi kamera yang terlanjur berhenti.
+        """
+        settings = get_settings()
+        expected = record_path(settings, shift_id)
+        cut: list[str] = []
+        errors: dict[str, str] = {}
+        for name in settings.camera_paths:
+            try:
+                conf = await self.mediamtx.get_path_config(name)
+                if not conf.get("record"):
+                    continue
+                await self.mediamtx.patch_path_config(name, {"record": False})
+                await self.mediamtx.patch_path_config(name, {"record": True, "recordPath": expected})
+                cut.append(name)
+            except MediaMTXError as exc:
+                errors[name] = str(exc)
+                logger.error("Gagal memotong rekaman %s (shift %s): %s", name, shift_id, exc)
+
+        def log() -> None:
+            with _session() as db:
+                record_event(db, type="recording_cut", source=EventSource.SYSTEM, shift_id=shift_id,
+                             payload={"reason": reason, "at": now.isoformat(), "paths": cut, "errors": errors})
+                db.commit()
+
+        await run_in_threadpool(log)
+
+    def _change_session(self, shift_id: str, expected_seq: int, now: datetime) -> bool:
+        """True bila sesi benar-benar berganti sekarang (False = klik ulang yang sudah terlaksana)."""
         with _session() as db:
             shift = _require(db, shift_id)
             if shift.status != ShiftStatus.RECORDING.value:
@@ -513,7 +552,7 @@ class Lifecycle:
             if current is None:
                 raise ShiftConflict("Sesi 1 belum dimulai: tunggu rekaman benar-benar berjalan (segmen pertama)")
             if current == expected_seq + 1:
-                return  # sudah diganti oleh klik sebelumnya: idempoten
+                return False  # sudah diganti oleh klik sebelumnya: idempoten
             if current != expected_seq:
                 raise ShiftConflict(
                     f"Sesi yang berjalan sekarang sesi {current}, bukan sesi {expected_seq}. Muat ulang halaman."
@@ -547,6 +586,7 @@ class Lifecycle:
                 },
             )
             db.commit()
+            return True
 
     async def _ensure_recording(self, shift_id: str) -> None:
         """MediaMTX yang restart kembali ke record:false (spike C2) → nyalakan lagi."""

@@ -310,9 +310,35 @@ def test_change_session_swaps_desks_at_click_time(admin_client, fake, lifecycle,
     body = admin_client.get(f"/api/admin/shifts/{shift_id}").json()
     assert body["current_seq"] == 2 and body["sessions_per_shift"] == 2
     assert body["current_session_started_at"].startswith(click.isoformat()[:19])
-    # Rekaman tidak disentuh, dan auto-stop tetap dari segmen pertama.
-    assert fake.patches[patches_before:] == []
+    # Rekaman SEMUA kamera dipotong (28/11): record off lalu on, recordPath sama; auto-stop tetap.
+    expected = record_path(get_settings(), shift_id)
+    assert fake.patches[patches_before:] == [
+        p for name in ("meja1", "meja1_atas", "meja2", "meja2_atas")
+        for p in ((name, {"record": False}), (name, {"record": True, "recordPath": expected}))
+    ]
+    assert all(fake.conf[n] == {"record": True, "recordPath": expected} for n in fake.conf)
+    cut = event(shift_id, "recording_cut")
+    assert cut.payload["reason"] == "session_changed" and cut.payload["errors"] == {}
     assert load(shift_id).auto_stop_at == shift.auto_stop_at
+    # Klik ulang (retry) tidak memotong lagi.
+    patches_after = len(fake.patches)
+    change(lifecycle, shift_id, 1, click + timedelta(seconds=2))
+    assert len(fake.patches) == patches_after
+
+
+def test_change_session_still_valid_when_cut_fails(admin_client, fake, lifecycle, hooks_client, shift_ab):
+    shift_id = shift_ab[0]
+    shift = start_and_first_segment(admin_client, hooks_client, shift_id)
+    fake.fail_patch.add("meja2")
+    change(lifecycle, shift_id, 1, shift.first_segment_at + timedelta(minutes=50))
+    assert admin_client.get(f"/api/admin/shifts/{shift_id}").json()["current_seq"] == 2
+    cut = event(shift_id, "recording_cut")
+    assert "meja2" in cut.payload["errors"] and "meja1" in cut.payload["paths"]
+    # Tick verifikasi menyalakan lagi kamera yang terlanjur berhenti setelah MediaMTX pulih.
+    fake.fail_patch.clear()
+    fake.conf["meja2"]["record"] = False
+    tick(lifecycle, shift.first_segment_at + timedelta(minutes=51), force_verify=True)
+    assert fake.conf["meja2"]["record"] is True
 
 
 def test_change_session_unlimited_alternates_operators(admin_client, fake, lifecycle, hooks_client, shift_ab):

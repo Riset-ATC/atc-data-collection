@@ -8,7 +8,8 @@ berhasil, file DIPINDAH (rename di disk yang sama: tanpa menyalin, isi file tida
     <recordings>/<YYYY-MM-DD>_<label>/Sesi1/Meja1/Atas/meja1_atas_<YYYY-MM-DD>_segmen1.mp4
 
 - Kamera (28/11): tiap meja punya subfolder per kamera, `Wajah` (path `meja1`) dan `Atas`
-  (path `meja1_atas`).
+  (path `meja1_atas`). Sejak 28/11 rekaman dipotong saat Ganti sesi, jadi segmen tidak lagi
+  melintasi pergantian; aturan "masuk sesi tempat ia mulai" tetap berlaku untuk shift lama.
 
 - Sesi: segmen masuk ke sesi tempat ia MULAI (batas sesi k = akhir sesi k-1, yaitu waktu Ganti sesi;
   pada shift model lama = `swap_at`). Segmen yang melintasi Ganti sesi tetap utuh di folder sesi
