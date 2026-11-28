@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiGet, apiPut, type CameraStatus, type StationStatus } from '../lib/api'
 
-// Kamera per meja (C9). Kamera tercolok di SERVER, jadi daftarnya dibaca server (/dev/v4l/by-path),
+// Kamera per meja (C9; kamera atas 28/11: satu baris per kamera, wajah + atas per meja).
+// Kamera tercolok di SERVER, jadi daftarnya dibaca server (/dev/v4l/by-path),
 // bukan dari browser. Yang dipilih hanya perangkatnya; mode (±480p 16:9, 30 fps) tetap di server.
 // Setelah disimpan, kamera meja itu tersambung ulang dalam beberapa detik; cek lewat live view Monitor.
 export default function CameraAssignments({ stations }: { stations: StationStatus[] | null }) {
@@ -41,6 +42,13 @@ export default function CameraAssignments({ stations }: { stations: StationStatu
     }
   }
 
+  // Status stream per path MediaMTX (kamera wajah = meja1, kamera atas = meja1_atas).
+  const streams = new Map<string, StationStatus['stream']>()
+  for (const st of stations ?? []) {
+    streams.set(st.name, st.stream)
+    if (st.top) streams.set(st.top.path, st.top.stream)
+  }
+
   const deviceLabel = (path: string) => {
     const d = data?.devices.find((x) => x.path === path)
     return d ? `${d.name} — port USB ${d.usb_port}` : path
@@ -69,7 +77,7 @@ export default function CameraAssignments({ stations }: { stations: StationStatu
           <table className="table">
             <thead>
               <tr>
-                <th>Meja</th>
+                <th>Meja · kamera</th>
                 <th>Kamera</th>
                 <th>Stream</th>
                 <th />
@@ -77,11 +85,14 @@ export default function CameraAssignments({ stations }: { stations: StationStatu
             </thead>
             <tbody>
               {data.stations.map((s) => {
-                const stream = stations?.find((x) => x.name === s.station)?.stream
+                const stream = streams.get(s.station)
                 const changed = (choice[s.station] ?? '') !== (s.device ?? '')
                 return (
                   <tr key={s.station}>
-                    <td>{s.label}</td>
+                    <td>
+                      {s.label}
+                      {s.camera === 'atas' && <div className="muted small">opsional, tanpa audio</div>}
+                    </td>
                     <td>
                       <select
                         value={choice[s.station] ?? ''}
@@ -120,8 +131,9 @@ export default function CameraAssignments({ stations }: { stations: StationStatu
             </tbody>
           </table>
           <p className="muted small">
-            Port USB menentukan identitas kamera: beri label fisik "Meja 1" / "Meja 2" pada port yang dipakai, karena dua kamera
-            identik hanya bisa dibedakan dari port-nya.
+            Port USB menentukan identitas kamera: beri label fisik "Meja 1 Wajah", "Meja 1 Atas", dst. pada port yang dipakai,
+            karena dua kamera identik hanya bisa dibedakan dari port-nya. Maksimal 2 kamera per controller USB (lihat
+            panduan deploy).
           </p>
         </>
       )}

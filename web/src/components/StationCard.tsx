@@ -58,6 +58,8 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
   const track = station.stream?.tracks?.[0]
   const cur = station.current
   const rec = station.recording
+  const top = station.top
+  const topMissing = top != null && top.stream != null && !top.stream.available
 
   return (
     <section className={`card station station-${state}`}>
@@ -71,7 +73,10 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
         </span>
       </div>
 
-      <LiveView path={station.name} title={`${station.label} (${station.name})`} />
+      <div className="station-views">
+        <LiveView path={station.name} title={`Wajah (${station.name})`} />
+        {top && <LiveView path={top.path} title={`Atas (${top.path})`} mic={false} />}
+      </div>
 
       {state === 'disconnected-recording' && (
         <p className="error">
@@ -79,6 +84,14 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
           {station.last_stream_event?.type === 'stream_unavailable' &&
             ` sejak ${formatDateTime(station.last_stream_event.at, timeZone)}`}
           . Rekaman meja ini berhenti sampai kamera kembali; jeda tercatat di event log.
+        </p>
+      )}
+      {top && topMissing && (
+        <p className="warn small">
+          Kamera atas belum tersambung
+          {rec && top.last_stream_event?.type === 'stream_unavailable' &&
+            ` (terputus sejak ${formatDateTime(top.last_stream_event.at, timeZone)})`}
+          . Opsional: rekaman kamera wajah tetap berjalan, kamera atas ikut merekam begitu tersambung.
         </p>
       )}
       {station.stream_error && <p className="error small">{station.stream_error}</p>}
@@ -102,7 +115,13 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
         <dd>
           {rec ? (
             <>
-              {rec.segments} file ({rec.writing} sedang ditulis), selesai {formatBytes(rec.completed_bytes)}
+              Wajah: {rec.segments} file ({rec.writing} sedang ditulis), selesai {formatBytes(rec.completed_bytes)}
+              {top?.recording && (
+                <div>
+                  Atas: {top.recording.segments} file ({top.recording.writing} sedang ditulis), selesai{' '}
+                  {formatBytes(top.recording.completed_bytes)}
+                </div>
+              )}
             </>
           ) : (
             '—'

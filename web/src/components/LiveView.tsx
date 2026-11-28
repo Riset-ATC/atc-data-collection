@@ -15,11 +15,13 @@ interface Props {
   /** Nama path MediaMTX, mis. "meja1". */
   path: string
   title: string
+  /** Tampilkan meter mic (kamera wajah). Kamera atas tidak punya audio. */
+  mic?: boolean
 }
 
 // Live view satu meja via WHEP. Putus/sambung ulang di sini tidak
 // memengaruhi rekaman (rekaman berjalan di server).
-export default function LiveView({ path, title }: Props) {
+export default function LiveView({ path, title, mic = true }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [state, setState] = useState<WhepState>('connecting')
   const [detail, setDetail] = useState<string | undefined>()
@@ -61,7 +63,7 @@ export default function LiveView({ path, title }: Props) {
       <figcaption>
         <strong>{title}</strong>
         {state !== 'playing' && detail && <span className="muted"> — {detail}</span>}
-        <MicMeter track={state === 'playing' ? audioTrack : null} />
+        {mic && <MicMeter track={state === 'playing' ? audioTrack : null} />}
       </figcaption>
     </figure>
   )

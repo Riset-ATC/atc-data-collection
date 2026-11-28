@@ -401,6 +401,13 @@ ul.plain {
   border-color: var(--rec);
 }
 
+/* Kamera wajah + atas per meja (28/11) berdampingan; bertumpuk bila kartu sempit. */
+.station-views {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
 .station-disconnected-recording {
   border-color: var(--rec);
   box-shadow: 0 0 0 2px rgba(248, 81, 73, 0.35);

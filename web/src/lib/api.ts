@@ -194,9 +194,21 @@ export interface StationStatus {
     completed_bytes: number
     last_segment_at: string | null
   } | null
-  last_stream_event: { type: 'stream_available' | 'stream_unavailable'; at: string } | null
+  last_stream_event: StreamEvent | null
   stream: StreamStatus | null
   stream_error: string | null
+  /** Kamera atas meja ini (28/11; opsional); null bila ATC_TOP_CAMERAS=false. */
+  top: {
+    path: string
+    recording: StationStatus['recording']
+    last_stream_event: StreamEvent | null
+    stream: StreamStatus | null
+  } | null
+}
+
+export interface StreamEvent {
+  type: 'stream_available' | 'stream_unavailable'
+  at: string
 }
 
 export interface SystemStatus {
@@ -315,6 +327,14 @@ export interface CameraDevice {
 export interface CameraStatus {
   supported: boolean
   devices: CameraDevice[]
-  stations: { station: string; label: string; device: string | null; device_detected: boolean }[]
+  /** Satu baris per kamera; `station` = path MediaMTX (meja1 = wajah, meja1_atas = atas). */
+  stations: {
+    station: string
+    label: string
+    station_name: string
+    camera: 'wajah' | 'atas'
+    device: string | null
+    device_detected: boolean
+  }[]
   locked_by_shift: string | null
 }

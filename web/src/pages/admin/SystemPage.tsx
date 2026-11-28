@@ -107,21 +107,30 @@ export default function SystemPage() {
               </tr>
             </thead>
             <tbody>
-              {stations.map((s) => {
-                const st = s.stream
-                const t = st?.tracks?.[0]
-                return (
-                  <tr key={s.name}>
-                    <td className="mono">{s.name}</td>
-                    <td className={st?.available ? 'ok' : 'error'}>{st ? (st.available ? 'ya' : 'tidak') : '—'}</td>
-                    <td>{formatDateTime(st?.available_since ?? null, tz)}</td>
-                    <td>{t ? `${t.codec} ${t.width}×${t.height}` : '—'}</td>
-                    <td>{formatBytes(st?.inbound_bytes ?? null)}</td>
-                    <td>{st?.inbound_frames_in_error ?? '—'}</td>
-                    <td>{st?.readers ?? '—'}</td>
-                  </tr>
-                )
-              })}
+              {stations
+                .flatMap((s) => [
+                  { path: s.name, st: s.stream, optional: false },
+                  ...(s.top ? [{ path: s.top.path, st: s.top.stream, optional: true }] : []),
+                ])
+                .map(({ path, st, optional }) => {
+                  const t = st?.tracks?.[0]
+                  return (
+                    <tr key={path}>
+                      <td className="mono">
+                        {path}
+                        {optional && <span className="muted small"> (opsional)</span>}
+                      </td>
+                      <td className={st?.available ? 'ok' : optional ? 'warn' : 'error'}>
+                        {st ? (st.available ? 'ya' : 'tidak') : '—'}
+                      </td>
+                      <td>{formatDateTime(st?.available_since ?? null, tz)}</td>
+                      <td>{t ? `${t.codec} ${t.width}×${t.height}` : '—'}</td>
+                      <td>{formatBytes(st?.inbound_bytes ?? null)}</td>
+                      <td>{st?.inbound_frames_in_error ?? '—'}</td>
+                      <td>{st?.readers ?? '—'}</td>
+                    </tr>
+                  )
+                })}
             </tbody>
           </table>
         )}
