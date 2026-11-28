@@ -125,6 +125,43 @@ body {
   margin-top: 6px;
 }
 
+/* Meter level mic kamera (28/11): suara tidak diputar, hanya level. */
+.micmeter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.micmeter audio {
+  display: none;
+}
+
+.micmeter-bar {
+  flex: 0 0 120px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.micmeter-fill {
+  height: 100%;
+  transition: width 0.1s linear;
+}
+
+.micmeter-ok {
+  background: var(--ok);
+}
+
+.micmeter-warn {
+  background: var(--warn);
+}
+
+.micmeter-muted {
+  background: transparent;
+}
+
 .badge {
   position: absolute;
   top: 8px;

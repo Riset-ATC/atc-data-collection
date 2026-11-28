@@ -103,7 +103,12 @@ export default function CameraAssignments({ stations }: { stations: StationStatu
                       {s.device && !s.device_detected && <div className="warn small">Kamera terpilih tidak terdeteksi — tercabut?</div>}
                       {s.device && s.device_detected && !changed && <div className="muted small">{deviceLabel(s.device)}</div>}
                     </td>
-                    <td className={stream?.available ? 'ok' : 'muted'}>{stream ? (stream.available ? 'tersedia' : 'tidak ada') : '—'}</td>
+                    <td className={stream?.available ? 'ok' : 'muted'}>
+                      {stream ? (stream.available ? 'tersedia' : 'tidak ada') : '—'}
+                      {stream?.available && stream.tracks && stream.tracks.length > 0 && (
+                        <div className="muted small">{stream.tracks.map((tr) => tr.codec ?? '?').join(' + ')}</div>
+                      )}
+                    </td>
                     <td>
                       <button onClick={() => save(s.station, s.label)} disabled={!changed || !!data.locked_by_shift || busy !== null}>
                         Simpan

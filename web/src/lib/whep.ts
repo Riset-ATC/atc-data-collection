@@ -12,6 +12,8 @@ export interface WhepOptions {
   /** Header tambahan, mis. Authorization Bearer token live view (C6). */
   headers?: () => Promise<Record<string, string>> | Record<string, string>
   onStream: (stream: MediaStream) => void
+  /** Track audio (mic kamera) bila path punya audio. Hanya untuk diukur; tidak diputar. */
+  onAudio?: (track: MediaStreamTrack) => void
   onState?: (state: WhepState, detail?: string) => void
   /** Jeda sebelum mencoba lagi setelah gagal/putus (ms). */
   retryDelayMs?: number
@@ -74,8 +76,11 @@ export function startWhep(opts: WhepOptions): { close: () => void } {
       const conn = new RTCPeerConnection()
       pc = conn
       conn.addTransceiver('video', { direction: 'recvonly' })
+      // Audio (28/11): diminta juga; bila path tanpa mic, MediaMTX hanya mengirim video.
+      conn.addTransceiver('audio', { direction: 'recvonly' })
       conn.ontrack = (ev) => {
         if (ev.track.kind === 'video') opts.onStream(ev.streams[0] ?? new MediaStream([ev.track]))
+        if (ev.track.kind === 'audio') opts.onAudio?.(ev.track)
       }
       conn.onconnectionstatechange = () => {
         if (conn !== pc) return

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiPost } from '../lib/api'
 import { startWhep, type WhepState } from '../lib/whep'
+import MicMeter from './MicMeter'
 
 const STATE_LABEL: Record<WhepState, string> = {
   connecting: 'Menyambungkan…',
@@ -22,6 +23,7 @@ export default function LiveView({ path, title }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [state, setState] = useState<WhepState>('connecting')
   const [detail, setDetail] = useState<string | undefined>()
+  const [audioTrack, setAudioTrack] = useState<MediaStreamTrack | null>(null)
 
   useEffect(() => {
     const conn = startWhep({
@@ -35,6 +37,10 @@ export default function LiveView({ path, title }: Props) {
       },
       onStream: (stream) => {
         if (videoRef.current) videoRef.current.srcObject = stream
+      },
+      onAudio: (track) => {
+        setAudioTrack(track)
+        track.addEventListener('ended', () => setAudioTrack((t) => (t === track ? null : t)))
       },
       onState: (s, d) => {
         setState(s)
@@ -55,6 +61,7 @@ export default function LiveView({ path, title }: Props) {
       <figcaption>
         <strong>{title}</strong>
         {state !== 'playing' && detail && <span className="muted"> — {detail}</span>}
+        <MicMeter track={state === 'playing' ? audioTrack : null} />
       </figcaption>
     </figure>
   )
