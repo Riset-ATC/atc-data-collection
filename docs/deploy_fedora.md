@@ -123,8 +123,9 @@ Alamat yang dipakai:
 
 ## 6. Kamera
 
-1. Pasang kedua Obsbot ke port USB yang diberi label "Meja 1" / "Meja 2".
-2. Dashboard → **Sistem → Kamera per meja**: pilih kamera tiap meja dari daftar yang terdeteksi server (nama + port USB), lalu **Simpan**.
+1. Tiap meja punya dua kamera (28/11): **wajah** (dengan mic) dan **atas** (menyorot mouse/keyboard, tanpa audio, opsional saat start shift). Pasang ke port USB yang diberi label "Meja 1 Wajah", "Meja 1 Atas", dst.
+   - Bandwidth USB 2.0: maksimal **2 kamera per controller USB**. Di server ada dua controller (Bus 001 dan Bus 003, cek `lsusb -t`): mis. kamera Meja 1 di satu controller, kamera Meja 2 di controller lain. Setelah keempat kamera menyala, cek `dmesg` tidak ada error bandwidth USB dan FPS tetap 30.
+2. Dashboard → **Sistem → Kamera per meja**: pilih kamera tiap baris ("Meja 1 · Wajah", "Meja 1 · Atas", …) dari daftar yang terdeteksi server (nama + port USB), lalu **Simpan**.
    - FFmpeg meja itu tersambung ulang dalam beberapa detik. Cek kecocokan meja lewat live view di Monitor.
    - Pilihan dikunci selama shift merekam. Satu kamera tidak bisa dipakai dua meja.
    - Kamera identik hanya bisa dibedakan dari **port USB**-nya, jadi label fisik port sangat penting.
@@ -136,6 +137,7 @@ Alamat yang dipakai:
    sudo systemctl restart atc-mediamtx
    ```
    - Cek di **Sistem → Kamera per meja**: kolom stream menampilkan `H264 + Opus`. Di Monitor, bar level mic di bawah live view bergerak saat ada suara. Suara tidak diputar di browser, untuk mencegah gema masuk ke rekaman.
+   - Kamera atas selalu tanpa audio.
    - Tanpa grup `audio` atau tanpa mic, kamera tetap merekam **video saja**. Alasannya tercatat di `journalctl -u atc-mediamtx` (`atc-camera: … rekam video saja`).
    - Mematikan suara: `ATC_CAM_AUDIO=off` di `/etc/atc/cameras.env`, lalu restart `atc-mediamtx`.
    - Kejernihan suara dicek dengan mendengarkan potongan rekaman (headphone, di luar ruang rekam).

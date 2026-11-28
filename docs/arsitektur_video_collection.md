@@ -251,6 +251,13 @@ paths:
   - Live view tetap bisu; Monitor hanya menampilkan **level mic** (WebAudio, tanpa diputar), supaya suara speaker tidak masuk ke mic kamera.
   - **[Fakta, uji server 28/11]** DV20 dan Rexus punya mic mono 48 kHz. Hasilnya satu file berisi h264 + opus, dan FPS dengan maupun tanpa audio identik (256 frame per 12 dtk pada cahaya saat itu).
   - MP4+Opus diputar dengan VLC, Chrome, atau FFmpeg/Python. Pemutar bawaan Windows bisa jadi tidak mendukung.
+  - **[Fakta, uji server 28/11]** Saat kamera di-restart, FFmpeg lama bisa masih memegang mic sebentar sehingga mic gagal dibuka dan meja itu terekam tanpa suara. `atc-camera.sh` kini mencoba membuka mic sampai 5 kali (jeda 1 dtk) sebelum jatuh ke video saja.
+- **Kamera atas [Keputusan 28/11]:** tiap meja punya kamera kedua yang menyorot mouse dan keyboard.
+  - Path MediaMTX `meja1_atas` / `meja2_atas`, skrip yang sama (`atc-camera.sh`), mode 720p30 yang sama, **selalu tanpa audio**.
+  - **Opsional:** start shift hanya mewajibkan dua kamera wajah. Kamera atas dinyalakan `record:true` sejak start; bila streamnya baru muncul belakangan, MediaMTX langsung merekamnya. Putus atau gagal hanya dicatat (event `optional_camera_record_failed`, `stream_unavailable` dengan `camera: atas`) dan ditampilkan sebagai peringatan di Monitor.
+  - Kamera atas ikut meja, jadi otomatis ikut subjek yang duduk di meja itu; saat Ganti sesi ia ikut berpindah subjek.
+  - Segmen dicatat per kamera (`recording_segments.camera` = `wajah`/`atas`, migrasi 0006). Patokan sesi 1 dan auto-stop hanya dari segmen pertama kamera **wajah**.
+  - Bandwidth USB 2.0: maksimal 2 kamera per controller USB (server: Bus 001 dan Bus 003). Perkiraan beban 4 kamera ±14% CPU total; diukur ulang setelah kamera terpasang.
 - **Konsekuensi AI tracking ON [Usulan — dicatat untuk tim ML]:**
   - posisi dan ukuran wajah dalam frame berubah-ubah (kamera bergerak), dan ini menjadi karakteristik dataset;
   - gerakan gimbal bisa menimbulkan motion blur sesaat, yang dinilai saat uji kualitas.
@@ -900,20 +907,27 @@ stateDiagram-v2
 
 **Start shift:**
 
-1. Validasi aturan di atas + cek disk + cek stream **kedua** meja `available`.
+1. Validasi aturan di atas + cek disk + cek stream kamera **wajah** kedua meja `available` (kamera atas opsional, 28/11).
 2. Catat event `shift_start_requested`.
-3. PATCH tiap meja: `record: true` dan `recordPath` = `<ATC_RECORDINGS_DIR>/<shift_id>/%path_%Y-%m-%d_%H-%M-%S-%f_%z` (wajib memuat `%path`, §5; `_%z` agar jam lokal di nama file punya zona waktu, §6 hasil uji C6). Setelah finalisasi, folder dirapikan (lihat di bawah).
+3. PATCH tiap kamera (wajah wajib, atas opsional; 28/11): `record: true` dan `recordPath` = `<ATC_RECORDINGS_DIR>/<shift_id>/%path_%Y-%m-%d_%H-%M-%S-%f_%z` (wajib memuat `%path`, §5; `_%z` agar jam lokal di nama file punya zona waktu, §6 hasil uji C6). Setelah finalisasi, folder dirapikan (lihat di bawah).
 **Folder rekaman (keputusan 22/11).** Selama merekam, MediaMTX menulis ke `<ATC_RECORDINGS_DIR>/<shift_id>/<meja>_<waktu>.mp4`. Nama folder = ID shift dipakai hook untuk mengenali shift. Setelah finalisasi berhasil, file **dipindah** (rename di disk yang sama: tanpa menyalin, isi tidak berubah) ke:
 ```
 recordings/2026-11-22_SHIFT_1/
 ├── manifest.json
 ├── Sesi1/
-│   ├── Meja1/  meja1_2026-11-22_segmen1.mp4 … segmen4.mp4
-│   └── Meja2/  meja2_2026-11-22_segmen1.mp4 …
+│   ├── Meja1/
+│   │   ├── Wajah/  meja1_2026-11-22_segmen1.mp4 … segmen4.mp4
+│   │   └── Atas/   meja1_atas_2026-11-22_segmen1.mp4 …
+│   └── Meja2/ …
 └── Sesi2/ …
 ```
+- **Subfolder per kamera (28/11):** `Wajah` (path `meja1`) dan `Atas` (path `meja1_atas`). Folder `Atas` hanya ada bila kamera atas merekam.
+- **Potong saat Ganti sesi (28/11):** saat tombol Ganti sesi ditekan, rekaman semua kamera dipotong (`record:false` lalu `record:true`, `recordPath` sama; path tidak di-restart). File sesi baru mulai tepat setelah pergantian, timer segmen 15 menit MediaMTX mulai lagi dari situ, dan nomor segmen mulai dari 1 lagi tiap sesi. Contoh Ganti sesi di menit 50: `Sesi1` berisi segmen1–4 (segmen4 = menit 45–50), `Sesi2` mulai dari segmen1.
+  - **[Fakta, uji server 28/11]** Jeda antara file lama dan file baru ±0,27 dtk (perekam baru mulai di keyframe berikutnya, `-g 30`). Jeda ini jatuh saat operator sedang pindah kursi.
+  - Gagal memotong tidak membatalkan Ganti sesi: dicatat di event `recording_cut` (`errors`), dan verifikasi tiap 5 dtk menyalakan lagi kamera yang terlanjur berhenti.
+  - **[Fakta, uji server 28/11]** Mengubah field `runOn*` lewat API me-restart path (kamera tersambung ulang); `record`/`recordPath` tidak. Karena itu lifecycle hanya pernah mengubah `record` dan `recordPath`.
 - Nama folder = tanggal mulai shift (WIB) + label shift (spasi → `_`; bila sudah dipakai ditambah `_2`).
-- Segmen masuk ke folder sesi tempat ia **mulai** (rev. 24/11: batas sesi k = waktu Ganti sesi ke-k, jadi folder bisa `Sesi1` … `SesiN`). Segmen 15 menit tidak dipotong saat Ganti sesi; waktu pergantian persisnya ada di manifest (`assignments`, event `session_changed`). Model lama: segmen yang mulai sebelum akhir sesi 1 (menit 60) → `Sesi1`, selainnya → `Sesi2`, dan masa pergantian ada di awal segmen pertama `Sesi2`.
+- Segmen masuk ke folder sesi tempat ia **mulai** (rev. 24/11: batas sesi k = waktu Ganti sesi ke-k, jadi folder bisa `Sesi1` … `SesiN`). Shift sebelum 28/11 belum dipotong saat Ganti sesi, jadi segmennya bisa melintasi pergantian; waktu persisnya ada di manifest (`assignments`, event `session_changed`). Model lama: segmen yang mulai sebelum akhir sesi 1 (menit 60) → `Sesi1`, selainnya → `Sesi2`, dan masa pergantian ada di awal segmen pertama `Sesi2`.
   - Batas ini diberi toleransi 5 detik. **[Fakta, uji 22/11]** Segmen batas meja2 mulai 0,16 ms *sebelum* `swap_at`, dan sempat masuk Sesi1 sebelum aturan ini diperbaiki.
   - `organize-recordings` juga membetulkan shift yang sudah dirapikan: hanya file yang lokasinya salah yang dipindah.
 - **[Fakta, uji 22/11, model lama]** Potongan 15 menit jatuh tepat di batas menit 60, karena `swap_at` = segmen pertama + 60 menit. Dengan Ganti sesi manual, batas sesi umumnya jatuh di tengah segmen.
