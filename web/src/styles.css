@@ -401,10 +401,10 @@ ul.plain {
   border-color: var(--rec);
 }
 
-/* Kamera wajah + atas per meja (28/11) berdampingan; bertumpuk bila kartu sempit. */
+/* Kamera wajah (atas) + kamera atas (bawah) per meja (28/11): ditumpuk agar tiap live view selebar kartu. */
 .station-views {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: 1fr;
   gap: 10px;
 }
 
