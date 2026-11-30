@@ -5,20 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
     <meta name="referrer" content="no-referrer">
     <title>PVT — Psychomotor Vigilance Test</title>
+    <link rel="preload" href="/shared/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/shared/tokens.css">
     <link rel="stylesheet" href="./styles.css">
   </head>
   <body>
-    <header class="topbar">
-      <div>
-        <p class="eyebrow">PILOT PENELITIAN — PVT</p>
-        <h1 id="title">Psychomotor Vigilance Test</h1>
+    <header class="bezel">
+      <div class="id">
+        <span class="desk">PVT</span>
+        <span class="who" id="title">Psychomotor Vigilance Test</span>
       </div>
-      <div class="topbar-right">
-        <span id="test-mode" class="badge badge-warn" hidden>MODE UJI</span>
-        <span id="conn" class="badge">Menghubungkan…</span>
+      <div class="right">
+        <span id="test-mode" class="testmode" hidden>Mode uji</span>
+        <span id="conn" class="conn"><span class="dot"></span><span id="conn-text">Menghubungkan…</span></span>
       </div>
     </header>
-    <main id="main" aria-live="polite"></main>
+    <main id="main" class="body" aria-live="polite"></main>
     <footer class="foot">
       <p>Hasil PVT untuk penelitian. Tidak mendiagnosis kondisi Anda dan tidak menentukan kelayakan bertugas.</p>
     </footer>
