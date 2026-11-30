@@ -39,6 +39,24 @@ class Clock:
         return self.now
 
 
+@pytest.fixture(autouse=True)
+def kss_on(monkeypatch):
+    """Test protokol lama memakai KSS + SP-7. Sejak 30/11 KSS diarsipkan (bawaan mati), jadi dinyalakan di sini;
+    perilaku tanpa KSS diuji terpisah dengan `kss_off`."""
+    monkeypatch.setenv("ATC_QUESTIONNAIRE_KSS", "true")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def kss_off(monkeypatch):
+    monkeypatch.setenv("ATC_QUESTIONNAIRE_KSS", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture
 def shift(admin_client) -> dict:
     a = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
@@ -727,7 +745,7 @@ def test_tablet_body_validation(tablet, shift):
 
 def test_tablet_static_pages_served_with_security_headers(client):
     page = client.get("/p/")
-    assert page.status_code == 200 and "Kuesioner KSS / SP-7" in page.text
+    assert page.status_code == 200 and "<title>Kuesioner</title>" in page.text
     assert "default-src 'self'" in page.headers["content-security-policy"]
     assert page.headers["x-frame-options"] == "DENY"
     inst = client.get("/shared/instruments.js")
@@ -741,3 +759,26 @@ def test_admin_tablets_list(admin_client, tablet, shift):
     rows_ = {t["station"]: t for t in admin_client.get("/api/admin/tablets").json()}
     assert rows_["meja1"]["has_link"] is True and rows_["meja1"]["online"] is True
     assert rows_["meja2"]["has_link"] is False and rows_["meja2"]["online"] is False
+
+
+# ---- KSS diarsipkan (30/11): hanya SP-7 ------------------------------------------------------
+
+
+def test_kss_archived_only_sp7_is_accepted(shift, kss_off):
+    clock = Clock(T0)
+    begin(shift["shift_id"], T0)
+    A = assignment_id(shift["shift_id"], "meja1")
+    tick(clock.now)
+    a = current(A)
+    call(q.start_assessment, A, a.assessment_id, {}, clock.now)
+    with pytest.raises(QError) as err:
+        call(q.submit_assessment, A, a.assessment_id, {"kss_score": 5, "sp7_score": 3}, "kss-off-key-1", clock.now)
+    assert err.value.status == 400 and "KSS tidak dipakai" in err.value.message
+    with pytest.raises(QError):
+        call(q.submit_assessment, A, a.assessment_id, {}, "kss-off-key-2", clock.now)  # SP-7 tetap wajib
+    res = call(q.submit_assessment, A, a.assessment_id, {"sp7_score": 4}, "kss-off-key-3", clock.now)
+    assert res["assessment"]["status"] == "SUBMITTED"
+    assert res["assessment"]["kss_score"] is None and res["assessment"]["sp7_score"] == 4
+    # Retry identik (koneksi putus) tetap idempoten.
+    again = call(q.submit_assessment, A, a.assessment_id, {"sp7_score": 4}, "kss-off-key-3", clock.now)
+    assert again["replayed"] is True

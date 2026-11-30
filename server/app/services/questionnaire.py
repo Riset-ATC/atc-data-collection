@@ -630,6 +630,8 @@ def participant_status(db: Session, ctx: Ctx, now: datetime) -> dict:
             "started_at_utc": iso(ctx.assignment.starts_at),
             "ended_at_utc": iso(ended),
             "test_mode": bool(p.test_mode or ctx.shift.test_mode),
+            # Instrumen yang ditampilkan tablet (30/11): KSS hanya bila ATC_QUESTIONNAIRE_KSS=true.
+            "kss_enabled": kss_enabled(),
             "period_ms": p.period_ms,
             "reminder_interval_ms": p.reminder_interval_ms,
             "close_grace_ms": p.close_grace_ms,
@@ -692,6 +694,13 @@ def _validate_score(value: object, maximum: int, field: str) -> int:
     return value
 
 
+def kss_enabled() -> bool:
+    """KSS dipakai lagi? (ATC_QUESTIONNAIRE_KSS; bawaan false sejak 30/11)."""
+    from app.config import get_settings  # impor lambat: modul ini dipakai juga oleh test tanpa settings
+
+    return get_settings().questionnaire_kss
+
+
 def submit_assessment(db: Session, ctx: Ctx, assessment_id: str, body: dict, idempotency_key: str | None,
                       now: datetime) -> dict:
     """IN_PROGRESS → SUBMITTED. Wajib Idempotency-Key; retry identik mengembalikan hasil yang sama."""
@@ -703,7 +712,11 @@ def submit_assessment(db: Session, ctx: Ctx, assessment_id: str, body: dict, ide
         if a.submit_idempotency_key == idempotency_key and a.kss_score == kss and a.sp7_score == sp7:
             return {"assessment": public_assessment(a), "replayed": True}
         raise QError(409, "already_submitted", "Kuesioner ini sudah tersimpan sebelumnya")
-    _validate_score(kss, 9, "kss_score")
+    # KSS diarsipkan (30/11): bila ATC_QUESTIONNAIRE_KSS=false hanya SP-7 yang diterima.
+    if kss_enabled():
+        _validate_score(kss, 9, "kss_score")
+    elif kss is not None:
+        raise QError(400, "invalid_input", "KSS tidak dipakai (ATC_QUESTIONNAIRE_KSS=false); kirim sp7_score saja")
     _validate_score(sp7, 7, "sp7_score")
     if a.status != "IN_PROGRESS":
         raise QError(409, "not_started", f'Tekan "Mulai Mengisi" terlebih dahulu (status {a.status})')

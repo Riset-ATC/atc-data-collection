@@ -39,6 +39,8 @@ def ui_config() -> dict:
         "session_min": settings.session_min,
         "shift_max_hours": settings.shift_max_hours,
         "test_mode": settings.test_mode,
+        # KSS diarsipkan (30/11): dashboard menulis "SP-7" saja bila false.
+        "questionnaire_kss": settings.questionnaire_kss,
     }
 
 

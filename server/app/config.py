@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     shift_max_hours: int = Field(default=8, ge=1, le=24, alias="ATC_SHIFT_MAX_HOURS")
     # Mode uji: izinkan durasi sesi acuan dan batas shift dipercepat per shift; shift diberi label uji.
     test_mode: bool = Field(default=False, alias="ATC_TEST_MODE")
+    # KSS diarsipkan (keputusan tim 30/11): responden cukup mengisi SP-7. Kode & kolom KSS tetap ada;
+    # true = KSS dipakai lagi (tablet menampilkan KSS + SP-7, submit wajib keduanya).
+    questionnaire_kss: bool = Field(default=False, alias="ATC_QUESTIONNAIRE_KSS")
     # Masa berlaku tautan tablet per meja (K1). Bawaan 168 jam = STATION_TOKEN_TTL_HOURS branch kuesioner.
     tablet_link_ttl_hours: int = Field(default=168, ge=1, le=24 * 365, alias="ATC_TABLET_LINK_TTL_HOURS")
     # PVT (K2): durasi tes selain 180 dtk HANYA berlaku bila ATC_TEST_MODE aktif (protokol diberi

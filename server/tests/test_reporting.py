@@ -24,6 +24,7 @@ from test_questionnaire import (  # noqa: F401  (fixture `shift` dipakai lewat n
     call,
     complete_current,
     current,
+    kss_on,
     shift,
     tick,
 )
@@ -280,3 +281,39 @@ def test_segment_summary_marks_session_change_inside_file(admin_client):
                      ("Sesi 2", ""), ("Sesi 2", ""), ("Sesi 2", "690"), ("Sesi 3", "")]
     assert seg[4][-1] == "Sesi 2 mulai di 12:20 file (2026-11-21 08:57:20 WIB)"
     assert seg[7][-1].startswith("Sesi 3 mulai di 11:30 file")
+
+
+def test_questionnaire_summary_follows_kss_setting(admin_client, monkeypatch):
+    """KSS diarsipkan (30/11): kolom KSS hilang bila ATC_QUESTIONNAIRE_KSS=false, kecuali shift itu punya data KSS."""
+    def new_shift(label: str) -> str:
+        a = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
+        b = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
+        return admin_client.post("/api/admin/shifts", json={"label": label, "assignments": {"meja1": a, "meja2": b}}).json()["shift_id"]
+
+    old = new_shift("Lama dengan KSS")  # direkam saat KSS masih dipakai (fixture kss_on)
+    begin(old, T0)
+    clock = Clock(T0)
+    tick(clock.now)
+    complete_current(clock, assignment_id(old, "meja1"), kss=6, sp7=4)
+
+    from app.models import Shift, ShiftStatus
+
+    with Session(get_engine()) as db:  # shift lama selesai sebelum shift baru merekam
+        db.get(Shift, old).status = ShiftStatus.FINALIZED.value
+        db.commit()
+    monkeypatch.setenv("ATC_QUESTIONNAIRE_KSS", "false")
+    get_settings.cache_clear()
+    fresh = new_shift("Baru tanpa KSS")
+    t1 = T0 + 120 * MIN
+    begin(fresh, t1)
+    clock = Clock(t1)
+    tick(clock.now)
+    a = current(assignment_id(fresh, "meja1"))
+    call(q.start_assessment, assignment_id(fresh, "meja1"), a.assessment_id, {}, clock.now)
+    call(q.submit_assessment, assignment_id(fresh, "meja1"), a.assessment_id, {"sp7_score": 2}, "sp7-only-key", clock.now)
+    with Session(get_engine()) as db:
+        assert reporting.summary_table_names(db, get_settings(), reporting.get_shift(db, fresh))[1] == "ringkasan_sp7"
+        assert reporting.summary_table_names(db, get_settings(), reporting.get_shift(db, old))[1] == "ringkasan_kss_sp7"
+    assert "KSS (1-9)" not in summary(fresh, "ringkasan_sp7")[0]
+    assert "KSS (1-9)" in summary(old, "ringkasan_kss_sp7")[0], "data KSS lama tetap tampil"
+    assert admin_client.get("/api/ui-config").json()["questionnaire_kss"] is False

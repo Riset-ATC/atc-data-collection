@@ -139,6 +139,8 @@ def _subjects(shift: Shift) -> list[tuple[str, str | None]]:
 
 def shift_questionnaire(db: Session, shift_id: str, now: datetime) -> dict:
     """Kuesioner & PVT satu shift untuk halaman detail shift."""
+    from app.config import get_settings
+
     shift = get_shift(db, shift_id)
     protocol = _protocol(db, shift_id)
     return {
@@ -157,7 +159,8 @@ def shift_questionnaire(db: Session, shift_id: str, now: datetime) -> dict:
             for sid, note in _subjects(shift)
         ],
         "csv_tables": list(TABLES),
-        "summary_tables": list(SUMMARY_TABLES),
+        "summary_tables": summary_table_names(db, get_settings(), shift),
+        "kss_shown": show_kss(db, get_settings(), shift),
     }
 
 
@@ -448,7 +451,25 @@ def _summary_sessions(db: Session, shift: Shift, settings: Settings) -> list[dic
     return rows
 
 
+def _shift_has_kss(db: Session, shift: Shift) -> bool:
+    ids = [a.id for a in shift.assignments]
+    return bool(ids) and db.scalars(
+        select(Assessment.assessment_id).where(Assessment.assignment_id.in_(ids), Assessment.kss_score.is_not(None)).limit(1)
+    ).first() is not None
+
+
+def show_kss(db: Session, settings: Settings, shift: Shift) -> bool:
+    """Kolom KSS tampil bila KSS dipakai (ATC_QUESTIONNAIRE_KSS) ATAU shift ini memang punya nilai KSS
+    (shift lama tidak kehilangan datanya saat KSS dimatikan)."""
+    return settings.questionnaire_kss or _shift_has_kss(db, shift)
+
+
+def questionnaire_table_name(db: Session, settings: Settings, shift: Shift) -> str:
+    return "ringkasan_kss_sp7" if show_kss(db, settings, shift) else "ringkasan_sp7"
+
+
 def _summary_kss_sp7(db: Session, shift: Shift, settings: Settings) -> list[dict]:
+    with_kss = show_kss(db, settings, shift)
     rows = []
     for a in _assignments(shift):
         for x in db.scalars(
@@ -461,7 +482,8 @@ def _summary_kss_sp7(db: Session, shift: Shift, settings: Settings) -> list[dict
                 "Sesi": f"Sesi {a.seq}", "Meja": a.station.label, "Nama subjek": a.subject.note or "",
                 "ID subjek": a.subject_id, "Form": "Baseline" if x.kind == "BASELINE" else f"Berkala {x.slot_index}",
                 "Jadwal (WIB)": _wib(x.scheduled_at, settings), "Mulai diisi (WIB)": _wib(x.started_at, settings),
-                "Tersimpan (WIB)": _wib(x.submitted_at, settings), "KSS (1-9)": x.kss_score, "SP-7 (1-7)": x.sp7_score,
+                "Tersimpan (WIB)": _wib(x.submitted_at, settings),
+                **({"KSS (1-9)": x.kss_score} if with_kss else {}), "SP-7 (1-7)": x.sp7_score,
                 "Status": STATUS_ID.get(x.status, x.status), "Pengingat": x.reminder_count, "Keterangan": note,
             })
     return rows
@@ -543,13 +565,20 @@ SUMMARY_TABLES = {
     "ringkasan_pvt": _summary_pvt,
     "ringkasan_segmen": _summary_segments,
 }
+# Nama lain ringkasan kuesioner saat KSS tidak ditampilkan (30/11); isinya sama, tanpa kolom KSS.
+SUMMARY_ALIASES = {"ringkasan_sp7": "ringkasan_kss_sp7"}
+
+
+def summary_table_names(db: Session, settings: Settings, shift: Shift) -> list[str]:
+    q = questionnaire_table_name(db, settings, shift)
+    return [q if name == "ringkasan_kss_sp7" else name for name in SUMMARY_TABLES]
 
 
 def export_summary_csv(db: Session, settings: Settings, shift_id: str, table: str) -> str:
     shift = get_shift(db, shift_id)
-    query = SUMMARY_TABLES.get(table)
+    query = SUMMARY_TABLES.get(SUMMARY_ALIASES.get(table, table))
     if query is None:
-        raise UnknownTable(f"ringkasan harus salah satu: {', '.join(SUMMARY_TABLES)}")
+        raise UnknownTable(f"ringkasan harus salah satu: {', '.join(summary_table_names(db, settings, shift))}")
     # Titik koma (23/11): rapi di Excel berlokal Indonesia; Python: pd.read_csv(path, sep=";").
     # Ekspor mentah (export_shift_csv) tetap koma, sama dengan branch kuesioner.
     return to_csv(query(db, shift, settings), SUMMARY_SEP)
