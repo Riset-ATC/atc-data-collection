@@ -5,6 +5,7 @@
 
 # --- Data riset: JANGAN pernah di-commit ---
 var/
+ux-redesign/
 recordings/
 *.mp4
 *.m4s
