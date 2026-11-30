@@ -88,71 +88,75 @@ export default function MonitorPage() {
     return null
   }, [stations, system])
 
-  const recordingNow = active?.status === 'recording'
   const mtxDown = stations?.some((s) => s.stream_error) ?? false
 
   return (
-    <>
-      <div className={`statusbar ${recordingNow ? 'rec' : ''}`}>
-        <span>
-          Jam server ({tz}) <strong className="mono">{formatClock(serverNow, tz)}</strong>
-        </span>
-        <span className={recordingNow ? 'rec-dot' : 'muted'}>{recordingNow ? '● REC' : 'Tidak merekam'}</span>
-        <span>
-          Disk{' '}
-          {system ? (
-            <strong className={system.disk.enough ? '' : 'error'}>{system.disk.free_gb} GB kosong</strong>
-          ) : (
-            '—'
-          )}
-        </span>
-        <span>
-          MediaMTX{' '}
-          {stations ? <strong className={mtxDown ? 'error' : 'ok'}>{mtxDown ? 'tidak terhubung' : 'terhubung'}</strong> : '—'}
-        </span>
-      </div>
+    <div className="page">
+      <header className="page-top">
+        <h1 className="page-title">Monitor</h1>
+        <dl className="readouts">
+          <div>
+            <dt>Jam server</dt>
+            <dd className="mono">{formatClock(serverNow, tz)}</dd>
+          </div>
+          <div>
+            <dt>Disk kosong</dt>
+            <dd className={system && !system.disk.enough ? 'bad' : ''}>
+              {system ? (
+                <>
+                  {!system.disk.enough && <span className="dot bad" aria-hidden="true" />}
+                  {system.disk.free_gb} GB
+                </>
+              ) : (
+                '—'
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>MediaMTX</dt>
+            <dd className={mtxDown ? 'bad' : ''}>
+              {stations ? (
+                <>
+                  <span className={`dot ${mtxDown ? 'bad' : ''}`} aria-hidden="true" />
+                  {mtxDown ? 'Tidak terhubung' : 'Terhubung'}
+                </>
+              ) : (
+                '—'
+              )}
+            </dd>
+          </div>
+        </dl>
+      </header>
       {error && <p className="error">Tidak dapat memuat status dari server: {error}</p>}
 
-      <section className="card">
-        {active ? (
-          <ShiftControls shift={active} serverNow={serverNow} onChanged={load} linkToDetail />
-        ) : chosen ? (
-          <>
-            {prepared.length > 1 && (
-              <label className="inline-label">
-                Shift berikutnya:{' '}
-                <select value={chosen.shift_id} onChange={(e) => setChosenId(e.target.value)}>
-                  {prepared.map((s) => (
-                    <option key={s.shift_id} value={s.shift_id}>
-                      {s.label} ({s.shift_id})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <ShiftControls
-              shift={chosen}
-              serverNow={serverNow}
-              onChanged={load}
-              linkToDetail
-              startBlockedReason={startBlockedReason}
-            />
-            <p className="muted small">
-              {chosen.assignments
-                .filter((a) => a.seq === (chosen.current_seq ?? chosen.sessions_per_shift))
-                .map((a) => `${a.station_label}: ${a.subject_note ? `${a.subject_note} (${a.subject_id})` : a.subject_id}`)
-                .join(' · ')}{' '}
-              — tiap Ganti sesi, kedua operator bertukar meja.
-            </p>
-          </>
-        ) : (
-          <p className="muted">
-            Tidak ada shift yang sedang merekam atau disiapkan. <Link to="/admin/shift">Buat shift</Link>.
+      {active ? (
+        <ShiftControls shift={active} serverNow={serverNow} onChanged={load} linkToDetail />
+      ) : chosen ? (
+        <>
+          {prepared.length > 1 && (
+            <label className="inline-label">
+              Shift berikutnya{' '}
+              <select value={chosen.shift_id} onChange={(e) => setChosenId(e.target.value)}>
+                {prepared.map((s) => (
+                  <option key={s.shift_id} value={s.shift_id}>
+                    {s.label} ({s.shift_id})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <ShiftControls shift={chosen} serverNow={serverNow} onChanged={load} linkToDetail startBlockedReason={startBlockedReason} />
+        </>
+      ) : (
+        <section className="empty-state">
+          <h2>Belum ada shift yang disiapkan</h2>
+          <p>
+            Buat shift dulu: pilih dua operator untuk meja 1 dan meja 2. <Link to="/admin/shift">Buat shift →</Link>
           </p>
-        )}
-      </section>
+        </section>
+      )}
 
-      <div className="station-grid">
+      <div className="bays">
         {stations?.map((s) => (
           <StationCard
             key={s.name}
@@ -165,6 +169,6 @@ export default function MonitorPage() {
       </div>
 
       <EventPanel timeZone={tz} />
-    </>
+    </div>
   )
 }

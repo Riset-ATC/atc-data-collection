@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { NavLink, Outlet, useOutletContext } from 'react-router'
+import { NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
 import { ApiError, apiGet, apiPost, type Me, type Shift, type UiConfig } from '../../lib/api'
+import { formatClock, useServerClock } from '../../lib/useServerClock'
 
 export interface AdminContext {
   me: Me
@@ -31,12 +32,14 @@ function LoginForm({ onLoggedIn }: { onLoggedIn: (me: Me) => void }) {
   }
 
   return (
-    <div className="page narrow">
-      <header className="header">
-        <h1>ATC Video Collection</h1>
-        <span className="muted">Masuk peneliti</span>
-      </header>
-      <form className="card form" onSubmit={submit}>
+    <div className="login">
+      <div className="login-brand">
+        <span className="mono">Riset ATC</span>
+        <b>Data collection</b>
+        <p>Pengambilan data video, KSS/SP-7, dan PVT untuk riset kelelahan controller.</p>
+      </div>
+      <form className="login-form" onSubmit={submit}>
+        <h1>Masuk peneliti</h1>
         <label>
           Username
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
@@ -78,14 +81,22 @@ function RecIndicator() {
   }, [])
   if (!recording) return null
   return (
-    <NavLink to="/admin" className="rec-dot" title={`${recording.label} (${recording.shift_id})`}>
-      ● REC
-    </NavLink>
+    <span className="nav-rec" title={`${recording.label} (${recording.shift_id})`}>
+      REC
+    </span>
   )
+}
+
+// Jam server di sidebar (terlihat dari halaman mana pun).
+function SideClock({ timeZone }: { timeZone: string }) {
+  const { serverNow } = useServerClock()
+  return <dd className="mono">{formatClock(serverNow, timeZone)}</dd>
 }
 
 // Semua halaman /admin wajib login (C4–C5). State login dibaca dari server (/api/auth/me).
 export default function AdminLayout() {
+  const { pathname } = useLocation()
+  const pageTitle = titleFor(pathname)
   const [me, setMe] = useState<Me | null>(null)
   const [checked, setChecked] = useState(false)
   const [uiConfig, setUiConfig] = useState<UiConfig | null>(null)
@@ -131,26 +142,48 @@ export default function AdminLayout() {
 
   const context: AdminContext = { me, uiConfig }
   return (
-    <div className="page">
-      <header className="header">
-        <h1>ATC Video Collection</h1>
-        <nav className="nav">
+    <div className="app">
+      <aside className="side">
+        <div className="side-logo">
+          <span className="mono">Riset ATC</span>
+          <b>Data collection</b>
+        </div>
+        <nav className="side-nav">
           <NavLink to="/admin" end>
-            Monitor
+            Monitor <RecIndicator />
           </NavLink>
           <NavLink to="/admin/shift">Shift</NavLink>
           <NavLink to="/admin/subjek">Subjek</NavLink>
           <NavLink to="/admin/tablet">Tablet &amp; PVT</NavLink>
           <NavLink to="/admin/sistem">Sistem</NavLink>
         </nav>
-        <RecIndicator />
-        <span className="spacer" />
-        <span className="muted small">{me.username}</span>
-        <button className="link" onClick={logout}>
-          Keluar
-        </button>
-      </header>
-      <Outlet context={context} />
+        <dl className="side-readouts">
+          <div>
+            <dt>Jam server</dt>
+            <SideClock timeZone={uiConfig.display_tz} />
+          </div>
+        </dl>
+        <div className="side-account">
+          <span>{me.username}</span>
+          <button className="link" onClick={logout}>
+            Keluar
+          </button>
+        </div>
+      </aside>
+      <main className="main">
+        {pageTitle && <h1 className="page-title">{pageTitle}</h1>}
+        <Outlet context={context} />
+      </main>
     </div>
   )
+}
+
+// Judul halaman di area utama (Monitor punya kepala sendiri).
+function titleFor(pathname: string): string | null {
+  if (pathname.startsWith('/admin/shift/')) return 'Detail shift'
+  if (pathname.startsWith('/admin/shift')) return 'Shift'
+  if (pathname.startsWith('/admin/subjek')) return 'Subjek'
+  if (pathname.startsWith('/admin/tablet')) return 'Tablet & PVT'
+  if (pathname.startsWith('/admin/sistem')) return 'Sistem'
+  return null
 }

@@ -32,6 +32,14 @@ const STATE_LABEL: Record<CardState, string> = {
   'disconnected-recording': 'Terputus saat merekam',
   unknown: 'Status MediaMTX tidak diketahui',
 }
+// Bentuk status (redundan dengan warna): bulat = baik, segitiga = masalah.
+const STATE_DOT: Record<CardState, string> = {
+  'no-camera': 'bad',
+  ready: '',
+  recording: 'rec',
+  'disconnected-recording': 'bad',
+  unknown: 'act',
+}
 
 function cardState(s: StationStatus): CardState {
   const recording = s.recording !== null
@@ -67,9 +75,8 @@ interface Props {
   timeZone: string
 }
 
-// Kartu meja (arsitektur §16): live view, status kamera/rekaman, subjek saat ini, durasi, segmen,
-// serta tablet & KSS/SP-7 meja itu (K3).
-// Live view hanya untuk memantau; putus-sambungnya tidak memengaruhi rekaman di server.
+// "Bay" meja (arsitektur §16; redesign 30/11): nomor meja, operator saat ini, live view, lalu empat baris status
+// (kamera, tablet, KSS/SP-7, rekaman). Live view hanya untuk memantau; putus-sambungnya tidak memengaruhi rekaman.
 export default function StationCard({ station, tablet, serverNow, timeZone }: Props) {
   const state = cardState(station)
   const kbps = useBitrate(station.stream?.inbound_bytes)
@@ -81,118 +88,120 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
   const showFace = !top || view !== 'atas'
   const showTop = !!top && view !== 'wajah'
   const topMissing = top != null && top.stream != null && !top.stream.available
+  const no = /(\d+)\s*$/.exec(station.label)?.[1]?.padStart(2, '0') ?? station.name
+
+  const tabletDd = !tablet ? (
+    <dd>—</dd>
+  ) : !tablet.has_link ? (
+    <dd className="act">
+      <span className="dot act" aria-hidden="true" />
+      <Link to="/admin/tablet">{tablet.link_expired ? 'Tautan kedaluwarsa' : 'Belum ada tautan'}</Link>
+    </dd>
+  ) : tablet.online ? (
+    <dd>
+      <span className="dot" aria-hidden="true" />
+      Terhubung
+    </dd>
+  ) : (
+    <dd className="bad">
+      <span className="dot bad" aria-hidden="true" />
+      Terputus{tablet.last_seen_at ? ` sejak ${formatDateTime(tablet.last_seen_at, timeZone)}` : ' (belum pernah dibuka)'}
+    </dd>
+  )
 
   return (
-    <section className={`card station station-${state}`}>
-      <div className="row">
-        <h2>{station.label}</h2>
-        <span className="mono small muted">{station.name}</span>
-        <span className="spacer" />
-        <span className={`state-badge state-${state}`}>
-          {state === 'recording' && '● '}
-          {STATE_LABEL[state]}
+    <section className={`bay bay-${state}`}>
+      <header className="bay-head">
+        <span className="bay-no mono">{no}</span>
+        <span className="bay-who">
+          <b>{cur?.subject_id ? cur.subject_note || cur.subject_id : 'Belum ada operator'}</b>
+          <span>
+            {station.label}
+            {cur?.seq != null && ` · sesi ${cur.seq}`}
+            {cur?.subject_note && <span className="mono"> · {cur.subject_id}</span>}
+          </span>
         </span>
-      </div>
+        {top && (
+          <span className="seg" role="group" aria-label="Live view yang diputar">
+            {(Object.keys(VIEW_LABEL) as ViewChoice[]).map((v) => (
+              <button key={v} type="button" className={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => setView(v)}>
+                {VIEW_LABEL[v]}
+              </button>
+            ))}
+          </span>
+        )}
+      </header>
 
-      {top && (
-        <div className="view-picker" role="group" aria-label="Live view yang diputar">
-          {(Object.keys(VIEW_LABEL) as ViewChoice[]).map((v) => (
-            <button key={v} type="button" className={view === v ? 'active' : ''} aria-pressed={view === v}
-              onClick={() => setView(v)}>
-              {VIEW_LABEL[v]}
-            </button>
-          ))}
-          <span className="muted small">hanya tampilan; semua kamera tetap merekam</span>
-        </div>
-      )}
-      <div className="station-views">
-        {showFace && <LiveView path={station.name} title={`Wajah (${station.name})`} />}
-        {showTop && top && <LiveView path={top.path} title={`Atas (${top.path})`} mic={false} />}
+      <div className="bay-views">
+        {showFace && <LiveView path={station.name} title="Wajah" />}
+        {showTop && top && <LiveView path={top.path} title="Atas" mic={false} />}
       </div>
 
       {state === 'disconnected-recording' && (
-        <p className="error">
+        <p className="bay-alert bad">
           Kamera terputus saat merekam
           {station.last_stream_event?.type === 'stream_unavailable' &&
             ` sejak ${formatDateTime(station.last_stream_event.at, timeZone)}`}
-          . Rekaman meja ini berhenti sampai kamera kembali; jeda tercatat di event log.
+          . Rekaman meja ini berhenti sampai kamera kembali; jeda tercatat di aktivitas.
         </p>
       )}
       {top && topMissing && (
-        <p className="warn small">
+        <p className="bay-alert act">
           Kamera atas belum tersambung
           {rec && top.last_stream_event?.type === 'stream_unavailable' &&
             ` (terputus sejak ${formatDateTime(top.last_stream_event.at, timeZone)})`}
-          . Opsional: rekaman kamera wajah tetap berjalan, kamera atas ikut merekam begitu tersambung.
+          . Opsional: kamera wajah tetap merekam, kamera atas ikut merekam begitu tersambung.
         </p>
       )}
-      {station.stream_error && <p className="error small">{station.stream_error}</p>}
+      {station.stream_error && <p className="bay-alert bad">{station.stream_error}</p>}
 
-      <dl className="kv">
-        <dt>Subjek</dt>
-        <dd>
-          {cur?.subject_id ? (
-            <>
-              <strong>{cur.subject_note || cur.subject_id}</strong>{' '}
-              {cur.subject_note && <span className="mono small muted">{cur.subject_id}</span>}{' '}
-              <span className="muted">(sesi {cur.seq})</span>
-            </>
-          ) : (
-            <span className="muted">—</span>
-          )}
-        </dd>
-        <dt>Durasi rekam</dt>
-        <dd className="mono">{rec ? formatElapsed(rec.first_segment_at, serverNow) : '—'}</dd>
-        <dt>Segmen</dt>
-        <dd>
-          {rec ? (
-            <>
-              Wajah: {rec.segments} file ({rec.writing} sedang ditulis), selesai {formatBytes(rec.completed_bytes)}
-              {top?.recording && (
-                <div>
-                  Atas: {top.recording.segments} file ({top.recording.writing} sedang ditulis), selesai{' '}
-                  {formatBytes(top.recording.completed_bytes)}
-                </div>
-              )}
-            </>
-          ) : (
-            '—'
-          )}
-        </dd>
-        <dt>Stream</dt>
-        <dd>
-          {track ? `${track.codec ?? '?'} ${track.width ?? '?'}×${track.height ?? '?'}` : '—'}
-          {kbps != null && <span className="muted"> · {kbps.toFixed(0)} kbps</span>}
+      <dl className="bay-rows">
+        <div>
+          <dt>Kamera</dt>
+          <dd className={STATE_DOT[state] === 'bad' ? 'bad' : ''}>
+            <span className={`dot ${STATE_DOT[state]}`} aria-hidden="true" />
+            {STATE_LABEL[state]}
+            {track && (
+              <small>
+                {track.width ?? '?'}×{track.height ?? '?'}
+                {kbps != null && ` · ${(kbps / 1000).toFixed(1)} Mbps`}
+              </small>
+            )}
+          </dd>
           {station.stream?.inbound_frames_in_error ? (
-            <span className="warn"> · {station.stream.inbound_frames_in_error} frame error</span>
+            <dd className="act small-line">{station.stream.inbound_frames_in_error} frame error</dd>
           ) : null}
-        </dd>
-        <dt>FPS</dt>
-        <dd className="muted small">diukur dari file segmen dengan ffprobe (C10)</dd>
-        <dt>Tablet</dt>
-        <dd>
-          {!tablet ? (
-            '—'
-          ) : !tablet.has_link ? (
-            <Link to="/admin/tablet" className="warn">
-              {tablet.link_expired ? 'Tautan kedaluwarsa' : 'Belum ada tautan'}
-            </Link>
-          ) : tablet.online ? (
-            <span className="ok">Online</span>
-          ) : (
-            <span className="warn">
-              Offline{tablet.last_seen_at ? ` sejak ${formatDateTime(tablet.last_seen_at, timeZone)}` : ' (belum pernah dibuka)'}
-            </span>
-          )}
-        </dd>
-        <dt>KSS/SP-7</dt>
-        <dd>
-          {tablet?.questionnaire ? (
-            <QuestionnaireSummary p={tablet.questionnaire} serverNow={serverNow} timeZone={timeZone} />
-          ) : (
-            <span className="muted">Tidak ada sesi</span>
-          )}
-        </dd>
+        </div>
+        <div>
+          <dt>Tablet</dt>
+          {tabletDd}
+        </div>
+        <div>
+          <dt>KSS / SP-7</dt>
+          <dd className="q">
+            {tablet?.questionnaire ? (
+              <QuestionnaireSummary p={tablet.questionnaire} serverNow={serverNow} timeZone={timeZone} />
+            ) : (
+              <span className="muted">Tidak ada sesi</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Rekaman</dt>
+          <dd>
+            {rec ? (
+              <>
+                <span className="mono">{formatElapsed(rec.first_segment_at, serverNow)}</span>
+                <small>
+                  wajah {rec.segments} file · {formatBytes(rec.completed_bytes)}
+                  {top?.recording && ` · atas ${top.recording.segments} file · ${formatBytes(top.recording.completed_bytes)}`}
+                </small>
+              </>
+            ) : (
+              <span className="muted">Tidak merekam</span>
+            )}
+          </dd>
+        </div>
       </dl>
     </section>
   )

@@ -38,21 +38,24 @@ export default function EventPanel({ timeZone }: { timeZone: string }) {
   }, [])
 
   return (
-    <section className="card">
-      <h2>Event terbaru</h2>
+    <section className="panel">
+      <h2 className="panel-title">Aktivitas</h2>
       {error && <p className="error small">{error}</p>}
-      {events.length === 0 && !error && <p className="muted">Belum ada event.</p>}
+      {events.length === 0 && !error && <p className="muted panel-empty">Belum ada aktivitas.</p>}
       {events.length > 0 && (
-        <ul className="events">
+        <ol className="events">
           {events.map((e) => (
             <li key={e.id} className={isAlert(e) ? 'alert' : undefined}>
-              <span className="mono small muted">{formatDateTime(e.server_ts, timeZone)}</span>
-              {e.station && <span className="tag-station">{e.station}</span>}
-              <span>{eventLabel(e)}</span>
-              {e.shift_id && <span className="mono small muted">{e.shift_id}</span>}
+              <span className="ev-time mono">{formatDateTime(e.server_ts, timeZone)}</span>
+              <span className="ev-where mono">{e.station ?? '—'}</span>
+              <span className="ev-what">
+                {isAlert(e) && <span className="dot bad" aria-hidden="true" />}
+                {eventLabel(e)}
+              </span>
+              <span className="ev-shift mono">{e.shift_id ?? ''}</span>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
     </section>
   )

@@ -3,6 +3,9 @@ import type { ShiftEvent } from './api'
 // Label event untuk peneliti (Bahasa Indonesia). Tipe aslinya tetap ditampilkan di detail/manifest.
 export const EVENT_LABEL: Record<string, string> = {
   subject_created: 'Subjek dibuat',
+  recording_organized: 'Rekaman dirapikan ke folder sesi/meja',
+  recording_cut: 'Rekaman dipotong (ganti sesi)',
+  optional_camera_record_failed: 'Kamera atas belum bisa direkam',
   shift_created: 'Shift dibuat',
   shift_cancelled: 'Shift dibatalkan',
   shift_start_requested: 'Mulai shift diminta',
