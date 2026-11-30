@@ -118,7 +118,8 @@ Halaman tablet (`web/participant`, `web/shared`) milik branch kuesioner dan disa
 
 1. Buka **Tablet & PVT** → **Buat tautan** untuk tiap meja. Pindai **QR code** yang muncul dengan kamera tablet; bila gagal, buka tautan `…/p/#s=<token>` di bawahnya. QR dan tautan hanya ditampilkan sekali. Setelah dibuka, tablet cukup memakai alamat `…/p/` (bisa di-bookmark).
 2. Buka tautan itu **sekali** di tablet fisik meja tersebut. Tablet tetap di meja, dan server menentukan sendiri siapa yang dilayani dari penugasan shift. Saat pergantian operator, tablet otomatis berganti ke subjek sesi 2.
-3. Saat **Mulai shift**, baseline KSS + SP-7 muncul begitu rekaman benar-benar berjalan, lalu periodik tiap 15 menit sejak baseline disimpan.
+3. Saat **Mulai shift**, baseline muncul begitu rekaman benar-benar berjalan, lalu periodik tiap 15 menit sejak baseline disimpan.
+   **KSS diarsipkan (30/11):** responden hanya mengisi SP-7. `ATC_QUESTIONNAIRE_KSS=true` menyalakan KSS lagi (KSS lalu SP-7). Kolom KSS di ringkasan muncul bila KSS aktif atau shift itu punya data KSS; data lama tidak hilang.
 
 Mode uji: dengan `ATC_TEST_MODE=true`, shift bisa dibuat lewat API dengan `"questionnaire_intervals": {"period_seconds": 20, "reminder_interval_seconds": 5, "close_grace_seconds": 10}`.
 

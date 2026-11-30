@@ -79,6 +79,8 @@ export interface UiConfig {
   /** Batas pengaman shift (jam), ATC_SHIFT_MAX_HOURS. */
   shift_max_hours: number
   test_mode: boolean
+  /** KSS dipakai lagi (ATC_QUESTIONNAIRE_KSS); bawaan false sejak 30/11. */
+  questionnaire_kss: boolean
 }
 
 export interface ServerTime {

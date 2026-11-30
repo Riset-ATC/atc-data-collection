@@ -36,7 +36,7 @@ function LoginForm({ onLoggedIn }: { onLoggedIn: (me: Me) => void }) {
       <div className="login-brand">
         <span className="mono">Riset ATC</span>
         <b>Data collection</b>
-        <p>Pengambilan data video, KSS/SP-7, dan PVT untuk riset kelelahan controller.</p>
+        <p>Pengambilan data video, kuesioner SP-7, dan PVT untuk riset kelelahan controller.</p>
       </div>
       <form className="login-form" onSubmit={submit}>
         <h1>Masuk peneliti</h1>

@@ -72,9 +72,13 @@ if (await tp.locator('fieldset').count()) { // tampilan lama: satu halaman
   await tp.locator('fieldset').nth(0).locator('.opt').nth(2).click();
   await tp.locator('fieldset').nth(1).locator('.opt').nth(1).click();
 } else {                                     // tampilan baru: 2 langkah
-  await opt(2).click();
-  await shot(tp, 'tablet-mengisi-kss');
-  await tp.getByRole('button', { name: 'Lanjut' }).click();
+  // KSS (bila ATC_QUESTIONNAIRE_KSS=true) lalu SP-7; tanpa KSS langsung SP-7 satu langkah.
+  const lanjut = tp.getByRole('button', { name: 'Lanjut' });
+  if (await lanjut.count()) {
+    await opt(2).click();
+    await shot(tp, 'tablet-mengisi-kss');
+    await lanjut.click();
+  }
   await opt(1).click();
 }
 await shot(tp, 'tablet-mengisi-terpilih');

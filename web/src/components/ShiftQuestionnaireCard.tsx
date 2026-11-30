@@ -9,6 +9,7 @@ const POLL_MS = 5000
 const SUMMARY_LABEL: Record<string, string> = {
   ringkasan_sesi: 'Sesi & meja',
   ringkasan_kss_sp7: 'KSS & SP-7',
+  ringkasan_sp7: 'SP-7',
   ringkasan_pvt: 'PVT',
   ringkasan_segmen: 'Segmen video',
 }
@@ -54,7 +55,7 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
     <>
       <section className="card">
         <div className="row">
-          <h2>Kuesioner KSS/SP-7</h2>
+          <h2>Kuesioner</h2>
           {data?.test_mode && <span className="pill pill-warn">MODE UJI</span>}
           <span className="spacer" />
           {data && (
@@ -109,7 +110,8 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
                             <li key={a.assessment_id}>
                               {assessmentName(a)} <span className={statusClass(a.status)}>{statusLabel(a.status)}</span>
                               {a.status_reason && <span className="muted"> ({a.status_reason})</span>}
-                              {a.kss_score != null && ` · KSS ${a.kss_score} · SP-7 ${a.sp7_score}`}
+                              {a.kss_score != null && ` · KSS ${a.kss_score}`}
+                              {a.sp7_score != null && ` · SP-7 ${a.sp7_score}`}
                               {a.submitted_at_utc && <span className="muted"> · {formatDateTime(a.submitted_at_utc, timeZone)}</span>}
                             </li>
                           ))}
@@ -163,7 +165,7 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
         <h2>Ekspor</h2>
         <h3 className="small">Ringkasan (mudah dibaca, waktu WIB)</h3>
         <p className="muted small">
-          Untuk mengecek cepat di Excel: siapa duduk di meja mana dan kapan (termasuk pergantian), jawaban KSS/SP-7, PVT, dan
+          Untuk mengecek cepat di Excel: siapa duduk di meja mana dan kapan (termasuk pergantian), jawaban kuesioner, PVT, dan
           file video mana yang mencakup waktu tertentu.
         </p>
         <div className="row wrap">

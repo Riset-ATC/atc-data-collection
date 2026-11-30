@@ -72,6 +72,7 @@ body {
 .log-row.next .s { color: var(--act-text); }
 
 .kv { display: grid; grid-template-columns: 1fr 1fr; margin: 40px 0 0; background: var(--paper); border: 1px solid var(--hair); border-radius: var(--r); }
+.kv.one { grid-template-columns: 1fr; }
 .kv div { padding: 20px 22px; }
 .kv div + div { border-left: 1px solid var(--hair); }
 .kv dt { font: 500 14px/1 var(--mono); color: var(--ink-2); }

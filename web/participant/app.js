@@ -1,7 +1,8 @@
 'use strict';
 
 /*
- * Website peserta (tablet). Hanya KSS + SP-7. Tidak ada modul PVT (DEC-21).
+ * Website peserta (tablet). Kuesioner SP-7 (KSS diarsipkan 30/11; tampil lagi bila server mengirim
+ * session.kss_enabled = true, yaitu ATC_QUESTIONNAIRE_KSS=true). Tidak ada modul PVT (DEC-21).
  * Status selalu dari server; countdown & penggaris di sini hanya tampilan. Identitas berasal dari token,
  * tidak ada participant_id yang dikirim dari halaman ini.
  *
@@ -329,14 +330,18 @@
     return [label(dot('act'), baseline ? `${status.session.label} · tersedia sejak ${hm(a.scheduled_at_utc)}` : `Tersedia sejak ${hm(a.scheduled_at_utc)}`),
       title(baseline ? 'Isi kuesioner awal' : kindLabel(a)),
       text(baseline
-        ? 'Dua pertanyaan singkat tentang rasa kantuk dan lelah Anda saat ini. Tekan "Mulai mengisi" ketika aman.'
+        ? (status.session.kss_enabled
+          ? 'Dua pertanyaan singkat tentang rasa kantuk dan lelah Anda saat ini. Tekan "Mulai mengisi" ketika aman.'
+          : 'Satu pertanyaan singkat tentang rasa lelah Anda saat ini. Tekan "Mulai mengisi" ketika aman.')
         : 'Isi saat aman. Sedang memandu lalu lintas? Tunda dulu — pengingat muncul lagi nanti.'),
       grow(), actions(startBtn, deferBtn)];
   }
 
-  // ---------- Mengisi: 2 langkah, satu submit ----------
+  // ---------- Mengisi: satu langkah per instrumen (SP-7; KSS lalu SP-7 bila KSS aktif), satu submit ----------
   function renderForm(a) {
     const answers = loadDraft(a.assessment_id);
+    const insts = status.session.kss_enabled ? [I.kss, I.sp7] : [I.sp7];
+    const total = insts.length;
     let step = 1;
     const parts = [];
     const host = h('div', { class: 'qhost' });
@@ -358,12 +363,12 @@
         return btn;
       }));
 
-    const nextBtn = button('btn-primary', 'Lanjut', () => { step = 2; draw(); });
-    const backBtn = button('btn-soft', 'Kembali', () => { step = 1; draw(); });
+    const nextBtn = button('btn-primary', 'Lanjut', () => { step = Math.min(total, step + 1); draw(); });
+    const backBtn = button('btn-soft', 'Kembali', () => { step = Math.max(1, step - 1); draw(); });
     const submit = button('btn-primary', 'Simpan jawaban', null, { disabled: true });
     function updateButtons() {
-      nextBtn.disabled = !answers.kss_score;
-      submit.disabled = !(answers.kss_score && answers.sp7_score) || busy;
+      nextBtn.disabled = !answers[insts[step - 1].key];
+      submit.disabled = !insts.every((inst) => answers[inst.key]) || busy;
     }
 
     const grace = status.session.status === 'CLOSED' && status.session.grace_until_utc
@@ -371,17 +376,22 @@
       : null;
 
     function draw() {
-      const inst = step === 1 ? I.kss : I.sp7;
-      const bar = h('div', { class: 'qbar' }, h('span', { class: 'mono' }, `${step} / 2`),
-        h('span', { class: 'seg', 'aria-hidden': 'true' }, h('i', { class: 'on' }), h('i', { class: step === 2 ? 'on' : '' })),
-        step === 2 && answers.kss_score
-          ? h('span', { class: 'prev' }, 'KSS ', h('b', {}, String(answers.kss_score)), ` ${optLabel(I.kss, answers.kss_score)}`)
-          : h('span', { class: 'mono' }, kindLabel(a)));
+      const inst = insts[step - 1];
+      const last = step === total;
+      const prev = step > 1 ? insts[step - 2] : null;
+      const bar = total > 1
+        ? h('div', { class: 'qbar' }, h('span', { class: 'mono' }, `${step} / ${total}`),
+          h('span', { class: 'seg', 'aria-hidden': 'true' }, ...insts.map((_, i) => h('i', { class: i < step ? 'on' : '' }))),
+          prev && answers[prev.key]
+            ? h('span', { class: 'prev' }, `${prev.title.split(' ')[0]} `, h('b', {}, String(answers[prev.key])), ` ${optLabel(prev, answers[prev.key])}`)
+            : h('span', { class: 'mono' }, kindLabel(a)))
+        : h('div', { class: 'qbar' }, h('span', { class: 'mono' }, kindLabel(a)));
       host.replaceChildren(...[bar, label(inst.title), h('h1', { class: 'qtitle' }, inst.question), grace, scale(inst),
-        step === 2 ? h('p', { class: 'translation' }, `Label instrumen: ${I.translationStatus}.`) : null].filter(Boolean));
-      const act = step === 1 ? h('div', { class: 'actions' }, nextBtn) : h('div', { class: 'actions two' }, backBtn, submit);
+        last ? h('p', { class: 'translation' }, `Label instrumen: ${I.translationStatus}.`) : null].filter(Boolean));
+      const act = !last ? h('div', { class: 'actions' }, nextBtn)
+        : step > 1 ? h('div', { class: 'actions two' }, backBtn, submit) : h('div', { class: 'actions' }, submit);
       footer.replaceChildren(act, note);
-      note.textContent = step === 1 ? '' : 'Pilih satu jawaban pada setiap skala.';
+      note.textContent = last ? (total > 1 ? 'Pilih satu jawaban pada setiap skala.' : 'Pilih satu jawaban.') : '';
       note.className = 'note';
       updateButtons();
       window.scrollTo(0, 0);
@@ -397,16 +407,16 @@
       note.className = 'note';
       try {
         const res = await api('POST', `/api/participant/assessments/${a.assessment_id}/submit`,
-          { kss_score: answers.kss_score, sp7_score: answers.sp7_score, client_time: new Date().toISOString() },
+          { ...(status.session.kss_enabled ? { kss_score: answers.kss_score } : {}), sp7_score: answers.sp7_score, client_time: new Date().toISOString() },
           { 'Idempotency-Key': idemKey });
         sessionStorage.removeItem(`q.draft.${a.assessment_id}`);
         renderedKey = '';
         screen(label(dot(), `Tersimpan di server · ${wib(res.assessment.submitted_at_utc)}`),
           title('Terima kasih, jawaban tersimpan'),
           res.assessment.submitted_after_session_end ? text('Disimpan setelah sesi berakhir.') : null,
-          h('dl', { class: 'kv' },
-            h('div', {}, h('dt', {}, 'KSS · kantuk'), h('dd', {}, h('span', { class: 'mono' }, String(answers.kss_score)), optLabel(I.kss, answers.kss_score))),
-            h('div', {}, h('dt', {}, 'SP-7 · lelah'), h('dd', {}, h('span', { class: 'mono' }, String(answers.sp7_score)), optLabel(I.sp7, answers.sp7_score)))),
+          h('dl', { class: `kv${total === 1 ? ' one' : ''}` }, ...insts.map((inst) => h('div', {},
+            h('dt', {}, inst === I.kss ? 'KSS · kantuk' : 'SP-7 · lelah'),
+            h('dd', {}, h('span', { class: 'mono' }, String(answers[inst.key])), optLabel(inst, answers[inst.key]))))),
           grow());
         setTimeout(() => {
           renderedKey = '';

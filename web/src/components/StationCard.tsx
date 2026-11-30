@@ -177,7 +177,7 @@ export default function StationCard({ station, tablet, serverNow, timeZone }: Pr
           {tabletDd}
         </div>
         <div>
-          <dt>KSS / SP-7</dt>
+          <dt>Kuesioner</dt>
           <dd className="q">
             {tablet?.questionnaire ? (
               <QuestionnaireSummary p={tablet.questionnaire} serverNow={serverNow} timeZone={timeZone} />
