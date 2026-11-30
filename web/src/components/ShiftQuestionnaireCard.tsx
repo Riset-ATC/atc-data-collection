@@ -55,7 +55,7 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
     <>
       <section className="card">
         <div className="row">
-          <h2>Kuesioner</h2>
+          <h2>Kuesioner SP-7</h2>
           {data?.test_mode && <span className="pill pill-warn">MODE UJI</span>}
           <span className="spacer" />
           {data && (
@@ -165,7 +165,7 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
         <h2>Ekspor</h2>
         <h3 className="small">Ringkasan (mudah dibaca, waktu WIB)</h3>
         <p className="muted small">
-          Untuk mengecek cepat di Excel: siapa duduk di meja mana dan kapan (termasuk pergantian), jawaban kuesioner, PVT, dan
+          Untuk mengecek cepat di Excel: siapa duduk di meja mana dan kapan (termasuk pergantian), jawaban kuesioner SP-7, PVT, dan
           file video mana yang mencakup waktu tertentu.
         </p>
         <div className="row wrap">
