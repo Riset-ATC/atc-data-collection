@@ -80,7 +80,8 @@ body { min-height: 100vh; display: flex; flex-direction: column; background: var
 .foot p { margin: 0; }
 
 /* ---- Saat tes (body.running): halaman gelap, bingkai & footer disembunyikan ---- */
-body.running { background: var(--bezel); color: var(--bezel-ink); }
+/* Tetap gelap seperti tampilan tes sebelumnya (#0d1117-an), tidak ikut abu bingkai. */
+body.running { background: #16181c; color: var(--bezel-ink); }
 body.running .bezel, body.running .foot { display: none; }
 body.running .body { max-width: none; padding: 24px; }
 .test-wrap { flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: calc(100vh - 48px); }

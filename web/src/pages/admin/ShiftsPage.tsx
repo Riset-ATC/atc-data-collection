@@ -168,7 +168,8 @@ export default function ShiftsPage() {
       <section className="card">
         <h2>Buat shift</h2>
         <p className="muted small">
-          1 shift = 2 sesi. Pilih subjek di tiap meja untuk sesi 1; di sesi 2 subjek bertukar meja secara otomatis.
+          Pilih operator untuk meja 1 dan meja 2 di sesi 1. Sesi berikutnya dimulai saat Anda menekan Ganti sesi di Monitor:
+          kedua operator bertukar meja. Jumlah sesi tidak dibatasi.
         </p>
         <CreateShiftForm stations={stations} subjects={subjects} onCreated={(s) => navigate(`/admin/shift/${s.shift_id}`)} />
       </section>

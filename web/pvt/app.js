@@ -243,9 +243,9 @@
       setConn(true);
       const done = result.status === 'COMPLETED';
       show(label(done ? dot() : dot('act'), done ? `Tersimpan · ${wib(out.result.received_at_utc)}` : 'Tes dibatalkan'),
-        title(done ? 'Tes selesai dan tersimpan' : 'Tes dibatalkan'),
+        title(done ? 'Tes selesai, terima kasih.' : 'Tes dibatalkan'),
         text(done
-          ? `Terima kasih, ${ov.subject.display_name}. Hasil ${phase === 'PRE' ? 'sebelum' : 'sesudah'} shift tersimpan pukul ${wib(out.result.received_at_utc)}.`
+          ? `Hasil ${phase === 'PRE' ? 'sebelum' : 'sesudah'} shift tersimpan pukul ${wib(out.result.received_at_utc)}.`
           : 'Percobaan yang dibatalkan tetap dicatat. Anda bisa mengulang tes dari halaman sebelumnya.'),
         grow(), h('div', { class: 'actions' }, h('a', { class: 'btn btn-primary', href: backHref }, 'Selesai')));
     } catch (error) {

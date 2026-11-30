@@ -18,11 +18,11 @@
 }
 
 :root {
-  --bezel: #22252a;
-  --bezel-2: #2d3138;
-  --bezel-line: #3a3e45;
-  --bezel-ink: #eceae4;     /* 12.8:1 pada bezel */
-  --bezel-ink-2: #a3a39c;   /* 6:1 pada bezel */
+  --bezel: #3b4048;         /* abu grafit (30/11): lebih lembut dari hitam di samping badan terang */
+  --bezel-2: #474d56;
+  --bezel-line: #555c66;
+  --bezel-ink: #f1efe9;     /* 9:1 pada bezel */
+  --bezel-ink-2: #c3c2bb;   /* 5.8:1 pada bezel */
   --bg: #e9e7e1;
   --paper: #f5f4f0;
   --ink: #16171a;           /* 14.5:1 */
@@ -31,13 +31,13 @@
   --hair: #d6d3cb;
   --hair-2: #bfbbb1;
   --ok: #1a6b3e;            /* 5.2:1 */
-  --act: #c98a00;           /* isian jingga (teks di atasnya --act-ink) */
-  --act-ink: #1d1300;       /* 6.2:1 pada --act */
+  --act: #e0a12a;           /* isian jingga amber (teks di atasnya --act-ink); 4.6:1 terhadap bezel */
+  --act-ink: #1d1300;       /* 8:1 pada --act */
   --act-mark: #a87200;      /* tanda kecil di latar terang, 3:1 */
   --act-text: #8a5200;      /* teks jingga di latar terang, 5.2:1 */
   --bad: #b3261e;           /* 5.3:1 — masalah & REC saja */
   --rec: #b3261e;
-  --bad-on-bezel: #ff8a80;  /* 6.7:1 pada bezel */
+  --bad-on-bezel: #ff9a90;  /* 5.1:1 pada bezel */
   --ok-on-bezel: #4ade80;
   --font: "Geist", "Segoe UI", Roboto, Arial, sans-serif;
   --mono: "Geist Mono", ui-monospace, "Cascadia Mono", "Roboto Mono", monospace;
