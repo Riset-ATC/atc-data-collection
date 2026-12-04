@@ -1,8 +1,8 @@
-/* Token & komponen dasar bersama tablet SP-7 (/p/) dan PVT (/pvt/) — redesign 4/12 (port prototipe v4).
-   Palet sama dengan dashboard admin ("aksi biru-batu"): latar krem F3F0E9, kartu off-white FAF8F3 (bukan putih penuh,
-   agar tidak silau di ruang tower yang redup), teks 30343A, aksi 2F5D73. Oranye brand tidak dipakai di sini.
-   Varian gelap mengikuti setelan mode gelap Android (prefers-color-scheme), diturunkan dari tinta 30343A.
-   Kontras (dihitung): teks 11:1, teks sekunder ≥ 4.8:1, putih di atas aksi 7.2:1. Status = warna + bentuk + kata.
+/* Token & komponen dasar bersama tablet SP-7 (/p/) dan PVT (/pvt/) — redesign 4/12, revisi 5/12.
+   Palet sama dengan dashboard admin: bar atas krem EFEFD0, latar F4F4E8, kartu FBFBF6 (tidak putih penuh agar tidak
+   silau di ruang tower yang redup), teks 30343A, aksi navy 004E89. Bidang dipisah dengan warna, bukan garis.
+   Varian gelap mengikuti setelan mode gelap Android (prefers-color-scheme), diturunkan dari navy.
+   Kontras (dihitung): teks 11:1, teks sekunder ≥ 4.6:1, putih di atas aksi 8.6:1. Status = warna + bentuk + kata.
    Font: Inter (isi), Sora (jam besar & judul layar); keduanya OFL, dilayani sendiri dari /shared/fonts. */
 
 @font-face {
@@ -22,16 +22,17 @@
   --font: "Inter", system-ui, Roboto, "Segoe UI", Arial, sans-serif;
   --display: "Sora", "Inter", system-ui, Roboto, sans-serif;
   --r: 10px;
-  --bg: #f3f0e9;
-  --surface: #faf8f3;        /* bar atas/bawah & kartu */
-  --surface-2: #fffdf9;      /* pilihan & panel di atas kartu */
-  --line: #e3ded3;
+  --bg: #f4f4ee;
+  --chrome: #efefd0;         /* bar atas */
+  --surface: #fbfbf6;        /* kartu & bar bawah */
+  --surface-2: #ffffff;      /* pilihan & tombol */
+  --line: #e2e2d0;
   --line-2: #8b96a2;
   --text: #30343a;           /* 11:1 */
-  --muted: #5c6b7a;          /* 4.9:1 pada bg */
-  --accent: #2f5d73;         /* biru-batu: aksi utama & pilihan terpilih */
-  --accent-ink: #ffffff;     /* 7.2:1 */
-  --accent-soft: #e4edf1;
+  --muted: #5c6b7a;          /* 4.6:1 pada bar atas */
+  --accent: #004e89;         /* navy: aksi utama & pilihan terpilih */
+  --accent-ink: #ffffff;     /* 8.6:1 */
+  --accent-soft: #e3edf6;
   --warn-bg: #f6e7c8;
   --warn-text: #8a5a00;      /* 4.9:1 pada warn-bg */
   --ok: #1d6b41;
@@ -40,16 +41,17 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1d2024;
-    --surface: #24282d;
-    --surface-2: #2b3036;
-    --line: #3a4048;
-    --line-2: #66707b;
-    --text: #e8e5de;         /* 12:1 */
-    --muted: #a9b1ba;        /* 6.6:1 */
-    --accent: #8db6c9;       /* 7.4:1 pada bg */
-    --accent-ink: #10222c;
-    --accent-soft: #263a46;
+    --bg: #111a24;
+    --chrome: #0b2740;
+    --surface: #182432;
+    --surface-2: #1f2d3d;
+    --line: #2c3b4d;
+    --line-2: #66778a;
+    --text: #e8e8e0;         /* 14:1 */
+    --muted: #a9b4c0;        /* 7.9:1 */
+    --accent: #8fbfe8;       /* 9:1 pada bg */
+    --accent-ink: #072038;
+    --accent-soft: #1b3550;
     --warn-bg: #3a2f17;
     --warn-text: #f0c873;
     --ok: #7fcf9f;
@@ -77,7 +79,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---- Bar atas: siapa & status ---- */
 .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 24px;
-  border-bottom: 1px solid var(--line); background: var(--surface); flex: none; }
+  background: var(--chrome); flex: none; }
 .top .who { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .top .who b { font-size: 17px; font-weight: 600; white-space: nowrap; }
 .top .who span { color: var(--muted); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -90,15 +92,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .clock { font-size: 17px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .testmode { color: var(--warn-text); font-weight: 600; font-size: 14px; }
 
-/* ---- Isi: layar status dua kolom di landscape ---- */
+/* ---- Isi: satu kolom di tengah (revisi 5/12) ---- */
 main { flex: 1; min-height: 0; padding: 20px 28px; display: flex; flex-direction: column; gap: 12px; }
-.split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 36px; align-items: center; }
-.split > * { min-width: 0; }
+.split { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; }
+.split > * { width: min(100%, 560px); min-width: 0; }
+.split > *:empty { display: none; }
 .label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; margin: 0 0 8px; }
+.split .label, .split .ok-mark { justify-content: center; }
+.split .text { margin-left: auto; margin-right: auto; }
+.split .panel { text-align: left; }
 .title { margin: 0; font-family: var(--display); font-size: 32px; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; }
 .text { margin: 10px 0 0; font-size: 18px; line-height: 1.45; color: var(--muted); max-width: 38ch; }
 .text.bad { color: var(--bad); font-weight: 600; }
-.panel { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 20px; }
+.panel { border-radius: var(--r); background: var(--surface); padding: 20px; }
 .panel dl { margin: 0; display: grid; gap: 14px; }
 .panel dt { font-size: 14px; color: var(--muted); }
 .panel dd { margin: 2px 0 0; font-size: 20px; font-weight: 600; }
@@ -128,7 +134,7 @@ main { flex: 1; min-height: 0; padding: 20px 28px; display: flex; flex-direction
   .top .who span, .top .meta { font-size: 14px; }
   .clock { font-size: 15px; }
   main { padding: 8px 16px; gap: 8px; }
-  .split { gap: 20px; }
+  .split { gap: 12px; }
   .label { font-size: 13px; margin-bottom: 4px; }
   .title { font-size: 22px; }
   .text { font-size: 15px; margin-top: 6px; }

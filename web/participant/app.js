@@ -152,12 +152,7 @@
     }
     renderedKey = key;
     els.footNote.hidden = false;
-    screen(split(
-      [label('Belum ada sesi aktif'), title('Menunggu sesi dimulai'),
-        text('Halaman ini berganti sendiri saat peneliti memulai sesi. Tidak ada yang perlu Anda lakukan.')],
-      [panel(
-        row('Peserta di tablet ini', s.station.assigned_subject_id || 'Belum didaftarkan'),
-        row('Sesi berikutnya', up ? `Sudah disiapkan${up.shift_code ? ` · ${up.shift_code}${up.shift_seq ? ` #${up.shift_seq}` : ''}` : ''}` : '—'))]));
+    screen(split([label('Belum ada sesi aktif'), title('Menunggu sesi dimulai')]));
   }
 
   function render() {
@@ -181,15 +176,14 @@
     // Saat mengisi, catatan kaki disembunyikan agar seluruh skala muat tanpa scroll.
     els.footNote.hidden = Boolean(cur && cur.status === 'IN_PROGRESS');
     if (s.session.status === 'DRAFT') {
-      screen(split([label('Sesi disiapkan'), title('Menunggu sesi dimulai'), text('Peneliti belum memulai sesi. Halaman ini diperbarui sendiri.')]));
+      screen(split([label('Sesi disiapkan'), title('Menunggu sesi dimulai')]));
     } else if (cur && cur.status === 'IN_PROGRESS') {
       screen(...renderForm(cur));
     } else if (cur && (cur.status === 'DUE' || cur.status === 'DEFERRED')) {
       screen(renderAvailable(cur));
     } else if (s.session.status === 'CLOSED') {
       screen(split([label(`${s.session.label} berakhir${s.session.ended_at_utc ? ` · ${hm(s.session.ended_at_utc)}` : ''}`),
-        title('Tidak ada kuesioner lagi di sesi ini'),
-        text('Terima kasih. Bila Anda pindah meja, tablet di meja baru akan menampilkan kuesioner awal untuk Anda.')]));
+        title('Terima kasih')]));
     } else {
       screen(renderIdle());
     }
@@ -274,8 +268,7 @@
       heading = 'Tidak ada kuesioner berkala lagi';
     }
     waitView = null;
-    const left = [label('Tidak ada kuesioner saat ini'), title(heading),
-      text(next ? 'Halaman ini berganti sendiri saat kuesioner berikutnya tersedia.' : 'Halaman ini diperbarui sendiri.')];
+    const left = [title(heading)];
     const rows = [];
     if (status.last_submitted_at_utc) {
       rows.push(h('li', {}, h('span', {}, 'Jawaban terakhir'), h('span', {}, h('b', {}, hm(status.last_submitted_at_utc)), ' · tersimpan')));
@@ -324,17 +317,12 @@
     const deferBtn = deferred ? null : button('', 'Tunda karena tugas operasional', () => act(() =>
       api('POST', `/api/participant/assessments/${a.assessment_id}/defer`, { reason: 'tugas_operasional' })));
     if (deferred) {
-      return split([label(dot('act'), `Ditunda pukul ${hm(a.deferred_at_utc)}`), title(`${kindLabel(a)} menunggu Anda siap`),
-        text(`Pengingat lembut muncul sekali setelah ${Math.round(status.session.defer_reminder_ms / 60000 * 10) / 10} menit. Tekan tombol bila sudah sempat.`)],
+      return split([label(dot('act'), `Ditunda pukul ${hm(a.deferred_at_utc)}`), title(kindLabel(a))],
       [h('div', { class: 'stack' }, startBtn)]);
     }
     return split([label(dot('act'), baseline ? `${status.session.label} · tersedia sejak ${hm(a.scheduled_at_utc)}` : `Tersedia sejak ${hm(a.scheduled_at_utc)}`),
       title(baseline ? 'Kuesioner awal' : kindLabel(a)),
-      text(baseline
-        ? (status.session.kss_enabled
-          ? 'Dua pertanyaan singkat tentang rasa kantuk dan lelah Anda saat ini. Mulai kapan saja Anda siap.'
-          : 'Satu pertanyaan singkat tentang rasa lelah Anda saat ini. Mulai kapan saja Anda siap.')
-        : 'Isi saat sempat. Sedang memandu lalu lintas? Tunda dulu, pengingat muncul lagi nanti.')],
+      text(baseline ? 'Mulai kapan saja Anda siap.' : 'Isi saat sempat, atau tunda bila sedang bertugas.')],
     [h('div', { class: 'stack' }, startBtn, deferBtn)]);
   }
 
@@ -393,7 +381,7 @@
         total > 1 ? `${step}/${total} · ` : '', h('b', {}, kindLabel(a)), ` · ${inst.title.split(' — ')[0]}`,
         prevOpt ? ` · ${prev.title.split(' ')[0]} ${prevOpt.value}` : '');
       host.replaceChildren(...[
-        h('div', { class: 'q-head' }, kicker, last ? h('span', { class: 'translation' }, `Label: ${I.translationStatus}`) : null),
+        h('div', { class: 'q-head' }, kicker),
         h('h1', { class: 'q-title' }, inst.question), grace, scale(inst)].filter(Boolean));
       actionsEl.replaceChildren(...(step > 1 ? [backBtn] : []), last ? submit : nextBtn);
       showPick();

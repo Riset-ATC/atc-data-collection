@@ -90,8 +90,7 @@
       }
     };
     show(split([label('Perangkat belum terdaftar'), title('Masukkan kode PVT'),
-      text('Kode 6 karakter ada di dashboard peneliti (halaman Kuisioner dan PVT). Cukup sekali per perangkat; '
-        + 'perangkat ini akan diminta kode lagi bila peneliti menggantinya.')],
+      text('Kode ada di dashboard peneliti.')],
     [h('div', {}, h('form', { class: 'code', onsubmit: submit }, input, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Masuk')), error)]));
     connText.textContent = 'Belum masuk';
     conn.className = 'conn idle';
@@ -145,9 +144,9 @@
     const [{ shifts }, left] = await Promise.all([api('GET', '/api/pvt/shifts'), flushPending()]);
     setConn(true);
     setTitle('Psychomotor Vigilance Test');
-    show(split([label('PVT awal: sebelum shift dimulai · PVT akhir: setelah shift selesai'), title('Pilih shift'),
-      left > 0 ? text(`${left} hasil tes belum terkirim ke server dan akan dicoba lagi otomatis.`, 'bad') : null,
-      h('p', { class: 'text' }, h('a', { class: 'btn', href: '#/simulasi' }, `Latihan ${protocol.simulation_duration_s} detik · tidak disimpan`))],
+    show(split([title('Pilih shift'),
+      left > 0 ? text(`${left} hasil tes belum terkirim; dicoba lagi otomatis.`, 'bad') : null,
+      h('p', { class: 'text' }, h('a', { class: 'btn', href: '#/simulasi' }, `Latihan ${protocol.simulation_duration_s} detik`))],
     [h('div', { class: 'list-col' }, shifts.length === 0
       ? h('p', { class: 'empty' }, 'Belum ada shift yang terdaftar.')
       : h('div', { class: 'list' }, ...shifts.map((s) => h('a', { class: `item${s.status === 'ACTIVE' ? ' live' : ''}`, href: shiftHash(s.shift_id) },
@@ -201,7 +200,7 @@
     show(split([back(shiftHash(ov.shift.shift_id), 'Daftar ATC'),
       label(`Shift: ${ov.shift.label} — ${(SHIFT_STATUS[ov.shift.status] || '').toLowerCase()}`),
       title(ov.subject.display_name)],
-    [h('div', { class: 'phases' }, phaseCard('PRE'), phaseCard('POST'))], 'split-wide'));
+    [h('div', { class: 'phases' }, phaseCard('PRE'), phaseCard('POST'))]));
   }
 
   function instructions(ov, phase) {
@@ -243,9 +242,7 @@
       const done = result.status === 'COMPLETED';
       show(split([label(done ? dot() : dot('act'), done ? `Tersimpan · ${wib(out.result.received_at_utc)}` : 'Tes dibatalkan'),
         title(done ? 'Tes selesai, terima kasih.' : 'Tes dibatalkan'),
-        text(done
-          ? `Hasil PVT ${phase === 'PRE' ? 'awal' : 'akhir'} tersimpan pukul ${wib(out.result.received_at_utc)}.`
-          : 'Percobaan yang dibatalkan tetap dicatat. Anda bisa mengulang tes dari halaman sebelumnya.')],
+        done ? null : text('Anda bisa mengulang tes.')],
       [stack(h('a', { class: 'btn btn-primary', href: backHref }, 'Selesai'))]));
     } catch (error) {
       if (error.status === 401) {
@@ -256,7 +253,7 @@
       if (!error.status || error.status >= 500) {
         savePending([...pending(), body]);
         show(split([label(dot('bad'), 'Koneksi terputus'), title('Hasil belum terkirim'),
-          text('Koneksi ke server terputus. Hasil disimpan sementara di perangkat ini dan akan dikirim otomatis saat terhubung kembali.')],
+          text('Hasil disimpan di perangkat ini dan dikirim otomatis saat terhubung kembali.')],
         [stack(h('a', { class: 'btn btn-primary', href: '#/' }, 'Kembali ke daftar shift'))]));
         return;
       }
@@ -271,7 +268,7 @@
   function pageSimulation() {
     setTitle('Simulasi');
     show(split([back('#/', 'Kembali'), label('Latihan · hasil tidak disimpan'), title('Simulasi PVT'),
-      text(`Latihan ${protocol.simulation_duration_s} detik. Tekan kotak secepat mungkin saat angka muncul. Hasil latihan tidak disimpan.`)],
+      text('Tekan kotak secepat mungkin saat angka muncul.')],
     [stack(h('button', { class: 'btn btn-primary', type: 'button', onclick: runSimulation }, 'Mulai simulasi'))]));
   }
 

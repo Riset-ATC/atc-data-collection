@@ -13,7 +13,7 @@ Dilayani di `/shared/` dan dimuat oleh halaman peserta maupun peneliti.
 
 ## Penting: label instrumen
 
-Teks bahasa Inggris mengikuti deskriptor KSS (Åkerstedt & Gillberg, 1990) dan Samn-Perelli (1982) sebagaimana umum dikutip. Teks bahasa Indonesia adalah **TERJEMAHAN KERJA** (`translationStatus` di file) dan **wajib diverifikasi peneliti** terhadap versi instrumen yang dipakai sebelum pengambilan data sungguhan. Mengubah label tidak mengubah skor yang disimpan (angka 1–9 / 1–7), tetapi memengaruhi cara peserta memahami skala.
+Teks bahasa Inggris mengikuti deskriptor KSS (Åkerstedt & Gillberg, 1990) dan Samn-Perelli (1982) sebagaimana umum dikutip. Mengubah label tidak mengubah skor yang disimpan (angka 1–9 / 1–7), tetapi memengaruhi cara peserta memahami skala.
 
 ## Hubungan dengan folder lain
 

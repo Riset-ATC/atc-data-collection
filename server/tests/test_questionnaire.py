@@ -749,7 +749,7 @@ def test_tablet_static_pages_served_with_security_headers(client):
     assert "default-src 'self'" in page.headers["content-security-policy"]
     assert page.headers["x-frame-options"] == "DENY"
     inst = client.get("/shared/instruments.js")
-    assert inst.status_code == 200 and "TERJEMAHAN KERJA" in inst.text
+    assert inst.status_code == 200 and "window.INSTRUMENTS" in inst.text
     assert client.get("/shared/../../server/app/config.py").status_code == 404
     assert client.get("/p/../../.env").status_code == 404
 

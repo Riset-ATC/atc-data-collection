@@ -3,11 +3,8 @@
 /*
  * Label instrumen. Teks bahasa Inggris mengikuti deskriptor KSS (Åkerstedt & Gillberg, 1990) dan
  * Samn-Perelli 7-point fatigue scale (Samn & Perelli, 1982) sebagaimana umum dikutip.
- * Teks bahasa Indonesia adalah TERJEMAHAN KERJA dan WAJIB diverifikasi peneliti terhadap versi
- * instrumen/terjemahan tervalidasi yang dipakai dalam protokol sebelum pengambilan data sungguhan.
  */
 window.INSTRUMENTS = Object.freeze({
-  translationStatus: 'TERJEMAHAN KERJA — belum diverifikasi peneliti',
   kss: {
     key: 'kss_score',
     title: 'KSS — Tingkat kantuk',
