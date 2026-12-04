@@ -1,4 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
+import { type ReactNode } from 'react'
+import { Button } from './ui'
 
 interface Props {
   /** Baris kecil di atas judul, mis. "Sesi 1 → sesi 2". */
@@ -13,36 +15,35 @@ interface Props {
   onCancel: () => void
 }
 
-// Dialog konfirmasi aksi berisiko (redesign 30/11), pengganti window.confirm: isi jelas (siapa pindah ke mana),
-// tombol Batal selalu ada, Escape = batal, fokus awal di Batal agar Enter tidak langsung mengeksekusi.
+// Dialog konfirmasi aksi berisiko (Radix, redesign 4/12): fokus terkunci di dialog, Escape/klik luar = batal,
+// fokus awal di Batal agar Enter tidak langsung mengeksekusi. Pengganti window.confirm di seluruh dashboard.
 export default function ConfirmDialog({ kicker, title, children, confirmLabel, danger, busy, onConfirm, onCancel }: Props) {
-  const cancelRef = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    cancelRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel()
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onCancel])
-
   return (
-    <div className="scrim" onClick={onCancel}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head">
-          {kicker && <span className="mono">{kicker}</span>}
-          <h3 id="confirm-title">{title}</h3>
-        </div>
-        <div className="sheet-body">
-          {children}
-          <div className="sheet-actions">
-            <button ref={cancelRef} className="secondary" onClick={onCancel} disabled={busy}>
+    <Dialog.Root open onOpenChange={(open) => !open && !busy && onCancel()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/40 animate-fade" />
+        <Dialog.Content
+          className="fixed left-1/2 top-1/2 z-50 w-[min(480px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-card)] border border-line bg-surface p-6 shadow-[0_20px_60px_rgba(48,52,58,0.25)] animate-enter"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('[data-cancel]')?.focus()
+          }}
+        >
+          {kicker && <p className="mb-1 text-sm text-muted">{kicker}</p>}
+          <Dialog.Title className="font-display text-xl font-semibold">{title}</Dialog.Title>
+          <Dialog.Description asChild>
+            <div className="mt-3 space-y-3 text-[15px] text-ink">{children}</div>
+          </Dialog.Description>
+          <div className="mt-6 flex justify-end gap-3">
+            <Button data-cancel onClick={onCancel} disabled={busy}>
               Batal
-            </button>
-            <button className={danger ? 'danger solid' : ''} onClick={onConfirm} disabled={busy}>
+            </Button>
+            <Button variant={danger ? 'destructive' : 'primary'} onClick={onConfirm} disabled={busy}>
               {busy ? 'Memproses…' : confirmLabel}
-            </button>
+            </Button>
           </div>
-        </div>
-      </div>
-    </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }

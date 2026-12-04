@@ -17,7 +17,7 @@ const LABEL: Record<MicStatus, string> = {
   starting: 'Mic…',
   ok: 'Mic aktif',
   silent: 'Mic sunyi > 30 dtk',
-  clip: 'Terlalu keras',
+  clip: 'Suara terlalu keras',
   paused: 'Klik halaman untuk mengaktifkan meter mic',
 }
 
@@ -77,14 +77,19 @@ export default function MicMeter({ track }: { track: MediaStreamTrack | null }) 
     }
   }, [track])
 
-  const tone = status === 'ok' ? 'ok' : status === 'none' ? 'muted' : 'warn'
+  // Meter batang (Figma): 14 batang terisi sesuai level; warna hijau normal, kuning bila terlalu keras/sunyi.
+  const BARS = 14
+  const lit = Math.round(level * BARS)
+  const color = status === 'clip' ? 'bg-[#f2c14e]' : status === 'silent' ? 'bg-white/40' : 'bg-[#7ee2a0]'
   return (
-    <div className="micmeter" title="Level mic kamera (suara tidak diputar)">
+    <div className="inline-flex items-center gap-2.5 rounded-[6px] bg-black/45 px-2 py-1.5" title="Level mic kamera (suara tidak diputar)">
       <audio ref={audioRef} muted autoPlay />
-      <div className="micmeter-bar" aria-hidden="true">
-        <div className={`micmeter-fill micmeter-${tone}`} style={{ width: `${Math.round(level * 100)}%` }} />
+      <div className="flex h-5 items-end gap-[3px]" aria-hidden="true">
+        {Array.from({ length: BARS }, (_, i) => (
+          <span key={i} className={`h-full w-[5px] rounded-[2px] ${i < lit ? color : 'bg-white/15'}`} />
+        ))}
       </div>
-      <span className={`small ${tone === 'muted' ? 'muted' : tone}`}>{LABEL[status]}</span>
+      <span className="text-[12px] font-medium text-white/90">{LABEL[status]}</span>
     </div>
   )
 }

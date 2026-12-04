@@ -31,11 +31,17 @@ export function countsText(counts: ParticipantPanel['counts']): string {
   return parts.length ? parts.join(' · ') : '—'
 }
 
-/** Kelas warna untuk status form. */
-export function statusClass(status: string): string {
+/** Nada status form/PVT untuk Pill/StatusText (warna + bentuk + kata). */
+export function statusTone(status: string): 'ok' | 'warn' | 'neutral' {
   if (status === 'SUBMITTED' || status === 'DITERIMA') return 'ok'
-  if (status === 'MISSED' || status === 'INCOMPLETE' || status === 'ABORTED') return 'warn'
-  return ''
+  if (status === 'MISSED' || status === 'INCOMPLETE' || status === 'ABORTED' || status === 'INTERRUPTED' || status === 'FAILED') return 'warn'
+  return 'neutral'
+}
+
+/** Kelas warna teks untuk status form (Tailwind). */
+export function statusClass(status: string): string {
+  const t = statusTone(status)
+  return t === 'ok' ? 'text-ok' : t === 'warn' ? 'text-warn' : ''
 }
 
 export const PVT_STATE_LABEL: Record<string, string> = {

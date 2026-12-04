@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Activity, ClipboardList, Eye, EyeOff, LogOut, Menu, Server, Users, Video, CalendarClock } from 'lucide-react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
-import { ApiError, apiGet, apiPost, type Me, type Shift, type UiConfig } from '../../lib/api'
+import { PlaneArt, TowerArt } from '../../components/Illustrations'
+import { Button, cx, StatusText } from '../../components/ui'
+import { ApiError, apiGet, apiPost, type Me, type Shift, type StationStatus, type SystemStatus, type UiConfig } from '../../lib/api'
 import { formatClock, useServerClock } from '../../lib/useServerClock'
 
 export interface AdminContext {
@@ -12,95 +15,253 @@ export function useAdmin(): AdminContext {
   return useOutletContext<AdminContext>()
 }
 
-function LoginForm({ onLoggedIn }: { onLoggedIn: (me: Me) => void }) {
+const SIDEBAR_KEY = 'atc.sidebar.open'
+
+// ---- Login ------------------------------------------------------------------------
+
+function LoginPage({ onLoggedIn, error: initialError }: { onLoggedIn: (me: Me) => void; error: string | null }) {
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [show, setShow] = useState(false)
+  const [error, setError] = useState<string | null>(initialError)
   const [busy, setBusy] = useState(false)
+  const [leaving, setLeaving] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
     setError(null)
     try {
-      onLoggedIn(await apiPost<Me>('/api/auth/login', { username, password }))
+      const me = await apiPost<Me>('/api/auth/login', { username, password })
+      // Animasi singkat: halaman login memudar, lalu dashboard masuk (prefers-reduced-motion dihormati).
+      setLeaving(true)
+      setTimeout(() => onLoggedIn(me), 180)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
       setBusy(false)
     }
   }
 
   return (
-    <div className="login">
-      <div className="login-brand">
-        <span className="mono">Riset ATC</span>
-        <b>Data collection</b>
-        <p>Pengambilan data video, kuesioner SP-7, dan PVT untuk riset kelelahan controller.</p>
-      </div>
-      <form className="login-form" onSubmit={submit}>
-        <h1>Masuk peneliti</h1>
-        <label>
-          Username
-          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
-        </label>
-        <label>
-          Sandi
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={busy}>
-          {busy ? 'Memproses…' : 'Masuk'}
-        </button>
-      </form>
+    <div className={cx('grid min-h-screen overflow-hidden bg-bg lg:grid-cols-2', leaving && 'opacity-0 transition-opacity duration-200')}>
+      {/* Pesawat sengaja menyeberangi garis pembatas kolom (Figma). */}
+      <aside className="relative z-10 hidden border-r border-line lg:block">
+        <PlaneArt className="pointer-events-none absolute -right-[18%] top-6 w-[92%] max-w-[600px]" />
+        <div className="absolute bottom-0 left-0 px-14 pb-20">
+          <h1 className="font-display text-[44px] font-semibold leading-[1.1] tracking-[-0.02em]">
+            ATC
+            <br />
+            Data Collection
+          </h1>
+          <p className="mt-6 max-w-[34ch] text-lg text-muted">
+            Platform pengumpulan data multimodal untuk penelitian kelelahan dan beban kerja pada operator Air Traffic Controller (ATC).
+          </p>
+        </div>
+      </aside>
+      <main className="relative flex items-center overflow-hidden px-6 py-12 sm:px-14">
+        <TowerArt className="pointer-events-none absolute -bottom-6 -right-10 h-[72%] max-h-[620px] opacity-[0.16]" />
+        <form onSubmit={submit} className="relative w-full max-w-[440px] animate-enter">
+          <p className="mb-2 font-display text-sm font-semibold text-muted lg:hidden">ATC Data Collection</p>
+          <h2 className="font-display text-[40px] font-semibold leading-tight">Login</h2>
+          <div className="mt-8 flex flex-col gap-5">
+            <label className="flex flex-col gap-2 text-[15px] font-semibold">
+              Username
+              <input
+                className="h-12 rounded-[var(--radius-control)] border border-line-strong bg-surface px-4 text-base font-normal"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+                required
+              />
+            </label>
+            <label className="flex flex-col gap-2 text-[15px] font-semibold">
+              Password
+              <span className="relative">
+                <input
+                  className="h-12 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-4 pr-12 text-base font-normal"
+                  type={show ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShow(!show)}
+                  aria-label={show ? 'Sembunyikan password' : 'Tampilkan password'}
+                  className="absolute right-1 top-1 grid size-10 place-items-center rounded-[6px] text-muted hover:bg-sunken"
+                >
+                  {show ? <EyeOff size={20} strokeWidth={1.75} /> : <Eye size={20} strokeWidth={1.75} />}
+                </button>
+              </span>
+            </label>
+          </div>
+          {error && <p role="alert" className="mt-4 text-sm font-medium text-bad">{error}</p>}
+          <Button type="submit" variant="primary" size="lg" className="mt-8 w-full text-[17px]" disabled={busy}>
+            {busy ? 'Memproses…' : 'Login'}
+          </Button>
+        </form>
+      </main>
     </div>
   )
 }
 
-// Indikator REC global di header (§16): terlihat dari halaman mana pun.
-function RecIndicator() {
+// ---- Status global di top bar -------------------------------------------------------
+
+function useGlobalStatus() {
   const [recording, setRecording] = useState<Shift | null>(null)
+  const [system, setSystem] = useState<SystemStatus | null>(null)
+  const [mtx, setMtx] = useState<'ok' | 'down' | null>(null)
+
   useEffect(() => {
-    let cancelled = false
-    const poll = () =>
+    let alive = true
+    const fast = () => {
       apiGet<Shift[]>('/api/admin/shifts?status=recording')
-        .then((r) => !cancelled && setRecording(r[0] ?? null))
+        .then((r) => alive && setRecording(r[0] ?? null))
         .catch(() => {})
-    poll()
-    const timer = setInterval(poll, 5000)
+      apiGet<StationStatus[]>('/api/admin/stations')
+        .then((s) => alive && setMtx(s.some((x) => x.stream_error) ? 'down' : 'ok'))
+        .catch(() => alive && setMtx(null))
+    }
+    const slow = () => apiGet<SystemStatus>('/api/admin/system').then((s) => alive && setSystem(s)).catch(() => {})
+    fast()
+    slow()
+    const t1 = setInterval(fast, 5000)
+    const t2 = setInterval(slow, 30_000)
     return () => {
-      cancelled = true
-      clearInterval(timer)
+      alive = false
+      clearInterval(t1)
+      clearInterval(t2)
     }
   }, [])
-  if (!recording) return null
+  return { recording, system, mtx }
+}
+
+function Readout({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <span className="nav-rec" title={`${recording.label} (${recording.shift_id})`}>
-      REC
-    </span>
+    <div className="flex flex-col items-start leading-tight">
+      <span className="text-[13px] text-muted">{label}</span>
+      <span className="tabular text-[15px] font-semibold">{children}</span>
+    </div>
   )
 }
 
-// Jam server di sidebar (terlihat dari halaman mana pun).
-function SideClock({ timeZone }: { timeZone: string }) {
+function TopBar({ uiConfig, open, onToggle }: { uiConfig: UiConfig; open: boolean; onToggle: () => void }) {
   const { serverNow } = useServerClock()
-  return <dd className="mono">{formatClock(serverNow, timeZone)}</dd>
+  const { recording, system, mtx } = useGlobalStatus()
+  return (
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-line bg-bg/95 px-4 backdrop-blur-sm lg:px-6">
+      <div className={cx('flex items-center gap-3 transition-[width] duration-200', open ? 'lg:w-[224px]' : '')}>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={open ? 'Tutup menu' : 'Buka menu'}
+          aria-expanded={open}
+          className="grid size-10 place-items-center rounded-[var(--radius-control)] hover:bg-sunken"
+        >
+          <Menu size={22} strokeWidth={1.75} />
+        </button>
+        <span className="font-display text-[15px] font-semibold whitespace-nowrap">ATC Data Collection</span>
+      </div>
+      {recording && (
+        <span className="flex items-center gap-2 font-display text-lg font-semibold text-bad" title={`${recording.label} sedang merekam`}>
+          <span aria-hidden="true" className="size-3.5 rounded-full bg-bad" />
+          REC
+        </span>
+      )}
+      <div className="ml-auto hidden items-center gap-7 md:flex">
+        <Readout label="Jam Server">{formatClock(serverNow, uiConfig.display_tz)}</Readout>
+        <Readout label="Disk Kosong">
+          {system ? (
+            <span className={system.disk.enough ? '' : 'text-bad'}>{system.disk.free_gb.toFixed(1)} GB</span>
+          ) : (
+            '—'
+          )}
+        </Readout>
+        <Readout label="MediaMTX">
+          {mtx === null ? '—' : mtx === 'ok' ? <StatusText tone="ok">Terhubung</StatusText> : <StatusText tone="bad">Terputus</StatusText>}
+        </Readout>
+      </div>
+    </header>
+  )
 }
+
+// ---- Sidebar ------------------------------------------------------------------------
+
+const NAV: { group: string; items: { to: string; label: string; icon: typeof Video; end?: boolean }[] }[] = [
+  {
+    group: 'Monitor',
+    items: [
+      { to: '/admin', label: 'Rekaman', icon: Video, end: true },
+      { to: '/admin/aktivitas', label: 'Aktivitas', icon: Activity },
+      { to: '/admin/sistem', label: 'Sistem', icon: Server },
+    ],
+  },
+  {
+    group: 'Manajemen',
+    items: [
+      { to: '/admin/shift', label: 'Atur Shift', icon: CalendarClock },
+      { to: '/admin/partisipan', label: 'Partisipan', icon: Users },
+      { to: '/admin/kuesioner-pvt', label: 'Kuisioner dan PVT', icon: ClipboardList },
+    ],
+  },
+]
+
+function Sidebar({ me, onLogout, onNavigate }: { me: Me; onLogout: () => void; onNavigate: () => void }) {
+  return (
+    <nav aria-label="Menu utama" className="flex h-full flex-col gap-6 px-3 py-5">
+      {NAV.map((g) => (
+        <div key={g.group}>
+          <p className="px-3 pb-2 text-[13px] font-medium text-muted">{g.group}</p>
+          <ul className="flex flex-col gap-1">
+            {g.items.map((it) => (
+              <li key={it.to}>
+                <NavLink
+                  to={it.to}
+                  end={it.end}
+                  onClick={onNavigate}
+                  className={({ isActive }) =>
+                    cx(
+                      'flex h-11 items-center gap-3 rounded-[var(--radius-control)] px-3 text-[15px] font-semibold no-underline transition-colors',
+                      isActive ? 'bg-action text-white' : 'text-ink hover:bg-surface',
+                    )
+                  }
+                >
+                  <it.icon size={19} strokeWidth={1.75} aria-hidden="true" />
+                  {it.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <div className="mt-auto flex items-center justify-between border-t border-line px-3 pt-4">
+        <span className="font-semibold">{me.username}</span>
+        <button
+          type="button"
+          onClick={onLogout}
+          aria-label="Keluar"
+          title="Keluar"
+          className="grid size-10 place-items-center rounded-[var(--radius-control)] text-ink hover:bg-surface"
+        >
+          <LogOut size={20} strokeWidth={1.75} />
+        </button>
+      </div>
+    </nav>
+  )
+}
+
+// ---- Layout -------------------------------------------------------------------------
 
 // Semua halaman /admin wajib login (C4–C5). State login dibaca dari server (/api/auth/me).
 export default function AdminLayout() {
   const { pathname } = useLocation()
-  const pageTitle = titleFor(pathname)
   const [me, setMe] = useState<Me | null>(null)
   const [checked, setChecked] = useState(false)
   const [uiConfig, setUiConfig] = useState<UiConfig | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== 'false')
+  const [overlay, setOverlay] = useState(false) // layar < 1024 px: sidebar sebagai overlay
 
   const loadMe = useCallback(async () => {
     try {
@@ -108,9 +269,7 @@ export default function AdminLayout() {
       setError(null)
     } catch (err) {
       setMe(null)
-      if (!(err instanceof ApiError && err.status === 401)) {
-        setError(err instanceof Error ? err.message : String(err))
-      }
+      if (!(err instanceof ApiError && err.status === 401)) setError(err instanceof Error ? err.message : String(err))
     } finally {
       setChecked(true)
     }
@@ -123,67 +282,52 @@ export default function AdminLayout() {
       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
   }, [loadMe])
 
+  const toggle = () => {
+    if (window.matchMedia('(max-width: 1023px)').matches) return setOverlay(!overlay)
+    localStorage.setItem(SIDEBAR_KEY, String(!open))
+    setOpen(!open)
+  }
+
   async function logout() {
     await apiPost('/api/auth/logout')
     setMe(null)
   }
 
   if (!checked || !uiConfig) {
-    return <p className="page muted">{error ? `Tidak dapat terhubung ke server: ${error}` : 'Memuat…'}</p>
+    return <p className="p-8 text-muted">{error ? `Tidak dapat terhubung ke server: ${error}` : 'Memuat…'}</p>
   }
-  if (!me) {
-    return (
-      <>
-        {error && <p className="page error">{error}</p>}
-        <LoginForm onLoggedIn={setMe} />
-      </>
-    )
-  }
+  if (!me) return <LoginPage onLoggedIn={setMe} error={error} />
 
   const context: AdminContext = { me, uiConfig }
   return (
-    <div className="app">
-      <aside className="side">
-        <div className="side-logo">
-          <span className="mono">Riset ATC</span>
-          <b>Data collection</b>
-        </div>
-        <nav className="side-nav">
-          <NavLink to="/admin" end>
-            Monitor <RecIndicator />
-          </NavLink>
-          <NavLink to="/admin/shift">Shift</NavLink>
-          <NavLink to="/admin/subjek">Subjek</NavLink>
-          <NavLink to="/admin/tablet">Tablet &amp; PVT</NavLink>
-          <NavLink to="/admin/sistem">Sistem</NavLink>
-        </nav>
-        <dl className="side-readouts">
-          <div>
-            <dt>Jam server</dt>
-            <SideClock timeZone={uiConfig.display_tz} />
+    <div className="min-h-screen animate-enter">
+      <TopBar uiConfig={uiConfig} open={open} onToggle={toggle} />
+      <div className="flex">
+        {/* desktop: sidebar dalam alur halaman, bisa dilipat */}
+        <aside
+          className={cx(
+            'sticky top-16 hidden h-[calc(100vh-4rem)] shrink-0 overflow-y-auto border-r border-line transition-[width] duration-200 lg:block',
+            open ? 'w-[248px]' : 'w-0 border-r-0',
+          )}
+          aria-hidden={!open}
+        >
+          {open && <Sidebar me={me} onLogout={logout} onNavigate={() => {}} />}
+        </aside>
+        {/* layar kecil: overlay */}
+        {overlay && (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <button className="absolute inset-0 bg-ink/40 animate-fade" aria-label="Tutup menu" onClick={() => setOverlay(false)} />
+            <aside className="relative h-full w-[272px] bg-bg shadow-xl animate-enter">
+              <Sidebar me={me} onLogout={logout} onNavigate={() => setOverlay(false)} />
+            </aside>
           </div>
-        </dl>
-        <div className="side-account">
-          <span>{me.username}</span>
-          <button className="link" onClick={logout}>
-            Keluar
-          </button>
-        </div>
-      </aside>
-      <main className="main">
-        {pageTitle && <h1 className="page-title">{pageTitle}</h1>}
-        <Outlet context={context} />
-      </main>
+        )}
+        <main className="min-w-0 flex-1 px-5 py-7 lg:px-9">
+          <div key={pathname} className="mx-auto max-w-[1480px] animate-enter">
+            <Outlet context={context} />
+          </div>
+        </main>
+      </div>
     </div>
   )
-}
-
-// Judul halaman di area utama (Monitor punya kepala sendiri).
-function titleFor(pathname: string): string | null {
-  if (pathname.startsWith('/admin/shift/')) return 'Detail shift'
-  if (pathname.startsWith('/admin/shift')) return 'Shift'
-  if (pathname.startsWith('/admin/subjek')) return 'Subjek'
-  if (pathname.startsWith('/admin/tablet')) return 'Tablet & PVT'
-  if (pathname.startsWith('/admin/sistem')) return 'Sistem'
-  return null
 }

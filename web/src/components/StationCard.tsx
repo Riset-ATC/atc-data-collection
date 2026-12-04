@@ -1,52 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import type { StationStatus, TabletRow } from '../lib/api'
-import { formatBytes, formatDateTime, formatElapsed } from '../lib/format'
+import { apiPut, type CameraStatus, type StationStatus, type StreamStatus, type UiConfig } from '../lib/api'
+import { formatDateTime } from '../lib/format'
 import LiveView from './LiveView'
-import QuestionnaireSummary from './QuestionnaireSummary'
+import { Button, cx, Metric, Notice, Select } from './ui'
 
-type CardState = 'no-camera' | 'ready' | 'recording' | 'disconnected-recording' | 'unknown'
-
-// Live view yang diputar per meja (28/11). 4 stream 720p sekaligus membuat browser tersendat, jadi
-// bawaannya hanya kamera wajah. Pilihan disimpan per meja di browser ini. Rekaman tidak terpengaruh.
-type ViewChoice = 'wajah' | 'atas' | 'keduanya'
-const VIEW_LABEL: Record<ViewChoice, string> = { wajah: 'Wajah', atas: 'Atas', keduanya: 'Keduanya' }
-
-function useViewChoice(station: string): [ViewChoice, (v: ViewChoice) => void] {
-  const key = `atc.liveview.${station}`
-  const [choice, setChoice] = useState<ViewChoice>(() => {
-    const saved = localStorage.getItem(key)
-    return saved === 'atas' || saved === 'keduanya' ? saved : 'wajah'
-  })
-  const set = (v: ViewChoice) => {
-    localStorage.setItem(key, v)
-    setChoice(v)
-  }
-  return [choice, set]
-}
-
-const STATE_LABEL: Record<CardState, string> = {
-  'no-camera': 'Kamera tidak terhubung',
-  ready: 'Siap',
-  recording: 'Merekam',
-  'disconnected-recording': 'Terputus saat merekam',
-  unknown: 'Status MediaMTX tidak diketahui',
-}
-// Bentuk status (redundan dengan warna): bulat = baik, segitiga = masalah.
-const STATE_DOT: Record<CardState, string> = {
-  'no-camera': 'bad',
-  ready: '',
-  recording: 'rec',
-  'disconnected-recording': 'bad',
-  unknown: 'act',
-}
-
-function cardState(s: StationStatus): CardState {
-  const recording = s.recording !== null
-  if (s.stream === null) return 'unknown'
-  if (!s.stream.available) return recording ? 'disconnected-recording' : 'no-camera'
-  return recording ? 'recording' : 'ready'
-}
+export type CameraKind = 'wajah' | 'atas'
 
 /** Bitrate masuk (kbps) dari selisih inbound_bytes antar-polling. */
 function useBitrate(bytes: number | null | undefined): number | null {
@@ -67,142 +25,142 @@ function useBitrate(bytes: number | null | undefined): number | null {
   return kbps
 }
 
-interface Props {
-  station: StationStatus
-  /** Tablet meja ini + KSS/SP-7 penghuninya (K3); null bila belum dimuat. */
-  tablet: TabletRow | null
-  serverNow: number
-  timeZone: string
+function resolutionLabel(height: number | null | undefined): string {
+  if (!height) return '—'
+  return `${height}p`
 }
 
-// "Bay" meja (arsitektur §16; redesign 30/11): nomor meja, operator saat ini, live view, lalu empat baris status
-// (kamera, tablet, KSS/SP-7, rekaman). Live view hanya untuk memantau; putus-sambungnya tidak memengaruhi rekaman.
-export default function StationCard({ station, tablet, serverNow, timeZone }: Props) {
-  const state = cardState(station)
-  const kbps = useBitrate(station.stream?.inbound_bytes)
-  const track = station.stream?.tracks?.[0]
-  const cur = station.current
-  const rec = station.recording
-  const top = station.top
-  const [view, setView] = useViewChoice(station.name)
-  const showFace = !top || view !== 'atas'
-  const showTop = !!top && view !== 'wajah'
-  const topMissing = top != null && top.stream != null && !top.stream.available
-  const no = /(\d+)\s*$/.exec(station.label)?.[1]?.padStart(2, '0') ?? station.name
+function kbpsLabel(kbps: number): string {
+  return kbps >= 1000 ? `${(kbps / 1000).toFixed(kbps % 1000 === 0 ? 0 : 1)}M` : `${kbps}k`
+}
 
-  const tabletDd = !tablet ? (
-    <dd>—</dd>
-  ) : !tablet.has_link ? (
-    <dd className="act">
-      <span className="dot act" aria-hidden="true" />
-      <Link to="/admin/tablet">{tablet.link_expired ? 'Tautan kedaluwarsa' : 'Belum ada tautan'}</Link>
-    </dd>
-  ) : tablet.online ? (
-    <dd>
-      <span className="dot" aria-hidden="true" />
-      Terhubung
-    </dd>
-  ) : (
-    <dd className="bad">
-      <span className="dot bad" aria-hidden="true" />
-      Terputus{tablet.last_seen_at ? ` sejak ${formatDateTime(tablet.last_seen_at, timeZone)}` : ' (belum pernah dibuka)'}
-    </dd>
-  )
+interface Props {
+  station: StationStatus
+  camera: CameraKind
+  cameras: CameraStatus | null
+  uiConfig: UiConfig
+  onCamerasChanged: (c: CameraStatus) => void
+}
+
+// Kartu satu kamera (Figma "Rekaman", redesign 4/12): operator, pilihan perangkat kamera, live view + meter mic,
+// dan Monitoring Video realtime (bitrate dari selisih byte tiap 2 dtk, resolusi dari MediaMTX, FPS dari ffprobe server).
+export default function StationCard({ station, camera, cameras, uiConfig, onCamerasChanged }: Props) {
+  const isTop = camera === 'atas'
+  const path = isTop ? station.top?.path ?? `${station.name}_atas` : station.name
+  const stream: StreamStatus | null = isTop ? station.top?.stream ?? null : station.stream
+  const lastEvent = isTop ? station.top?.last_stream_event : station.last_stream_event
+  const recording = isTop ? station.top?.recording : station.recording
+  const kbps = useBitrate(stream?.inbound_bytes)
+  const track = stream?.tracks?.[0]
+  const cur = station.current
+  const target = uiConfig.camera_target
+
+  // Pemilihan perangkat (pindahan dari halaman Sistem): terkunci selama shift merekam.
+  const row = cameras?.stations.find((s) => s.station === path)
+  const [choice, setChoice] = useState<string>(row?.device ?? '')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
+  useEffect(() => setChoice(row?.device ?? ''), [row?.device])
+  const locked = Boolean(cameras?.locked_by_shift)
+  const changed = (row?.device ?? '') !== choice
+
+  async function save() {
+    setBusy(true)
+    setMsg(null)
+    try {
+      onCamerasChanged(await apiPut<CameraStatus>(`/api/admin/cameras/${path}`, { device: choice || null }))
+      setMsg({ tone: 'ok', text: 'Tersimpan. Kamera tersambung ulang dalam beberapa detik.' })
+    } catch (err) {
+      setMsg({ tone: 'bad', text: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const available = stream?.available ?? false
+  const disconnectedWhileRecording = !available && recording != null
+  const operator = cur?.subject_id ? cur.subject_note || cur.subject_id : null
 
   return (
-    <section className={`bay bay-${state}`}>
-      <header className="bay-head">
-        <span className="bay-no mono">{no}</span>
-        <span className="bay-who">
-          <b>{cur?.subject_id ? cur.subject_note || cur.subject_id : 'Belum ada operator'}</b>
-          <span>
-            {station.label}
-            {cur?.seq != null && ` · sesi ${cur.seq}`}
-            {cur?.subject_note && <span className="mono"> · {cur.subject_id}</span>}
-          </span>
-        </span>
-        {top && (
-          <span className="seg" role="group" aria-label="Live view yang diputar">
-            {(Object.keys(VIEW_LABEL) as ViewChoice[]).map((v) => (
-              <button key={v} type="button" className={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => setView(v)}>
-                {VIEW_LABEL[v]}
-              </button>
-            ))}
-          </span>
-        )}
+    <article className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
+      <header className="mb-3 flex items-start justify-between gap-3">
+        <h3 className="min-w-0 truncate font-display text-lg font-semibold">
+          {operator ?? <span className="text-muted">Belum ada operator</span>}
+          {operator && cur?.subject_note && <span className="ml-2 font-sans text-[15px] font-normal text-muted">({cur.subject_id})</span>}
+        </h3>
+        <span className="shrink-0 text-sm text-muted">Kamera {isTop ? 'Atas' : 'Wajah'}</span>
       </header>
 
-      <div className="bay-views">
-        {showFace && <LiveView path={station.name} title="Wajah" />}
-        {showTop && top && <LiveView path={top.path} title="Atas" mic={false} />}
+      {cameras?.supported ? (
+        <div className="mb-3 flex gap-2">
+          <Select
+            aria-label={`Perangkat kamera ${isTop ? 'atas' : 'wajah'} ${station.label}`}
+            value={choice}
+            disabled={locked || busy}
+            title={locked ? `Shift ${cameras.locked_by_shift} sedang merekam: kamera tidak bisa diganti` : undefined}
+            onChange={(e) => setChoice(e.target.value)}
+          >
+            <option value="">— pilih kamera —</option>
+            {cameras.devices.map((d) => {
+              const usedBy = cameras.stations.find((o) => o.station !== path && o.device === d.path)
+              return (
+                <option key={d.path} value={d.path} disabled={!!usedBy}>
+                  {d.name} · USB {d.usb_port}
+                  {usedBy ? ` (dipakai ${usedBy.label})` : ''}
+                </option>
+              )
+            })}
+            {row?.device && !row.device_detected && <option value={row.device}>{row.device} (tidak terdeteksi)</option>}
+          </Select>
+          <Button onClick={save} disabled={!changed || locked || busy}>
+            Simpan
+          </Button>
+        </div>
+      ) : (
+        cameras && <p className="mb-3 text-[13px] text-muted">Pemilihan kamera tersedia di server Linux; mode pengembangan memakai kamera virtual.</p>
+      )}
+      {msg && <p className={cx('mb-3 text-[13px] font-medium', msg.tone === 'ok' ? 'text-ok' : 'text-bad')}>{msg.text}</p>}
+      {row?.device && !row.device_detected && (
+        <div className="mb-3">
+          <Notice tone="warn">Kamera terpilih tidak terdeteksi. Mungkin tercabut?</Notice>
+        </div>
+      )}
+
+      {available ? (
+        <LiveView path={path} mic={!isTop} />
+      ) : (
+        <div className="grid aspect-video place-items-center rounded-[10px] border border-dashed border-line-strong bg-sunken px-6 text-center text-sm text-muted">
+          {station.stream_error ? 'MediaMTX tidak bisa dihubungi' : isTop ? 'Kamera atas belum tersambung (opsional)' : 'Kamera tidak tersambung'}
+        </div>
+      )}
+      {disconnectedWhileRecording && (
+        <div className="mt-3">
+          <Notice tone="bad">
+            Kamera terputus saat merekam
+            {lastEvent?.type === 'stream_unavailable' && ` sejak ${formatDateTime(lastEvent.at, uiConfig.display_tz)}`}. Rekaman kamera ini
+            tertunda sampai kamera kembali.
+          </Notice>
+        </div>
+      )}
+      {(stream?.inbound_frames_in_error ?? 0) > 0 && (
+        <p className="mt-2 text-[13px] font-medium text-warn">{stream?.inbound_frames_in_error} frame error</p>
+      )}
+
+      <h4 className="mb-2 mt-4 text-[15px] font-semibold">Monitoring Video</h4>
+      <div className="grid grid-cols-3 gap-3 rounded-[10px] bg-sunken px-4 py-3">
+        <Metric
+          label={`Bitrate${target?.bitrate_kbps ? ` (${kbpsLabel(target.bitrate_kbps)})` : ''}`}
+          value={available && kbps != null ? (kbps / 1000).toFixed(1) : '—'}
+          sub="Mbps"
+        />
+        <Metric label="Resolusi" value={available ? resolutionLabel(track?.height) : '—'} sub={available && track ? `${track.width} × ${track.height}` : ' '} />
+        <Metric
+          label="Frame Rate"
+          value={available && stream?.fps != null ? Math.round(stream.fps) : '—'}
+          sub={target ? `FPS · target ${target.fps}` : 'FPS'}
+          valueClassName={available && stream?.fps != null && target && stream.fps < target.fps - 2 ? 'text-warn' : undefined}
+        />
       </div>
-
-      {state === 'disconnected-recording' && (
-        <p className="bay-alert bad">
-          Kamera terputus saat merekam
-          {station.last_stream_event?.type === 'stream_unavailable' &&
-            ` sejak ${formatDateTime(station.last_stream_event.at, timeZone)}`}
-          . Rekaman meja ini berhenti sampai kamera kembali; jeda tercatat di aktivitas.
-        </p>
-      )}
-      {top && topMissing && (
-        <p className="bay-alert act">
-          Kamera atas belum tersambung
-          {rec && top.last_stream_event?.type === 'stream_unavailable' &&
-            ` (terputus sejak ${formatDateTime(top.last_stream_event.at, timeZone)})`}
-          . Opsional: kamera wajah tetap merekam, kamera atas ikut merekam begitu tersambung.
-        </p>
-      )}
-      {station.stream_error && <p className="bay-alert bad">{station.stream_error}</p>}
-
-      <dl className="bay-rows">
-        <div>
-          <dt>Kamera</dt>
-          <dd className={STATE_DOT[state] === 'bad' ? 'bad' : ''}>
-            <span className={`dot ${STATE_DOT[state]}`} aria-hidden="true" />
-            {STATE_LABEL[state]}
-            {track && (
-              <small>
-                {track.width ?? '?'}×{track.height ?? '?'}
-                {kbps != null && ` · ${(kbps / 1000).toFixed(1)} Mbps`}
-              </small>
-            )}
-          </dd>
-          {station.stream?.inbound_frames_in_error ? (
-            <dd className="act small-line">{station.stream.inbound_frames_in_error} frame error</dd>
-          ) : null}
-        </div>
-        <div>
-          <dt>Tablet</dt>
-          {tabletDd}
-        </div>
-        <div>
-          <dt>Kuesioner SP-7</dt>
-          <dd className="q">
-            {tablet?.questionnaire ? (
-              <QuestionnaireSummary p={tablet.questionnaire} serverNow={serverNow} timeZone={timeZone} />
-            ) : (
-              <span className="muted">Tidak ada sesi</span>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Rekaman</dt>
-          <dd>
-            {rec ? (
-              <>
-                <span className="mono">{formatElapsed(rec.first_segment_at, serverNow)}</span>
-                <small>
-                  wajah {rec.segments} file · {formatBytes(rec.completed_bytes)}
-                  {top?.recording && ` · atas ${top.recording.segments} file · ${formatBytes(top.recording.completed_bytes)}`}
-                </small>
-              </>
-            ) : (
-              <span className="muted">Tidak merekam</span>
-            )}
-          </dd>
-        </div>
-      </dl>
-    </section>
+    </article>
   )
 }

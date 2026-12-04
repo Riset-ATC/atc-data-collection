@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router'
+import ActivityPage from './pages/admin/ActivityPage'
 import AdminLayout from './pages/admin/AdminLayout'
 import MonitorPage from './pages/admin/MonitorPage'
 import ShiftDetailPage from './pages/admin/ShiftDetailPage'
@@ -6,7 +7,6 @@ import ShiftsPage from './pages/admin/ShiftsPage'
 import SubjectsPage from './pages/admin/SubjectsPage'
 import SystemPage from './pages/admin/SystemPage'
 import TabletPvtPage from './pages/admin/TabletPvtPage'
-import TabletPlaceholder from './pages/tablet/TabletPlaceholder'
 
 export default function App() {
   return (
@@ -14,16 +14,18 @@ export default function App() {
       <Route path="/" element={<Navigate to="/admin" replace />} />
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<MonitorPage />} />
+        <Route path="aktivitas" element={<ActivityPage />} />
+        <Route path="sistem" element={<SystemPage />} />
         <Route path="shift" element={<ShiftsPage />} />
         <Route path="shift/:shiftId" element={<ShiftDetailPage />} />
-        <Route path="subjek" element={<SubjectsPage />} />
-        <Route path="tablet" element={<TabletPvtPage />} />
-        <Route path="sistem" element={<SystemPage />} />
-        <Route path="*" element={<p>Halaman tidak ditemukan.</p>} />
+        <Route path="partisipan" element={<SubjectsPage />} />
+        <Route path="kuesioner-pvt" element={<TabletPvtPage />} />
+        {/* alamat lama (sebelum redesign 4/12) */}
+        <Route path="subjek" element={<Navigate to="/admin/partisipan" replace />} />
+        <Route path="tablet" element={<Navigate to="/admin/kuesioner-pvt" replace />} />
+        <Route path="*" element={<p className="text-muted">Halaman tidak ditemukan.</p>} />
       </Route>
-      {/* Placeholder lama; halaman tablet/PVT dari branch kuesioner disajikan di /p/ dan /pvt/ (K1–K2). */}
-      <Route path="/tablet/*" element={<TabletPlaceholder />} />
-      <Route path="*" element={<p className="page">Halaman tidak ditemukan.</p>} />
+      <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>
   )
 }

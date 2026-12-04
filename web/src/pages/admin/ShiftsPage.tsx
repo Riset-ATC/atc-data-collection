@@ -1,26 +1,27 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { Button, Card, cx, Field, Input, Notice, PageHeader, Select, ShiftStatusPill, tableClass } from '../../components/ui'
 import { apiGet, apiPost, type Shift, type ShiftStatus, type Station, type Subject } from '../../lib/api'
 import { formatDateTime, SHIFT_STATUS_LABEL } from '../../lib/format'
 import { useAdmin } from './AdminLayout'
 
 function subjectLabel(s: Subject): string {
-  return s.note ? `${s.subject_id} — ${s.note}` : s.subject_id
+  return s.note ? `${s.note} (${s.subject_id})` : s.subject_id
 }
 
-// Ringkasan "Sesi 1: A@meja1, B@meja2" dari penugasan.
+// Ringkasan "Sesi 1: Meja 1 A, Meja 2 B" dari penugasan.
 export function SessionPlan({ shift }: { shift: Shift }) {
   const bySeq = new Map<number, typeof shift.assignments>()
   for (const a of shift.assignments) bySeq.set(a.seq, [...(bySeq.get(a.seq) ?? []), a])
   return (
-    <ul className="plain">
+    <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
       {[...bySeq.entries()].map(([seq, items]) => (
         <li key={seq}>
-          <span className="muted">Sesi {seq}:</span>{' '}
+          <span className="text-muted">Sesi {seq}:</span>{' '}
           {items.map((a, i) => (
             <span key={a.station}>
               {i > 0 && ', '}
-              {a.station_label} <span className="mono">{a.subject_id}</span>
+              {a.station_label} <code>{a.subject_id}</code>
             </span>
           ))}
         </li>
@@ -70,69 +71,72 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
   }
 
   if (stations.length !== 2) {
-    return <p className="error">Model shift membutuhkan tepat 2 meja (ATC_STATIONS berisi {stations.length}).</p>
+    return <Notice tone="bad">Model shift membutuhkan tepat 2 meja (ATC_STATIONS berisi {stations.length}).</Notice>
   }
 
   return (
-    <form className="form" onSubmit={submit}>
-      <label>
-        Label shift
-        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={48} required placeholder="mis. Shift 1 - 20 Nov" />
-      </label>
-      <div className="grid-2">
+    <form className="flex flex-col gap-5" onSubmit={submit}>
+      <Field label="Label shift" className="max-w-md">
+        <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={48} required placeholder="mis. Shift 1 - 20 Nov" />
+      </Field>
+      <div className="grid gap-4 md:grid-cols-2">
         {stations.map((st) => (
-          <label key={st.name}>
-            {st.label} — sesi 1
-            <select value={picked[st.name] ?? ''} onChange={(e) => setPicked({ ...picked, [st.name]: e.target.value })} required>
-              <option value="">— pilih subjek —</option>
+          <Field
+            key={st.name}
+            label={`${st.label} · sesi 1`}
+            hint={
+              <>
+                Setelah ganti sesi: <code>{second[st.name] || '—'}</code>
+              </>
+            }
+          >
+            <Select value={picked[st.name] ?? ''} onChange={(e) => setPicked({ ...picked, [st.name]: e.target.value })} required>
+              <option value="">— pilih partisipan —</option>
               {subjects.map((s) => (
                 <option key={s.subject_id} value={s.subject_id}>
                   {subjectLabel(s)}
                 </option>
               ))}
-            </select>
-            <span className="muted small">
-              Setelah Ganti sesi: <span className="mono">{second[st.name] || '—'}</span>
-            </span>
-          </label>
+            </Select>
+          </Field>
         ))}
       </div>
-      <p className="muted small">
-        Sesi berganti hanya saat Anda menekan <strong>Ganti sesi</strong> di Monitor (kedua operator bertukar meja); jumlah
-        sesi tidak dibatasi. Shift berhenti otomatis {uiConfig.shift_max_hours} jam setelah rekaman mulai bila tidak
-        dihentikan.
-      </p>
       {uiConfig.test_mode && (
-        <div className="grid-2">
-          <label>
-            Durasi sesi acuan (menit, tanda di Monitor) — MODE UJI
-            <input type="number" min={1} max={240} value={duration} onChange={(e) => setDuration(e.target.value)} />
-          </label>
-          <label>
-            Batas shift (menit) — MODE UJI; selain bawaan shift diberi label MODE UJI
-            <input type="number" min={1} max={1440} value={maxDuration} onChange={(e) => setMaxDuration(e.target.value)} />
-          </label>
+        <div className="grid gap-4 rounded-[var(--radius-control)] border border-dashed border-warn bg-warn-soft/40 p-4 md:grid-cols-2">
+          <Field label="Durasi sesi acuan (menit)" hint="Mode uji · penanda di Rekaman">
+            <Input type="number" min={1} max={240} value={duration} onChange={(e) => setDuration(e.target.value)} />
+          </Field>
+          <Field label="Batas shift (menit)" hint="Mode uji · selain bawaan, shift diberi label Mode uji">
+            <Input type="number" min={1} max={1440} value={maxDuration} onChange={(e) => setMaxDuration(e.target.value)} />
+          </Field>
         </div>
       )}
-      <label>
-        Catatan (opsional)
-        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
-      </label>
-      {error && <p className="error">{error}</p>}
-      <button type="submit" disabled={busy || subjects.length < 2}>
-        {busy ? 'Membuat…' : 'Buat shift'}
-      </button>
-      {subjects.length < 2 && (
-        <p className="muted small">
-          Butuh minimal 2 subjek. Buat dulu di halaman <Link to="/admin/subjek">Subjek</Link>.
-        </p>
-      )}
+      <Field label="Catatan (opsional)">
+        <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
+      </Field>
+      {error && <Notice tone="bad">{error}</Notice>}
+      <div className="flex flex-wrap items-center gap-4">
+        <Button type="submit" variant="primary" disabled={busy || subjects.length < 2}>
+          {busy ? 'Membuat…' : 'Buat shift'}
+        </Button>
+        {subjects.length < 2 ? (
+          <span className="text-sm text-muted">
+            Butuh minimal 2 partisipan.{' '}
+            <Link to="/admin/partisipan" className="font-medium text-action underline">
+              Buat di Partisipan
+            </Link>
+          </span>
+        ) : (
+          <span className="text-sm text-muted">Berhenti otomatis {uiConfig.shift_max_hours} jam setelah mulai bila tidak dihentikan.</span>
+        )}
+      </div>
     </form>
   )
 }
 
 const FILTERS: (ShiftStatus | '')[] = ['', 'prepared', 'recording', 'finalized', 'cancelled', 'error']
 
+// Atur Shift (redesign 4/12): fungsi sama dengan halaman Shift lama, petunjuk dipersingkat.
 export default function ShiftsPage() {
   const { uiConfig } = useAdmin()
   const navigate = useNavigate()
@@ -165,61 +169,67 @@ export default function ShiftsPage() {
 
   return (
     <>
-      <section className="card">
-        <h2>Buat shift</h2>
-        <p className="muted small">
-          Pilih operator untuk meja 1 dan meja 2 di sesi 1. Sesi berikutnya dimulai saat Anda menekan Ganti sesi di Monitor:
-          kedua operator bertukar meja. Jumlah sesi tidak dibatasi.
-        </p>
-        <CreateShiftForm stations={stations} subjects={subjects} onCreated={(s) => navigate(`/admin/shift/${s.shift_id}`)} />
-      </section>
+      <PageHeader title="Atur Shift" sub="Pilih operator sesi 1. Saat ganti sesi, kedua operator bertukar meja." />
+      <div className="flex flex-col gap-6">
+        <Card title="Buat shift">
+          <CreateShiftForm stations={stations} subjects={subjects} onCreated={(s) => navigate(`/admin/shift/${s.shift_id}`)} />
+        </Card>
 
-      <section className="card">
-        <div className="row">
-          <h2>Daftar shift</h2>
-          <span className="spacer" />
-          <select value={filter} onChange={(e) => setFilter(e.target.value as ShiftStatus | '')}>
-            {FILTERS.map((f) => (
-              <option key={f} value={f}>
-                {f ? SHIFT_STATUS_LABEL[f] : 'Semua status'}
-              </option>
-            ))}
-          </select>
-        </div>
-        {error && <p className="error">{error}</p>}
-        {!shifts && !error && <p className="muted">Memuat…</p>}
-        {shifts && shifts.length === 0 && <p className="muted">Belum ada shift.</p>}
-        {shifts && shifts.length > 0 && (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Shift</th>
-                <th>Status</th>
-                <th>Penugasan</th>
-                <th>Dibuat ({uiConfig.display_tz})</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shifts.map((s) => (
-                <tr key={s.shift_id}>
-                  <td>
-                    <Link to={`/admin/shift/${s.shift_id}`}>{s.label}</Link>
-                    <div className="mono small muted">{s.shift_id}</div>
-                  </td>
-                  <td>
-                    <span className={`status status-${s.status}`}>{SHIFT_STATUS_LABEL[s.status] ?? s.status}</span>
-                    {s.test_mode && <span className="tag">MODE UJI</span>}
-                  </td>
-                  <td>
-                    <SessionPlan shift={s} />
-                  </td>
-                  <td>{formatDateTime(s.created_at, uiConfig.display_tz)}</td>
-                </tr>
+        <Card
+          title="Daftar shift"
+          bodyClassName="px-0 pb-2"
+          actions={
+            <Select aria-label="Saring status shift" className="w-44" value={filter} onChange={(e) => setFilter(e.target.value as ShiftStatus | '')}>
+              {FILTERS.map((f) => (
+                <option key={f} value={f}>
+                  {f ? SHIFT_STATUS_LABEL[f] : 'Semua status'}
+                </option>
               ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+            </Select>
+          }
+        >
+          {error && (
+            <div className="px-5 pb-3">
+              <Notice tone="bad">{error}</Notice>
+            </div>
+          )}
+          {!shifts && !error && <p className="px-5 text-muted">Memuat…</p>}
+          {shifts && shifts.length === 0 && <p className="px-5 pb-3 text-muted">Belum ada shift.</p>}
+          {shifts && shifts.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className={tableClass.table}>
+                <thead>
+                  <tr>
+                    <th className={cx(tableClass.th, 'pl-5')}>Shift</th>
+                    <th className={tableClass.th}>Status</th>
+                    <th className={tableClass.th}>Penugasan</th>
+                    <th className={tableClass.th}>Dibuat ({uiConfig.display_tz})</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shifts.map((s) => (
+                    <tr key={s.shift_id} className="hover:bg-sunken">
+                      <td className={cx(tableClass.td, 'pl-5')}>
+                        <Link to={`/admin/shift/${s.shift_id}`} className="font-semibold text-action hover:underline">
+                          {s.label}
+                        </Link>
+                        <div className="text-[12px] text-muted">{s.shift_id}</div>
+                      </td>
+                      <td className={tableClass.td}>
+                        <ShiftStatusPill status={s.status} testMode={s.test_mode} />
+                      </td>
+                      <td className={tableClass.td}>
+                        <SessionPlan shift={s} />
+                      </td>
+                      <td className={cx(tableClass.td, 'tabular whitespace-nowrap')}>{formatDateTime(s.created_at, uiConfig.display_tz)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </div>
     </>
   )
 }

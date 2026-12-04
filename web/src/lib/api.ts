@@ -81,6 +81,18 @@ export interface UiConfig {
   test_mode: boolean
   /** KSS dipakai lagi (ATC_QUESTIONNAIRE_KSS); bawaan false sejak 30/11. */
   questionnaire_kss: boolean
+  /** Target encoder kamera dari /etc/atc/cameras.env (redesign 4/12). */
+  camera_target?: { bitrate_kbps: number | null; fps: number }
+  /** Pengukur FPS (ffprobe) aktif di server. */
+  fps_probe?: boolean
+}
+
+/** Riwayat CPU/RAM/FPS (1 jam, memori server) untuk grafik halaman Sistem. */
+export interface MetricsHistory {
+  interval_s: number
+  window_s: number
+  paths: string[]
+  points: { t: number; cpu: number | null; ram: number | null; fps: Record<string, number | null> }[]
 }
 
 export interface ServerTime {
@@ -175,6 +187,9 @@ export interface StreamStatus {
   inbound_bytes?: number | null
   inbound_frames_in_error?: number | null
   readers?: number
+  /** FPS nyata (ffprobe, redesign 4/12); null bila belum terukur/dimatikan. */
+  fps?: number | null
+  fps_measured_at?: string | null
 }
 
 export interface StationStatus {
@@ -216,6 +231,8 @@ export interface StreamEvent {
 export interface SystemStatus {
   version: string
   server_time_utc: string
+  database?: DatabaseStatus
+  test_mode?: boolean
   disk: { recordings_dir: string; total_gb: number; free_gb: number; min_free_gb: number; enough: boolean }
 }
 
