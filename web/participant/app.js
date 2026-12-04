@@ -9,7 +9,11 @@
  * Redesign 30/11 ("Instrumen waktu", docs/ux-redesign/riset-dan-arah.md): hanya tampilan & alur layar yang berubah.
  * API, polling, draf, idempotency, pengingat, getar, dan teks instrumen tetap sama. Kuesioner dipecah 2 langkah
  * (KSS lalu SP-7) tetapi kedua jawaban tetap dikirim bersama dalam SATU submit seperti sebelumnya.
- * CSP halaman ini melarang atribut style inline: posisi penggaris diatur lewat element.style (CSSOM).
+ * CSP halaman ini melarang atribut style inline: lebar bar progres diatur lewat element.style (CSSOM).
+ *
+ * Redesign 4/12 (port prototipe v4, landscape tanpa scroll): layar status dua kolom (teks | aksi/panel), skala SP-7
+ * sebagai grid 4×2 dengan label lengkap, bar aksi di bawah. Layar menunggu tanpa detik berjalan. Kalimat diperhalus.
+ * API, polling, draf, idempotency, pengingat, getar, dan teks instrumen tetap sama.
  */
 (() => {
   const { h, wib, duration, serverOffset, randomKey, slotLabel } = window.Q;
@@ -24,8 +28,8 @@
   const els = {
     main: document.getElementById('main'),
     banner: document.getElementById('banner'),
-    deskLabel: document.getElementById('desk-label'),
-    deskNo: document.getElementById('desk-no'),
+    desk: document.getElementById('desk'),
+    footNote: document.getElementById('foot-note'),
     who: document.getElementById('who'),
     conn: document.getElementById('conn'),
     connText: document.getElementById('conn-text'),
@@ -103,21 +107,21 @@
   const label = (...children) => h('p', { class: 'label' }, ...children);
   const title = (text) => h('h1', { class: 'title' }, text);
   const text = (t) => h('p', { class: 'text' }, t);
-  const grow = () => h('div', { class: 'grow' });
-  const actions = (...buttons) => h('div', { class: `actions${buttons.filter(Boolean).length === 2 && buttons[0] && buttons[0].classList.contains('btn-soft') ? ' two' : ''}` }, ...buttons);
   const button = (cls, textContent, onclick, attrs = {}) => h('button', { class: `btn ${cls}`.trim(), type: 'button', onclick, ...attrs }, textContent);
   const screen = (...children) => els.main.replaceChildren(...children.filter(Boolean));
+  /** Layar status landscape: kiri = label/judul/teks, kanan = aksi atau panel. */
+  const split = (left, right) => h('div', { class: 'split' }, h('div', {}, ...left.filter(Boolean)), h('div', {}, ...(right || []).filter(Boolean)));
+  const panel = (...rows) => h('div', { class: 'panel' }, h('dl', {}, ...rows.filter(Boolean)));
+  const row = (dt, dd, ddClass) => h('div', {}, h('dt', {}, dt), h('dd', ddClass ? { class: ddClass } : {}, dd));
 
   function setBezel(deskName, who) {
-    const m = /(\d+)\s*$/.exec(deskName || '');
-    els.deskLabel.textContent = m ? deskName.slice(0, m.index).trim() || 'Meja' : (deskName || 'Tablet');
-    els.deskNo.textContent = m ? m[1].padStart(2, '0') : '';
+    els.desk.textContent = deskName || 'Tablet';
     els.who.replaceChildren(...who);
   }
 
   function showFatal(message) {
     setBezel('Tablet', ['Tidak dapat masuk']);
-    screen(label(dot('bad'), 'Tautan tidak berlaku'), title('Tidak dapat masuk'), text(message), grow());
+    screen(split([label(dot('bad'), 'Tautan tidak berlaku'), title('Tidak dapat masuk'), text(message)]));
     els.connText.textContent = 'Tidak terhubung';
     els.conn.className = 'conn off';
   }
@@ -147,14 +151,13 @@
       return;
     }
     renderedKey = key;
-    screen(
-      label('Belum ada sesi aktif'),
-      title('Menunggu sesi dimulai'),
-      text('Halaman ini berganti sendiri saat peneliti memulai sesi. Tidak ada yang perlu Anda lakukan.'),
-      h('dl', { class: 'kv' },
-        h('div', {}, h('dt', {}, 'Peserta di tablet ini'), h('dd', {}, s.station.assigned_subject_id || 'Belum didaftarkan')),
-        h('div', {}, h('dt', {}, 'Sesi berikutnya'), h('dd', {}, up ? `Sudah disiapkan${up.shift_code ? ` · ${up.shift_code}${up.shift_seq ? ` #${up.shift_seq}` : ''}` : ''}` : '—'))),
-      grow());
+    els.footNote.hidden = false;
+    screen(split(
+      [label('Belum ada sesi aktif'), title('Menunggu sesi dimulai'),
+        text('Halaman ini berganti sendiri saat peneliti memulai sesi. Tidak ada yang perlu Anda lakukan.')],
+      [panel(
+        row('Peserta di tablet ini', s.station.assigned_subject_id || 'Belum didaftarkan'),
+        row('Sesi berikutnya', up ? `Sudah disiapkan${up.shift_code ? ` · ${up.shift_code}${up.shift_seq ? ` #${up.shift_seq}` : ''}` : ''}` : '—'))]));
   }
 
   function render() {
@@ -164,7 +167,7 @@
       return;
     }
     resetIfPersonChanged(s.participant.session_participant_id);
-    setBezel(slotLabel(s.participant.slot_code), [s.session.label, h('span', {}, ` · ${s.participant.subject_id}`)]);
+    setBezel(slotLabel(s.participant.slot_code), [`${s.session.label} · ${s.participant.subject_id}`]);
     els.testMode.hidden = !s.session.test_mode;
     renderBanner();
     vibrateIfNew();
@@ -175,25 +178,27 @@
       return;
     }
     renderedKey = key;
+    // Saat mengisi, catatan kaki disembunyikan agar seluruh skala muat tanpa scroll.
+    els.footNote.hidden = Boolean(cur && cur.status === 'IN_PROGRESS');
     if (s.session.status === 'DRAFT') {
-      screen(label('Sesi disiapkan'), title('Menunggu sesi dimulai'), text('Peneliti belum memulai sesi. Halaman ini diperbarui otomatis.'), grow());
+      screen(split([label('Sesi disiapkan'), title('Menunggu sesi dimulai'), text('Peneliti belum memulai sesi. Halaman ini diperbarui sendiri.')]));
     } else if (cur && cur.status === 'IN_PROGRESS') {
       screen(...renderForm(cur));
     } else if (cur && (cur.status === 'DUE' || cur.status === 'DEFERRED')) {
-      screen(...renderAvailable(cur));
+      screen(renderAvailable(cur));
     } else if (s.session.status === 'CLOSED') {
-      screen(label(`${s.session.label} berakhir${s.session.ended_at_utc ? ` · ${hm(s.session.ended_at_utc)}` : ''}`),
+      screen(split([label(`${s.session.label} berakhir${s.session.ended_at_utc ? ` · ${hm(s.session.ended_at_utc)}` : ''}`),
         title('Tidak ada kuesioner lagi di sesi ini'),
-        text('Terima kasih. Bila Anda pindah meja, tablet meja baru menampilkan kuesioner awal untuk Anda.'), grow());
+        text('Terima kasih. Bila Anda pindah meja, tablet di meja baru akan menampilkan kuesioner awal untuk Anda.')]));
     } else {
-      screen(...renderIdle());
+      screen(renderIdle());
     }
   }
 
   function showBanner(kind, strong, rest, time) {
     els.banner.hidden = false;
-    els.banner.className = `flag${kind === 'bad' ? ' bad' : ''}`;
-    els.banner.replaceChildren(h('b', {}, strong), h('span', {}, rest), time ? h('span', { class: 't' }, time) : null);
+    els.banner.className = `banner${kind === 'bad' ? ' bad' : ''}`;
+    els.banner.replaceChildren(...[h('span', {}, h('b', {}, strong), rest), time ? h('span', { class: 't' }, time) : null].filter(Boolean));
   }
 
   function renderBanner() {
@@ -203,7 +208,7 @@
     // Kuesioner berkala yang baru jatuh tempo (28/11): banner langsung tampil bersama getar, tidak
     // menunggu pengingat 2 menit. Baseline tetap tanpa banner; yang ditunda menunggu pengingatnya.
     if (!r && cur && cur.kind === 'PERIODIC' && st === 'DUE') {
-      showBanner('', `${kindLabel(cur)} sudah tersedia`, 'Isi saat aman, atau pilih "Tunda" bila sedang bertugas.', hm(cur.scheduled_at_utc));
+      showBanner('', `${kindLabel(cur)} sudah tersedia.`, 'Isi saat sempat, atau tunda dulu bila sedang bertugas.', hm(cur.scheduled_at_utc));
       return;
     }
     if (!r || (st !== 'DUE' && st !== 'DEFERRED')) {
@@ -211,11 +216,11 @@
       return;
     }
     if (r.kind === 'DEFER') {
-      showBanner('', 'Pengingat: kuesioner yang Anda tunda masih menunggu',
-        `Ditunda pukul ${wib(status.current.deferred_at_utc)}. Mohon diisi bila sudah aman; tekan "Saya siap mengisi sekarang".`, hm(r.reminder_due_at_utc));
+      showBanner('', 'Kuesioner yang Anda tunda masih menunggu.',
+        `Ditunda pukul ${hm(status.current.deferred_at_utc)}. Isi bila sudah sempat.`, hm(r.reminder_due_at_utc));
     } else {
-      showBanner('', `Pengingat: ${kindLabel(cur).toLowerCase()} menunggu`,
-        `Menunggu sejak ${wib(status.current.scheduled_at_utc)}. Isi saat aman, atau pilih "Tunda" bila sedang bertugas.`, hm(r.reminder_due_at_utc));
+      showBanner('', `${kindLabel(cur)} masih menunggu.`,
+        `Tersedia sejak ${hm(status.current.scheduled_at_utc)}. Isi saat sempat, atau tunda dulu bila sedang bertugas.`, hm(r.reminder_due_at_utc));
     }
     if (!ackedReminders.has(r.reminder_id)) {
       ackedReminders.add(r.reminder_id);
@@ -255,63 +260,59 @@
     return a.kind === 'BASELINE' ? 'Kuesioner awal (baseline)' : `Kuesioner berkala #${a.slot_index}`;
   }
 
-  // ---------- Menunggu: penggaris 15 menit ----------
-  let ruler = null; // { big, fill, now } diperbarui tiap detik
+  // ---------- Menunggu: layar paling sering tampil, dibuat tenang ----------
+  // Tanpa angka detik berjalan dan tanpa animasi: jam kuesioner berikutnya (besar), sisa waktu dalam menit, bar progres tipis.
+  let waitView = null; // { soon, fill } diperbarui tiap detik (teks hanya berubah per menit)
 
   function renderIdle() {
     const next = status.next_due_at_utc;
     const end = status.session.planned_end_at_utc;
     let heading = 'Menunggu jadwal dari server';
     if (next) {
-      heading = 'Silakan kembali bertugas';
+      heading = 'Silakan lanjutkan tugas Anda';
     } else if (end && status.participant.schedule_anchor_at_utc) {
       heading = 'Tidak ada kuesioner berkala lagi';
     }
-    ruler = null;
-    const parts = [label('Tidak ada kuesioner saat ini'), title(heading)];
-    if (next) {
-      const big = h('div', { class: 'big', id: 'countdown' }, '—');
-      const fill = h('div', { class: 'fill' });
-      const now = h('div', { class: 'now' });
-      ruler = { big, fill, now };
-      parts.push(h('div', { class: 'ruler', role: 'timer', 'aria-label': `Kuesioner berikutnya pukul ${hm(next)}` },
-        h('div', { class: 'ruler-head' }, big, h('div', { class: 'ruler-next' }, 'Kuesioner berikutnya', h('b', {}, hm(next)))),
-        h('div', { class: 'scale', 'aria-hidden': 'true' }, h('div', { class: 'ticks' }), fill, now,
-          h('div', { class: 'nums' }, h('span', {}, '0'), h('span', {}, '5'), h('span', {}, '10'), h('span', {}, '15 mnt')))));
-      tickRuler();
-    } else if (end && status.participant.schedule_anchor_at_utc) {
-      parts.push(text(`Sesi direncanakan berakhir pukul ${hm(end)}.`));
-    }
+    waitView = null;
+    const left = [label('Tidak ada kuesioner saat ini'), title(heading),
+      text(next ? 'Halaman ini berganti sendiri saat kuesioner berikutnya tersedia.' : 'Halaman ini diperbarui sendiri.')];
     const rows = [];
     if (status.last_submitted_at_utc) {
-      rows.push(h('div', { class: 'log-row' }, h('span', { class: 't' }, hm(status.last_submitted_at_utc)), h('span', {}, 'Jawaban terakhir'),
-        h('span', { class: 's' }, dot(), 'Tersimpan')));
-    }
-    if (next) {
-      rows.push(h('div', { class: 'log-row next' }, h('span', { class: 't' }, hm(next)), h('span', {}, 'Kuesioner berikutnya'),
-        h('span', { class: 's' }, dot('act'), 'Berikutnya')));
+      rows.push(h('li', {}, h('span', {}, 'Jawaban terakhir'), h('span', {}, h('b', {}, hm(status.last_submitted_at_utc)), ' · tersimpan')));
     }
     if (end) {
-      rows.push(h('div', { class: 'log-row' }, h('span', { class: 't' }, hm(end)), h('span', {}, 'Rencana akhir sesi'), h('span', { class: 's' }, '')));
+      rows.push(h('li', {}, h('span', {}, 'Rencana akhir sesi'), h('b', {}, hm(end))));
     }
-    if (rows.length) {
-      parts.push(h('div', { class: 'log' }, ...rows));
+    let right = [];
+    if (next) {
+      const soon = h('p', { class: 'soon' }, '');
+      const fill = h('i');
+      waitView = { soon, fill };
+      right = [h('div', { class: 'panel wait', role: 'timer', 'aria-label': `Kuesioner berikutnya pukul ${hm(next)}` },
+        h('p', { class: 'label' }, 'Kuesioner berikutnya'),
+        h('div', { class: 'big' }, hm(next)),
+        soon,
+        h('div', { class: 'progress', 'aria-hidden': 'true' }, fill),
+        rows.length ? h('ul', { class: 'rows' }, ...rows) : null)];
+      tickWait();
+    } else if (rows.length) {
+      right = [h('div', { class: 'panel wait' }, h('ul', { class: 'rows' }, ...rows))];
     }
-    parts.push(grow());
-    return parts;
+    return split(left, right);
   }
 
-  function tickRuler() {
-    if (!ruler || !status || !status.next_due_at_utc) {
+  function tickWait() {
+    if (!waitView || !status || !status.next_due_at_utc) {
       return;
     }
     const left = Date.parse(status.next_due_at_utc) - (Date.now() + offset);
     const period = status.session.period_ms || 15 * 60 * 1000;
-    ruler.big.textContent = duration(Math.max(0, left));
-    const pct = Math.min(100, Math.max(0, 100 * (1 - left / period)));
-    ruler.fill.style.width = `${pct}%`;
-    ruler.now.style.left = `${pct}%`;
-    ruler.now.className = `now${pct < 10 ? ' start' : pct > 90 ? ' end' : ''}`;
+    const minutes = Math.ceil(left / 60000);
+    const soonText = left <= 60000 ? 'Kurang dari 1 menit lagi' : `Sekitar ${minutes} menit lagi`;
+    if (waitView.soon.textContent !== soonText) {
+      waitView.soon.textContent = soonText;
+    }
+    waitView.fill.style.width = `${Math.min(100, Math.max(0, 100 * (1 - left / period)))}%`;
   }
 
   // ---------- Tersedia / ditunda ----------
@@ -323,32 +324,34 @@
     const deferBtn = deferred ? null : button('', 'Tunda karena tugas operasional', () => act(() =>
       api('POST', `/api/participant/assessments/${a.assessment_id}/defer`, { reason: 'tugas_operasional' })));
     if (deferred) {
-      return [label(dot('act'), `Ditunda pukul ${hm(a.deferred_at_utc)}`), title(`${kindLabel(a)} menunggu Anda siap`),
-        text(`Pengingat lembut akan muncul sekali setelah ${Math.round(status.session.defer_reminder_ms / 60000 * 10) / 10} menit. Tekan tombol di bawah bila sudah aman.`),
-        grow(), actions(startBtn)];
+      return split([label(dot('act'), `Ditunda pukul ${hm(a.deferred_at_utc)}`), title(`${kindLabel(a)} menunggu Anda siap`),
+        text(`Pengingat lembut muncul sekali setelah ${Math.round(status.session.defer_reminder_ms / 60000 * 10) / 10} menit. Tekan tombol bila sudah sempat.`)],
+      [h('div', { class: 'stack' }, startBtn)]);
     }
-    return [label(dot('act'), baseline ? `${status.session.label} · tersedia sejak ${hm(a.scheduled_at_utc)}` : `Tersedia sejak ${hm(a.scheduled_at_utc)}`),
-      title(baseline ? 'Isi kuesioner awal' : kindLabel(a)),
+    return split([label(dot('act'), baseline ? `${status.session.label} · tersedia sejak ${hm(a.scheduled_at_utc)}` : `Tersedia sejak ${hm(a.scheduled_at_utc)}`),
+      title(baseline ? 'Kuesioner awal' : kindLabel(a)),
       text(baseline
         ? (status.session.kss_enabled
-          ? 'Dua pertanyaan singkat tentang rasa kantuk dan lelah Anda saat ini. Tekan "Mulai mengisi" ketika aman.'
-          : 'Satu pertanyaan singkat tentang rasa lelah Anda saat ini. Tekan "Mulai mengisi" ketika aman.')
-        : 'Isi saat aman. Sedang memandu lalu lintas? Tunda dulu — pengingat muncul lagi nanti.'),
-      grow(), actions(startBtn, deferBtn)];
+          ? 'Dua pertanyaan singkat tentang rasa kantuk dan lelah Anda saat ini. Mulai kapan saja Anda siap.'
+          : 'Satu pertanyaan singkat tentang rasa lelah Anda saat ini. Mulai kapan saja Anda siap.')
+        : 'Isi saat sempat. Sedang memandu lalu lintas? Tunda dulu, pengingat muncul lagi nanti.')],
+    [h('div', { class: 'stack' }, startBtn, deferBtn)]);
   }
 
   // ---------- Mengisi: satu langkah per instrumen (SP-7; KSS lalu SP-7 bila KSS aktif), satu submit ----------
+  // Landscape tanpa scroll: kepala (jenis kuesioner + pertanyaan), grid pilihan berlabel lengkap, bar bawah berisi
+  // ringkasan pilihan + tombol. Bar bawah juga tempat status simpan / galat.
   function renderForm(a) {
     const answers = loadDraft(a.assessment_id);
     const insts = status.session.kss_enabled ? [I.kss, I.sp7] : [I.sp7];
     const total = insts.length;
     let step = 1;
-    const parts = [];
     const host = h('div', { class: 'qhost' });
-    const note = h('p', { class: 'note', role: 'status' }, '');
-    const optLabel = (inst, v) => (inst.options.find((o) => o.value === v) || {}).id || '';
+    const pick = h('p', { class: 'pick', role: 'status' }, '');
+    const actionsEl = h('div', { class: 'actions' });
+    const optOf = (inst, v) => inst.options.find((o) => o.value === v);
 
-    const scale = (inst) => h('div', { class: 'opts', role: 'group', 'aria-label': inst.title },
+    const scale = (inst) => h('div', { class: `opts${inst.options.length > 8 ? ' n9' : ''}`, role: 'group', 'aria-label': inst.title },
       ...inst.options.map((o) => {
         const btn = h('button', { type: 'button', class: 'opt', 'aria-pressed': answers[inst.key] === o.value ? 'true' : 'false',
           onclick: () => {
@@ -357,6 +360,7 @@
             btn.setAttribute('aria-pressed', 'true');
             saveDraft(a.assessment_id, answers);
             updateButtons();
+            showPick();
           } },
         h('span', { class: 'opt-num' }, String(o.value)),
         h('span', { class: 'opt-text' }, o.id, h('small', {}, o.en)));
@@ -364,11 +368,16 @@
       }));
 
     const nextBtn = button('btn-primary', 'Lanjut', () => { step = Math.min(total, step + 1); draw(); });
-    const backBtn = button('btn-soft', 'Kembali', () => { step = Math.max(1, step - 1); draw(); });
+    const backBtn = button('', 'Kembali', () => { step = Math.max(1, step - 1); draw(); });
     const submit = button('btn-primary', 'Simpan jawaban', null, { disabled: true });
     function updateButtons() {
       nextBtn.disabled = !answers[insts[step - 1].key];
       submit.disabled = !insts.every((inst) => answers[inst.key]) || busy;
+    }
+    function showPick() {
+      const o = optOf(insts[step - 1], answers[insts[step - 1].key]);
+      pick.className = 'pick';
+      pick.replaceChildren(...(o ? ['Pilihan Anda: ', h('b', {}, `${o.value} — ${o.id}`)] : ['Pilih satu jawaban.']));
     }
 
     const grace = status.session.status === 'CLOSED' && status.session.grace_until_utc
@@ -379,22 +388,16 @@
       const inst = insts[step - 1];
       const last = step === total;
       const prev = step > 1 ? insts[step - 2] : null;
-      const bar = total > 1
-        ? h('div', { class: 'qbar' }, h('span', { class: 'mono' }, `${step} / ${total}`),
-          h('span', { class: 'seg', 'aria-hidden': 'true' }, ...insts.map((_, i) => h('i', { class: i < step ? 'on' : '' }))),
-          prev && answers[prev.key]
-            ? h('span', { class: 'prev' }, `${prev.title.split(' ')[0]} `, h('b', {}, String(answers[prev.key])), ` ${optLabel(prev, answers[prev.key])}`)
-            : h('span', { class: 'mono' }, kindLabel(a)))
-        : h('div', { class: 'qbar' }, h('span', { class: 'mono' }, kindLabel(a)));
-      host.replaceChildren(...[bar, label(inst.title), h('h1', { class: 'qtitle' }, inst.question), grace, scale(inst),
-        last ? h('p', { class: 'translation' }, `Label instrumen: ${I.translationStatus}.`) : null].filter(Boolean));
-      const act = !last ? h('div', { class: 'actions' }, nextBtn)
-        : step > 1 ? h('div', { class: 'actions two' }, backBtn, submit) : h('div', { class: 'actions' }, submit);
-      footer.replaceChildren(act, note);
-      note.textContent = last ? (total > 1 ? 'Pilih satu jawaban pada setiap skala.' : 'Pilih satu jawaban.') : '';
-      note.className = 'note';
+      const prevOpt = prev && optOf(prev, answers[prev.key]);
+      const kicker = h('span', { class: 'q-kicker' },
+        total > 1 ? `${step}/${total} · ` : '', h('b', {}, kindLabel(a)), ` · ${inst.title.split(' — ')[0]}`,
+        prevOpt ? ` · ${prev.title.split(' ')[0]} ${prevOpt.value}` : '');
+      host.replaceChildren(...[
+        h('div', { class: 'q-head' }, kicker, last ? h('span', { class: 'translation' }, `Label: ${I.translationStatus}`) : null),
+        h('h1', { class: 'q-title' }, inst.question), grace, scale(inst)].filter(Boolean));
+      actionsEl.replaceChildren(...(step > 1 ? [backBtn] : []), last ? submit : nextBtn);
+      showPick();
       updateButtons();
-      window.scrollTo(0, 0);
     }
 
     submit.addEventListener('click', async () => {
@@ -403,38 +406,39 @@
       sessionStorage.setItem(`q.idem.${a.assessment_id}`, idemKey);
       busy = true;
       updateButtons();
-      note.textContent = 'Menyimpan…';
-      note.className = 'note';
+      pick.className = 'pick';
+      pick.textContent = 'Menyimpan…';
       try {
         const res = await api('POST', `/api/participant/assessments/${a.assessment_id}/submit`,
           { ...(status.session.kss_enabled ? { kss_score: answers.kss_score } : {}), sp7_score: answers.sp7_score, client_time: new Date().toISOString() },
           { 'Idempotency-Key': idemKey });
         sessionStorage.removeItem(`q.draft.${a.assessment_id}`);
         renderedKey = '';
-        screen(label(dot(), `Tersimpan di server · ${wib(res.assessment.submitted_at_utc)}`),
-          title('Terima kasih, jawaban tersimpan'),
-          res.assessment.submitted_after_session_end ? text('Disimpan setelah sesi berakhir.') : null,
-          h('dl', { class: `kv${total === 1 ? ' one' : ''}` }, ...insts.map((inst) => h('div', {},
-            h('dt', {}, inst === I.kss ? 'KSS · kantuk' : 'SP-7 · lelah'),
-            h('dd', {}, h('span', { class: 'mono' }, String(answers[inst.key])), optLabel(inst, answers[inst.key]))))),
-          grow());
+        els.footNote.hidden = false;
+        screen(split(
+          [h('p', { class: 'ok-mark' }, dot(), `Tersimpan di server · ${wib(res.assessment.submitted_at_utc)}`),
+            title('Terima kasih, jawaban tersimpan'),
+            res.assessment.submitted_after_session_end ? text('Disimpan setelah sesi berakhir.') : null],
+          [panel(...insts.map((inst) => {
+            const o = optOf(inst, answers[inst.key]);
+            return row(inst === I.kss ? 'Jawaban Anda · KSS (kantuk)' : 'Jawaban Anda · SP-7 (lelah)',
+              h('span', { class: 'answer' }, h('span', { class: 'n' }, String(answers[inst.key])), o ? o.id : ''));
+          }))]));
         setTimeout(() => {
           renderedKey = '';
           void refreshNow();
         }, 4000);
       } catch (error) {
-        note.textContent = error.status ? `Gagal: ${error.message}` : 'Koneksi terputus. Jawaban belum tersimpan — tekan Simpan lagi; jawaban tidak tercatat dua kali.';
-        note.className = 'note bad';
+        pick.textContent = error.status ? `Gagal: ${error.message}` : 'Koneksi terputus. Jawaban belum tersimpan — tekan Simpan lagi; jawaban tidak tercatat dua kali.';
+        pick.className = 'pick bad';
       } finally {
         busy = false;
         updateButtons();
       }
     });
 
-    const footer = h('div', { class: 'qfoot' });
     draw();
-    parts.push(host, grow(), footer);
-    return parts;
+    return [host, h('div', { class: 'qfoot' }, pick, actionsEl)];
   }
 
   function loadDraft(id) {
@@ -478,7 +482,7 @@
 
   setInterval(() => {
     els.clock.textContent = hm(new Date(Date.now() + offset).toISOString());
-    tickRuler();
+    tickWait();
   }, 1000);
 
   document.addEventListener('visibilitychange', () => {
