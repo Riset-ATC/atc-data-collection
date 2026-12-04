@@ -184,18 +184,28 @@ function useEvents() {
   const lastId = useRef<number | null>(null)
   useEffect(() => {
     let cancelled = false
+    let inFlight = false
     async function poll() {
+      // Saat server lambat, polling berikutnya bisa berangkat sebelum yang lama kembali dengan after_id yang sama:
+      // satu permintaan sekaligus, dan event digabung berdasarkan id agar tidak tampil dobel.
+      if (inFlight) return
+      inFlight = true
       try {
         const query = lastId.current == null ? `?limit=${MAX_EVENTS}` : `?after_id=${lastId.current}`
         const fresh = await apiGet<ShiftEvent[]>(`/api/admin/events${query}`)
         if (cancelled) return
         if (fresh.length > 0) {
-          lastId.current = fresh[fresh.length - 1].id
-          setEvents((prev) => [...fresh.slice().reverse(), ...prev].slice(0, MAX_EVENTS))
+          lastId.current = Math.max(lastId.current ?? 0, fresh[fresh.length - 1].id)
+          setEvents((prev) => {
+            const seen = new Set(prev.map((e) => e.id))
+            return [...fresh.filter((e) => !seen.has(e.id)).reverse(), ...prev].slice(0, MAX_EVENTS)
+          })
         }
         setError(null)
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        inFlight = false
       }
     }
     poll()
