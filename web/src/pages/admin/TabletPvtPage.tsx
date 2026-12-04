@@ -9,7 +9,7 @@ export default function TabletPvtPage() {
   const tz = uiConfig.display_tz
   return (
     <>
-      <PageHeader title="Kuisioner dan PVT" sub="Sambungkan tablet SP-7 tiap meja dan atur kode akses PVT." />
+      <PageHeader title="Kuisioner dan PVT" />
       <div className="flex flex-col gap-8">
         <TabletLinks timeZone={tz} />
         <PvtAccessCard timeZone={tz} />

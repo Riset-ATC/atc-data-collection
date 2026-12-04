@@ -1,33 +1,38 @@
-/* Dashboard admin — redesign 4/12 (Figma low-fidelity + riset UI/UX).
+/* Dashboard admin — redesign 4/12, revisi 5/12 (palet user: FF6B35 · F7C59F · EFEFD0 · 004E89 · 1A659E).
    Tailwind v4: token di @theme; komponen memakai utility class langsung di TSX.
-   Palet "aksi biru-batu": oranye E85E1D hanya warna brand (ilustrasi/garis aktif), bukan aksi,
-   karena oranye = "hati-hati" di konvensi penerbangan dan terlalu dekat dengan merah REC.
-   Semua pasangan teks lolos WCAG AA (lihat catatan kontras di samping token). */
+   Bidang dipisah dengan warna, bukan garis: top bar navy, sidebar putih, kanvas krem muda, kartu putih.
+   Navy 004E89 = aksi & menu aktif (putih di atasnya 8,6:1). Oranye FF6B35 hanya aksen brand (putih di atasnya
+   hanya 2,8:1, jadi tidak untuk tombol/teks). Peach F7C59F untuk panel kiri login. */
 @import "tailwindcss";
 
 @theme {
   --font-sans: "Inter Variable", "Inter", system-ui, "Segoe UI", Roboto, sans-serif;
   --font-display: "Sora Variable", "Sora", "Inter Variable", system-ui, sans-serif;
 
-  --color-bg: #f3f0e9;          /* latar krem (bukan putih penuh) */
-  --color-surface: #ffffff;
-  --color-sunken: #faf8f3;       /* bidang di dalam kartu */
-  --color-ink: #30343a;          /* 11:1 di latar */
-  --color-muted: #5c6b7a;        /* 4,8:1 di latar (607080 hanya 4,47) */
-  --color-line: #e3ded3;         /* garis kartu (dekoratif) */
+  --color-bg: #f4f4ee;           /* kanvas: netral hangat, hampir putih */
+  --color-surface: #ffffff;      /* kartu & sidebar */
+  --color-sunken: #f4f4ee;       /* bidang di dalam kartu */
+  --color-chrome: #004e89;       /* top bar */
+  --color-cream: #efefd0;
+  --color-peach: #f7c59f;
+  --color-ink: #30343a;          /* 11,3:1 di kanvas */
+  --color-muted: #5c6b7a;        /* 4,9:1 di kanvas, 5,5:1 di putih */
+  --color-line: #e6e6d8;         /* garis baris tabel saja */
   --color-line-strong: #8b96a2;  /* batas input/kontrol: 3:1 di putih (WCAG 1.4.11) */
 
-  --color-action: #2f5d73;       /* aksi utama & menu aktif: putih di atasnya 7,2:1 */
-  --color-action-hover: #264c5e;
-  --color-action-soft: #e4edf1;
-  --color-brand: #e85e1d;        /* brand: logo, ilustrasi, aksen garis */
+  --color-action: #004e89;
+  --color-action-hover: #1a659e;
+  --color-action-soft: #e3edf6;
+  --color-brand: #ff6b35;        /* aksen brand: logo, ilustrasi */
 
-  --color-ok: #1d6b41;           /* 5,2:1 di ok-soft */
+  --color-ok: #1d6b41;
   --color-ok-soft: #dce9e2;
-  --color-warn: #8a5a00;         /* 4,9:1 di warn-soft */
+  --color-warn: #8a5a00;
   --color-warn-soft: #f6e7c8;
-  --color-bad: #b83232;          /* REC & bahaya: 5,2:1 di latar */
+  --color-bad: #b83232;
   --color-bad-soft: #f6e0dd;
+
+  --shadow-card: 0 1px 2px rgb(0 40 80 / 0.06), 0 2px 8px rgb(0 40 80 / 0.04);
 
   --radius-card: 12px;
   --radius-control: 8px;

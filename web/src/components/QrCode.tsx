@@ -19,7 +19,7 @@ export default function QrCode({ text, size = 240 }: { text: string; size?: numb
 
   if (error) return <p className="text-sm font-medium text-warn">QR gagal dibuat; pakai tautan di bawah.</p>
   return src ? (
-    <img className="block rounded-[8px] border border-line bg-white" src={src} width={size} height={size} alt="QR code tautan tablet" />
+    <img className="block rounded-[8px] bg-white" src={src} width={size} height={size} alt="QR code tautan tablet" />
   ) : (
     <div className="rounded-[8px] bg-sunken" style={{ width: size, height: size }} />
   )

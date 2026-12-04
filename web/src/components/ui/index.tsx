@@ -52,7 +52,7 @@ export function Card({ title, actions, children, className, bodyClassName }: {
   bodyClassName?: string
 }) {
   return (
-    <section className={cx('rounded-[var(--radius-card)] border border-line bg-surface', className)}>
+    <section className={cx('rounded-[var(--radius-card)] bg-surface shadow-card', className)}>
       {(title || actions) && (
         <header className="flex items-center justify-between gap-3 px-5 pt-4">
           {title && <h2 className="text-base font-semibold">{title}</h2>}
@@ -70,7 +70,7 @@ const TONE: Record<Tone, string> = {
   ok: 'bg-ok-soft text-ok',
   warn: 'bg-warn-soft text-warn',
   bad: 'bg-bad-soft text-bad',
-  neutral: 'bg-sunken text-muted border border-line',
+  neutral: 'bg-sunken text-muted',
   info: 'bg-action-soft text-action',
 }
 
@@ -225,11 +225,7 @@ export function ShiftStatusPill({ status, testMode }: { status: string; testMode
       ) : (
         <Pill tone={SHIFT_TONE[status] ?? 'neutral'}>{SHIFT_LABEL[status] ?? status}</Pill>
       )}
-      {testMode && (
-        <Pill tone="warn" mark={false}>
-          Mode uji
-        </Pill>
-      )}
+      {testMode && <span className="text-[13px] font-medium text-warn">uji</span>}
     </span>
   )
 }

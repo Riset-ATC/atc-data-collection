@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { apiPost, type Shift } from '../lib/api'
-import { formatCountdown, formatElapsed, SHIFT_STATUS_LABEL } from '../lib/format'
+import { formatElapsed, SHIFT_STATUS_LABEL } from '../lib/format'
 import ConfirmDialog from './ConfirmDialog'
 import { Button, cx, Notice, Pill } from './ui'
 
@@ -25,7 +25,7 @@ function subjectName(a: Shift['assignments'][number]): string {
 /** Nilai panjang (label shift, nama operator) mengecil dan boleh 2 baris, bukan terpotong "…". */
 function Tile({ label, value, tone, long }: { label: string; value: ReactNode; tone?: 'warn'; long?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col justify-center rounded-[10px] border border-line bg-sunken px-5 py-4">
+    <div className="flex min-w-0 flex-col justify-center rounded-[10px] bg-sunken px-5 py-4">
       <span className="text-[15px] text-muted">{label}</span>
       <span
         className={cx(
@@ -78,7 +78,7 @@ export default function ShiftControls({ shift, serverNow, onChanged, linkToDetai
   )
 
   return (
-    <section className="rounded-[var(--radius-card)] border border-line bg-surface p-3">
+    <section className="rounded-[var(--radius-card)] bg-surface shadow-card p-3">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-[repeat(4,minmax(0,1fr))_minmax(200px,auto)]">
         {recording || shift.status === 'stopping' ? (
           <>
@@ -136,16 +136,13 @@ export default function ShiftControls({ shift, serverNow, onChanged, linkToDetai
           </div>
         )}
         {shift.status === 'prepared' && startBlockedReason && <Notice tone="warn">{startBlockedReason}</Notice>}
-        {recording && !shift.first_segment_at && <Notice tone="warn">Menunggu segmen pertama dari MediaMTX; sesi 1 dan timer belum berjalan.</Notice>}
+        {recording && !shift.first_segment_at && <Notice tone="warn">Menunggu segmen pertama…</Notice>}
         {recording && longSession && (
           <Notice tone="warn">
-            Sesi {seq} sudah {shift.session_duration_min} menit. Tekan <strong>Ganti sesi</strong> saat kedua operator bertukar meja.
+            Sesi {seq} sudah {shift.session_duration_min} menit.
           </Notice>
         )}
-        {recording && shift.auto_stop_at && shift.first_segment_at && (
-          <p className="px-1 text-[13px] text-muted">Berhenti otomatis dalam {formatCountdown(shift.auto_stop_at, serverNow)}.</p>
-        )}
-        {shift.status === 'stopping' && <Notice tone="info">Menunggu segmen terakhir kedua meja dan menulis manifest…</Notice>}
+        {shift.status === 'stopping' && <Notice tone="info">Menghentikan rekaman…</Notice>}
         {shift.error_message && <Notice tone="bad">{shift.error_message}</Notice>}
         {error && <Notice tone="bad">{error}</Notice>}
       </div>

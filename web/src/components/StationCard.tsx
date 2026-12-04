@@ -82,7 +82,7 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
   const operator = cur?.subject_id ? cur.subject_note || cur.subject_id : null
 
   return (
-    <article className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
+    <article className="rounded-[var(--radius-card)] bg-surface shadow-card p-4">
       <header className="mb-3 flex items-start justify-between gap-3">
         <h3 className="min-w-0 truncate font-display text-lg font-semibold">
           {operator ?? <span className="text-muted">Belum ada operator</span>}
@@ -116,13 +116,11 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
             Simpan
           </Button>
         </div>
-      ) : (
-        cameras && <p className="mb-3 text-[13px] text-muted">Pemilihan kamera tersedia di server Linux; mode pengembangan memakai kamera virtual.</p>
-      )}
+      ) : null}
       {msg && <p className={cx('mb-3 text-[13px] font-medium', msg.tone === 'ok' ? 'text-ok' : 'text-bad')}>{msg.text}</p>}
       {row?.device && !row.device_detected && (
         <div className="mb-3">
-          <Notice tone="warn">Kamera terpilih tidak terdeteksi. Mungkin tercabut?</Notice>
+          <Notice tone="warn">Kamera tidak terdeteksi</Notice>
         </div>
       )}
 
@@ -130,15 +128,14 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
         <LiveView path={path} mic={!isTop} />
       ) : (
         <div className="grid aspect-video place-items-center rounded-[10px] border border-dashed border-line-strong bg-sunken px-6 text-center text-sm text-muted">
-          {station.stream_error ? 'MediaMTX tidak bisa dihubungi' : isTop ? 'Kamera atas belum tersambung (opsional)' : 'Kamera tidak tersambung'}
+          {station.stream_error ? 'MediaMTX tidak bisa dihubungi' : isTop ? 'Kamera atas belum tersambung' : 'Kamera tidak tersambung'}
         </div>
       )}
       {disconnectedWhileRecording && (
         <div className="mt-3">
           <Notice tone="bad">
             Kamera terputus saat merekam
-            {lastEvent?.type === 'stream_unavailable' && ` sejak ${formatDateTime(lastEvent.at, uiConfig.display_tz)}`}. Rekaman kamera ini
-            tertunda sampai kamera kembali.
+            {lastEvent?.type === 'stream_unavailable' && ` sejak ${formatDateTime(lastEvent.at, uiConfig.display_tz)}`}
           </Notice>
         </div>
       )}

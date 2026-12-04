@@ -102,11 +102,11 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
         ))}
       </div>
       {uiConfig.test_mode && (
-        <div className="grid gap-4 rounded-[var(--radius-control)] border border-dashed border-warn bg-warn-soft/40 p-4 md:grid-cols-2">
-          <Field label="Durasi sesi acuan (menit)" hint="Mode uji · penanda di Rekaman">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Durasi sesi acuan (menit)">
             <Input type="number" min={1} max={240} value={duration} onChange={(e) => setDuration(e.target.value)} />
           </Field>
-          <Field label="Batas shift (menit)" hint="Mode uji · selain bawaan, shift diberi label Mode uji">
+          <Field label="Batas shift (menit)">
             <Input type="number" min={1} max={1440} value={maxDuration} onChange={(e) => setMaxDuration(e.target.value)} />
           </Field>
         </div>
@@ -119,15 +119,13 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
         <Button type="submit" variant="primary" disabled={busy || subjects.length < 2}>
           {busy ? 'Membuat…' : 'Buat shift'}
         </Button>
-        {subjects.length < 2 ? (
+        {subjects.length < 2 && (
           <span className="text-sm text-muted">
             Butuh minimal 2 partisipan.{' '}
             <Link to="/admin/partisipan" className="font-medium text-action underline">
               Buat di Partisipan
             </Link>
           </span>
-        ) : (
-          <span className="text-sm text-muted">Berhenti otomatis {uiConfig.shift_max_hours} jam setelah mulai bila tidak dihentikan.</span>
         )}
       </div>
     </form>
@@ -169,7 +167,7 @@ export default function ShiftsPage() {
 
   return (
     <>
-      <PageHeader title="Atur Shift" sub="Pilih operator sesi 1. Saat ganti sesi, kedua operator bertukar meja." />
+      <PageHeader title="Atur Shift" />
       <div className="flex flex-col gap-6">
         <Card title="Buat shift">
           <CreateShiftForm stations={stations} subjects={subjects} onCreated={(s) => navigate(`/admin/shift/${s.shift_id}`)} />
@@ -196,7 +194,7 @@ export default function ShiftsPage() {
           {!shifts && !error && <p className="px-5 text-muted">Memuat…</p>}
           {shifts && shifts.length === 0 && <p className="px-5 pb-3 text-muted">Belum ada shift.</p>}
           {shifts && shifts.length > 0 && (
-            <div className="overflow-x-auto">
+            <div className="max-h-[min(640px,70vh)] overflow-auto">
               <table className={tableClass.table}>
                 <thead>
                   <tr>

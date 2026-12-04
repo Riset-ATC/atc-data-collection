@@ -144,7 +144,7 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
         )}
       </Card>
 
-      <Card title="PVT" bodyClassName="px-0 pb-2" actions={<span className="text-[13px] text-muted">Awal sebelum shift · akhir setelah shift selesai</span>}>
+      <Card title="PVT" bodyClassName="px-0 pb-2">
         {data && (
           <div className="overflow-x-auto">
             <table className={tableClass.table}>
@@ -179,8 +179,7 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
       <Card title="Ekspor">
         <div className="grid gap-6 md:grid-cols-2">
           <section>
-            <h3 className="text-[15px] font-semibold">Ringkasan</h3>
-            <p className="mb-3 text-sm text-muted">Mudah dibaca di Excel, waktu {timeZone}.</p>
+            <h3 className="mb-3 text-[15px] font-semibold">Ringkasan</h3>
             <div className="flex flex-wrap gap-2">
               {(data?.summary_tables ?? []).map((t) => (
                 <a key={t} className={buttonClass('secondary', 'sm')} href={`${base}/summary/${t}.csv`}>
@@ -191,8 +190,7 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
             </div>
           </section>
           <section>
-            <h3 className="text-[15px] font-semibold">Ekspor lengkap</h3>
-            <p className="mb-3 text-sm text-muted">Semua kolom dan event mentah untuk analisis; waktu *_utc = UTC.</p>
+            <h3 className="mb-3 text-[15px] font-semibold">Ekspor lengkap</h3>
             <div className="flex flex-wrap gap-2">
               <a className={buttonClass('secondary', 'sm')} href={`${base}/export.json`}>
                 <Download size={15} strokeWidth={1.75} />

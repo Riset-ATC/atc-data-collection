@@ -1,8 +1,9 @@
 import { Activity, ClipboardList, Eye, EyeOff, LogOut, Menu, Server, Users, Video, CalendarClock } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
-import { PlaneArt, TowerArt } from '../../components/Illustrations'
-import { Button, cx, StatusText } from '../../components/ui'
+import planeUrl from '../../components/icon/plane.png'
+import towerUrl from '../../components/icon/tower.png'
+import { Button, cx } from '../../components/ui'
 import { ApiError, apiGet, apiPost, type Me, type Shift, type StationStatus, type SystemStatus, type UiConfig } from '../../lib/api'
 import { formatClock, useServerClock } from '../../lib/useServerClock'
 
@@ -43,23 +44,21 @@ function LoginPage({ onLoggedIn, error: initialError }: { onLoggedIn: (me: Me) =
   }
 
   return (
-    <div className={cx('grid min-h-screen overflow-hidden bg-bg lg:grid-cols-2', leaving && 'opacity-0 transition-opacity duration-200')}>
-      {/* Pesawat sengaja menyeberangi garis pembatas kolom (Figma). */}
-      <aside className="relative z-10 hidden border-r border-line lg:block">
-        <PlaneArt className="pointer-events-none absolute -right-[18%] top-6 w-[92%] max-w-[600px]" />
-        <div className="absolute bottom-0 left-0 px-14 pb-20">
-          <h1 className="font-display text-[44px] font-semibold leading-[1.1] tracking-[-0.02em]">
-            ATC
-            <br />
-            Data Collection
-          </h1>
-          <p className="mt-6 max-w-[34ch] text-lg text-muted">
-            Platform pengumpulan data multimodal untuk penelitian kelelahan dan beban kerja pada operator Air Traffic Controller (ATC).
-          </p>
-        </div>
+    <div className={cx('grid min-h-screen overflow-hidden bg-surface lg:grid-cols-2', leaving && 'opacity-0 transition-opacity duration-200')}>
+      {/* Panel kiri peach; pesawat sengaja menyeberangi batas kolom (Figma). */}
+      <aside className="relative z-10 hidden flex-col justify-center bg-peach px-14 pb-[14vh] pt-[30vh] lg:flex">
+        <img src={planeUrl} alt="" className="pointer-events-none absolute -right-[22%] top-0 w-[78%] max-w-[620px] select-none" />
+        <h1 className="font-display text-[48px] font-semibold leading-[1.08] tracking-[-0.02em] text-ink">
+          ATC
+          <br />
+          Data Collection
+        </h1>
+        <p className="mt-6 max-w-[36ch] text-lg leading-relaxed text-ink">
+          Platform pengumpulan data multimodal untuk penelitian kelelahan dan beban kerja pada operator Air Traffic Controller (ATC).
+        </p>
       </aside>
-      <main className="relative flex items-center overflow-hidden px-6 py-12 sm:px-14">
-        <TowerArt className="pointer-events-none absolute -bottom-6 -right-10 h-[72%] max-h-[620px] opacity-[0.16]" />
+      <main className="relative flex items-center overflow-hidden px-6 py-12 sm:px-14 xl:px-20">
+        <img src={towerUrl} alt="" className="pointer-events-none absolute -right-[6%] bottom-0 h-[66%] max-h-[640px] select-none" />
         <form onSubmit={submit} className="relative w-full max-w-[440px] animate-enter">
           <p className="mb-2 font-display text-sm font-semibold text-muted lg:hidden">ATC Data Collection</p>
           <h2 className="font-display text-[40px] font-semibold leading-tight">Login</h2>
@@ -139,9 +138,9 @@ function useGlobalStatus() {
 
 function Readout({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col items-start leading-tight">
-      <span className="text-[13px] text-muted">{label}</span>
-      <span className="tabular text-[15px] font-semibold">{children}</span>
+    <div className="flex flex-col items-center gap-0.5 text-center leading-tight">
+      <span className="text-[12px] font-medium text-white/70">{label}</span>
+      <span className="tabular text-[16px] font-semibold text-white">{children}</span>
     </div>
   )
 }
@@ -150,36 +149,47 @@ function TopBar({ uiConfig, open, onToggle }: { uiConfig: UiConfig; open: boolea
   const { serverNow } = useServerClock()
   const { recording, system, mtx } = useGlobalStatus()
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-line bg-bg/95 px-4 backdrop-blur-sm lg:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 bg-chrome px-4 text-white lg:px-6">
       <div className={cx('flex items-center gap-3 transition-[width] duration-200', open ? 'lg:w-[224px]' : '')}>
         <button
           type="button"
           onClick={onToggle}
           aria-label={open ? 'Tutup menu' : 'Buka menu'}
           aria-expanded={open}
-          className="grid size-10 place-items-center rounded-[var(--radius-control)] hover:bg-sunken"
+          className="grid size-10 place-items-center rounded-[var(--radius-control)] hover:bg-white/10"
         >
           <Menu size={22} strokeWidth={1.75} />
         </button>
         <span className="font-display text-[15px] font-semibold whitespace-nowrap">ATC Data Collection</span>
       </div>
       {recording && (
-        <span className="flex items-center gap-2 font-display text-lg font-semibold text-bad" title={`${recording.label} sedang merekam`}>
-          <span aria-hidden="true" className="size-3.5 rounded-full bg-bad" />
+        <span
+          className="flex items-center gap-2 rounded-full bg-white px-3 py-1 font-display text-[15px] font-semibold text-bad"
+          title={`${recording.label} sedang merekam`}
+        >
+          <span aria-hidden="true" className="size-2.5 rounded-full bg-bad" />
           REC
         </span>
       )}
-      <div className="ml-auto hidden items-center gap-7 md:flex">
+      <div className="ml-auto hidden items-center gap-10 md:flex">
         <Readout label="Jam Server">{formatClock(serverNow, uiConfig.display_tz)}</Readout>
         <Readout label="Disk Kosong">
-          {system ? (
-            <span className={system.disk.enough ? '' : 'text-bad'}>{system.disk.free_gb.toFixed(1)} GB</span>
-          ) : (
-            '—'
-          )}
+          {system ? <span className={system.disk.enough ? '' : 'text-[#ffb4a8]'}>{system.disk.free_gb.toFixed(1)} GB</span> : '—'}
         </Readout>
         <Readout label="MediaMTX">
-          {mtx === null ? '—' : mtx === 'ok' ? <StatusText tone="ok">Terhubung</StatusText> : <StatusText tone="bad">Terputus</StatusText>}
+          {mtx === null ? (
+            '—'
+          ) : mtx === 'ok' ? (
+            <span className="inline-flex items-center gap-1.5 text-[#8ee0b0]">
+              <span aria-hidden="true" className="size-2 rounded-full bg-current" />
+              Terhubung
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-[#ffb4a8]">
+              <span aria-hidden="true" className="size-2 rotate-45 bg-current" />
+              Terputus
+            </span>
+          )}
         </Readout>
       </div>
     </header>
@@ -223,7 +233,7 @@ function Sidebar({ me, onLogout, onNavigate }: { me: Me; onLogout: () => void; o
                   className={({ isActive }) =>
                     cx(
                       'flex h-11 items-center gap-3 rounded-[var(--radius-control)] px-3 text-[15px] font-semibold no-underline transition-colors',
-                      isActive ? 'bg-action text-white' : 'text-ink hover:bg-surface',
+                      isActive ? 'bg-action text-white' : 'text-ink hover:bg-sunken',
                     )
                   }
                 >
@@ -235,14 +245,14 @@ function Sidebar({ me, onLogout, onNavigate }: { me: Me; onLogout: () => void; o
           </ul>
         </div>
       ))}
-      <div className="mt-auto flex items-center justify-between border-t border-line px-3 pt-4">
+      <div className="mt-auto flex items-center justify-between rounded-[var(--radius-control)] bg-sunken px-3 py-2">
         <span className="font-semibold">{me.username}</span>
         <button
           type="button"
           onClick={onLogout}
           aria-label="Keluar"
           title="Keluar"
-          className="grid size-10 place-items-center rounded-[var(--radius-control)] text-ink hover:bg-surface"
+          className="grid size-10 place-items-center rounded-[var(--radius-control)] text-ink hover:bg-sunken"
         >
           <LogOut size={20} strokeWidth={1.75} />
         </button>
@@ -302,22 +312,23 @@ export default function AdminLayout() {
   return (
     <div className="min-h-screen animate-enter">
       <TopBar uiConfig={uiConfig} open={open} onToggle={toggle} />
-      <div className="flex">
+      <div className="flex min-h-[calc(100vh-4rem)]">
         {/* desktop: sidebar dalam alur halaman, bisa dilipat */}
         <aside
-          className={cx(
-            'sticky top-16 hidden h-[calc(100vh-4rem)] shrink-0 overflow-y-auto border-r border-line transition-[width] duration-200 lg:block',
-            open ? 'w-[248px]' : 'w-0 border-r-0',
-          )}
+          className={cx('hidden shrink-0 self-stretch bg-surface transition-[width] duration-200 lg:block', open ? 'w-[248px]' : 'w-0')}
           aria-hidden={!open}
         >
-          {open && <Sidebar me={me} onLogout={logout} onNavigate={() => {}} />}
+          {open && (
+            <div className="sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto">
+              <Sidebar me={me} onLogout={logout} onNavigate={() => {}} />
+            </div>
+          )}
         </aside>
         {/* layar kecil: overlay */}
         {overlay && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <button className="absolute inset-0 bg-ink/40 animate-fade" aria-label="Tutup menu" onClick={() => setOverlay(false)} />
-            <aside className="relative h-full w-[272px] bg-bg shadow-xl animate-enter">
+            <aside className="relative h-full w-[272px] bg-surface shadow-xl animate-enter">
               <Sidebar me={me} onLogout={logout} onNavigate={() => setOverlay(false)} />
             </aside>
           </div>

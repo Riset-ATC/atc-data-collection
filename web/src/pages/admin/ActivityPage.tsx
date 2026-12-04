@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Card, cx, Notice, PageHeader, Pill, StatusText, tableClass, type Tone } from '../../components/ui'
-import { apiGet, type ParticipantPanel, type Shift, type ShiftEvent, type ShiftQuestionnaire, type Subject, type TabletRow } from '../../lib/api'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Card, cx, Notice, PageHeader, StatusText, tableClass } from '../../components/ui'
+import { apiGet, type ParticipantPanel, type PvtPhaseStatus, type Shift, type ShiftEvent, type ShiftQuestionnaire, type Subject, type SubjectPvt, type TabletRow } from '../../lib/api'
 import { eventLabel, isAlert } from '../../lib/events'
 import { formatDateTime } from '../../lib/format'
 import { assessmentName } from '../../lib/questionnaire'
@@ -34,119 +34,102 @@ function personName(p: { subject_id: string; subject_note: string | null }): str
   return p.subject_note || p.subject_id
 }
 
-// ---- Status tablet per meja (chip kanan atas) ---------------------------------------
+// ---- Kartu per meja: tablet, kuesioner, PVT shift ini ---------------------------------
 
-function TabletChip({ row, now }: { row: TabletRow; now: number }) {
-  let body
-  if (!row.has_link) body = <StatusText tone="neutral">{row.link_expired ? 'Tautan kedaluwarsa' : 'Belum ada tautan'}</StatusText>
-  else if (row.online) body = <StatusText tone="ok">Terhubung</StatusText>
-  else body = <StatusText tone="bad">Offline{row.last_seen_at ? ` (${offlineFor(row.last_seen_at, now)})` : ''}</StatusText>
-  return (
-    <div className="rounded-[10px] border border-line bg-surface px-4 py-2.5">
-      <p className="text-sm font-semibold">Tablet {row.label}</p>
-      <div className="text-[15px]">{body}</div>
-    </div>
-  )
+type Ink = 'ink' | 'ok' | 'warn' | 'bad' | 'muted' | 'action'
+const INK: Record<Ink, string> = { ink: 'text-ink', ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', muted: 'text-muted', action: 'text-action' }
+
+function TabletState({ row, now }: { row: TabletRow; now: number }) {
+  if (!row.has_link) return <StatusText tone="neutral">{row.link_expired ? 'Tautan kedaluwarsa' : 'Belum ada tautan'}</StatusText>
+  if (row.online) return <StatusText tone="ok">Tablet terhubung</StatusText>
+  return <StatusText tone="bad">Tablet offline{row.last_seen_at ? ` ${offlineFor(row.last_seen_at, now)}` : ''}</StatusText>
 }
-
-// ---- Kartu kuesioner satu meja --------------------------------------------------------
 
 function nextName(p: ParticipantPanel): string {
   const periodic = p.recent.filter((a) => a.kind === 'PERIODIC').map((a) => a.slot_index)
   return `Berkala #${periodic.length ? Math.max(...periodic) + 1 : 1}`
 }
 
-function QuestionnaireCard({ row, now, tz }: { row: TabletRow; now: number; tz: string }) {
-  const p = row.questionnaire
-  if (!p) {
-    return (
-      <div className="flex min-h-[168px] flex-col rounded-[10px] border border-line bg-sunken p-4">
-        <p className="font-semibold">{row.label}</p>
-        <p className="m-auto text-center text-sm text-muted">Tidak ada sesi aktif</p>
-      </div>
-    )
-  }
+/** Isi blok Kuesioner: status (kata + warna), angka utama, dan nama kuesioner. */
+function questionnaireState(p: ParticipantPanel | null, now: number, tz: string): { status: string; ink: Ink; value: string; detail: string } {
+  if (!p) return { status: 'Tidak ada sesi', ink: 'muted', value: '—', detail: '' }
   const cur = p.current
-  let pill: { tone: Tone; text: string }
-  let title: string
-  let main
-  if (cur && cur.status === 'DUE') {
-    pill = { tone: 'warn', text: 'Terlambat' }
-    title = assessmentName(cur)
-    main = (
-      <>
-        <span className="tabular font-display text-[28px] font-semibold text-bad">{mmss(cur.scheduled_at_utc, now)}</span>
-        <span className="text-[13px] text-muted">Waktu keterlambatan{cur.reminder_count ? ` · ${cur.reminder_count} pengingat` : ''}</span>
-      </>
-    )
-  } else if (cur && cur.status === 'DEFERRED') {
-    pill = { tone: 'warn', text: 'Ditunda' }
-    title = assessmentName(cur)
-    main = (
-      <>
-        <span className="tabular font-display text-[28px] font-semibold text-warn">{mmss(cur.deferred_at_utc, now)}</span>
-        <span className="text-[13px] text-muted">Sejak ditunda{cur.deferred_reason ? ` · ${cur.deferred_reason}` : ''}</span>
-      </>
-    )
-  } else if (cur && cur.status === 'IN_PROGRESS') {
-    pill = { tone: 'info', text: 'Sedang diisi' }
-    title = assessmentName(cur)
-    main = <span className="font-display text-xl font-semibold text-action">Sedang diisi</span>
-  } else if (p.schedule_state === 'WAITING_SESSION') {
-    pill = { tone: 'neutral', text: 'Menunggu sesi' }
-    title = 'Baseline'
-    main = <span className="text-sm text-muted">Kuesioner awal muncul saat sesi dimulai</span>
-  } else if (p.schedule_state === 'CLOSED') {
-    pill = { tone: 'neutral', text: 'Sesi selesai' }
-    title = `Sesi ${p.seq}`
-    main = <span className="text-sm text-muted">Tidak ada kuesioner lagi</span>
-  } else {
-    const last = p.recent.find((a) => a.status === 'SUBMITTED')
-    pill = { tone: 'ok', text: 'Selesai' }
-    title = last ? assessmentName(last) : 'Baseline'
-    main = (
-      <>
-        <span className="font-display text-xl font-semibold text-ok">Tersimpan</span>
-        {p.next_due_at_utc && (
-          <span className="text-[13px] text-muted">
-            Berikutnya: {nextName(p)} · {formatClock(new Date(p.next_due_at_utc).getTime(), tz)}
-          </span>
-        )}
-      </>
-    )
+  if (cur?.status === 'DUE') return { status: 'Terlambat', ink: 'bad', value: mmss(cur.scheduled_at_utc, now), detail: assessmentName(cur) }
+  if (cur?.status === 'DEFERRED') return { status: 'Ditunda', ink: 'warn', value: mmss(cur.deferred_at_utc, now), detail: assessmentName(cur) }
+  if (cur?.status === 'IN_PROGRESS') return { status: 'Sedang diisi', ink: 'action', value: '…', detail: assessmentName(cur) }
+  if (p.schedule_state === 'WAITING_SESSION') return { status: 'Menunggu sesi', ink: 'muted', value: '—', detail: 'Baseline' }
+  if (p.schedule_state === 'CLOSED') return { status: 'Sesi selesai', ink: 'muted', value: '—', detail: '' }
+  return {
+    status: 'Tersimpan',
+    ink: 'ok',
+    value: p.next_due_at_utc ? formatClock(new Date(p.next_due_at_utc).getTime(), tz) : '—',
+    detail: p.next_due_at_utc ? `Berikutnya: ${nextName(p)}` : '',
   }
+}
+
+const PVT_STATE: Record<string, { text: string; ink: Ink }> = {
+  DITERIMA: { text: 'Selesai', ink: 'ok' },
+  'BELUM ADA DATA': { text: 'Belum', ink: 'muted' },
+  ABORTED: { text: 'Dibatalkan', ink: 'warn' },
+  INTERRUPTED: { text: 'Terputus', ink: 'warn' },
+  FAILED: { text: 'Gagal', ink: 'bad' },
+}
+function pvtState(ph: PvtPhaseStatus | undefined) {
+  if (!ph) return { text: '—', ink: 'muted' as Ink }
+  return PVT_STATE[ph.state] ?? { text: ph.state.toLowerCase(), ink: 'warn' as Ink }
+}
+function PvtText({ ph }: { ph: PvtPhaseStatus | undefined }) {
+  const v = pvtState(ph)
   return (
-    <div className="flex min-h-[168px] flex-col rounded-[10px] border border-line bg-surface p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate font-semibold">{personName(p)}</p>
-          <p className="text-[13px] text-muted">
-            {row.label} · Sesi {p.seq}
-          </p>
-        </div>
-        <Pill tone={pill.tone}>{pill.text}</Pill>
-      </div>
-      <div className="mt-3 flex flex-1 flex-col items-center justify-center gap-0.5 text-center">
-        <span className="text-[15px] font-semibold">{title}</span>
-        {main}
-      </div>
+    <span className={cx('font-semibold', INK[v.ink])}>
+      {v.text}
+      {ph?.state === 'DITERIMA' && ph.median_rt_ms != null && <span className="tabular font-normal text-muted"> · {Math.round(ph.median_rt_ms)} ms</span>}
+    </span>
+  )
+}
+
+function Tile({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={cx('flex flex-col gap-1 rounded-[10px] bg-sunken px-4 py-3', className)}>
+      <span className="text-[13px] text-muted">{label}</span>
+      {children}
     </div>
   )
 }
 
-// ---- Kartu PVT (shift 24 jam terakhir) ------------------------------------------------
-
-const PVT_PILL: Record<string, { tone: Tone; text: string }> = {
-  DITERIMA: { tone: 'ok', text: 'Selesai' },
-  'BELUM ADA DATA': { tone: 'neutral', text: 'Belum' },
-  ABORTED: { tone: 'warn', text: 'Dibatalkan' },
-  INTERRUPTED: { tone: 'warn', text: 'Terputus' },
-  FAILED: { tone: 'bad', text: 'Gagal' },
-}
-
-function pvtPill(state: string) {
-  const v = PVT_PILL[state] ?? { tone: 'warn' as Tone, text: state.toLowerCase() }
-  return <Pill tone={v.tone}>{v.text}</Pill>
+function DeskCard({ row, pvt, now, tz }: { row: TabletRow; pvt: SubjectPvt | undefined; now: number; tz: string }) {
+  const p = row.questionnaire
+  const q = questionnaireState(p, now, tz)
+  return (
+    <Card
+      title={<span className="font-display text-xl">{row.label}</span>}
+      actions={<TabletState row={row} now={now} />}
+    >
+      <p className="mb-4 truncate text-[15px]">
+        {p ? (
+          <>
+            <span className="font-semibold">{personName(p)}</span>
+            <span className="text-muted"> · Sesi {p.seq}</span>
+          </>
+        ) : (
+          <span className="text-muted">Tidak ada sesi aktif</span>
+        )}
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        <Tile label="Kuesioner" className="row-span-2 justify-between">
+          <span className={cx('text-[15px] font-semibold', INK[q.ink])}>{q.status}</span>
+          <span className={cx('tabular font-display text-[34px] font-semibold leading-none', q.ink === 'bad' ? 'text-bad' : 'text-ink')}>{q.value}</span>
+          <span className="text-[13px] text-muted">{q.detail || ' '}</span>
+        </Tile>
+        <Tile label="PVT awal">
+          <PvtText ph={pvt?.PRE} />
+        </Tile>
+        <Tile label="PVT akhir">
+          <PvtText ph={pvt?.POST} />
+        </Tile>
+      </div>
+    </Card>
+  )
 }
 
 function usePvt24h() {
@@ -248,52 +231,78 @@ export default function ActivityPage() {
     return (id: string) => (map.get(id) ? `${map.get(id)} (${id})` : id)
   }, [subjects])
 
-  const pvtCards = (pvt.rows ?? []).flatMap(({ shift, data }) => data.pvt.map((s) => ({ shift, s })))
+  // PVT shift yang sedang berjalan (atau shift terbaru) untuk kartu meja.
+  const currentPvt = (subjectId: string | undefined, shiftId: string | undefined) => {
+    if (!subjectId || !pvt.rows) return undefined
+    const hit = pvt.rows.find((r) => r.shift.shift_id === shiftId) ?? pvt.rows[0]
+    return hit?.data.pvt.find((x) => x.subject_id === subjectId)
+  }
+  const history = (pvt.rows ?? []).flatMap(({ shift, data }) => data.pvt.map((s) => ({ shift, s })))
 
   return (
     <>
-      <PageHeader
-        title="Aktivitas"
-        sub="Monitoring kuisioner dan PVT"
-        actions={tablets?.map((r) => <TabletChip key={r.station} row={r} now={serverNow} />)}
-      />
+      <PageHeader title="Aktivitas" sub="Monitoring kuisioner dan PVT" />
       {tabletError && (
         <div className="mb-4">
-          <Notice tone="bad">Status tablet tidak dapat dimuat: {tabletError}</Notice>
+          <Notice tone="bad">{tabletError}</Notice>
         </div>
       )}
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card title="Kuisioner">
-          <div className="grid gap-3 sm:grid-cols-2">
-            {tablets?.map((r) => <QuestionnaireCard key={r.station} row={r} now={serverNow} tz={tz} />)}
-            {!tablets && !tabletError && <p className="text-muted">Memuat…</p>}
-          </div>
-        </Card>
-
-        <Card title="PVT" actions={<span className="text-[13px] text-muted">24 jam terakhir</span>}>
-          {pvt.error && <Notice tone="bad">{pvt.error}</Notice>}
-          {pvt.rows && pvtCards.length === 0 && <p className="text-muted">Belum ada shift dalam 24 jam terakhir.</p>}
-          {!pvt.rows && !pvt.error && <p className="text-muted">Memuat…</p>}
-          {pvtCards.length > 0 && (
-            <div className="-mr-2 grid max-h-[340px] gap-3 overflow-y-auto pr-2 sm:grid-cols-2">
-              {pvtCards.map(({ shift, s }) => (
-                <div key={`${shift.shift_id}-${s.subject_id}`} className="rounded-[10px] border border-line p-4">
-                  <p className="truncate font-semibold" title={s.subject_id}>
-                    {personName(s)} <span className="font-normal text-muted">· {shift.label}</span>
-                  </p>
-                  <dl className="mt-2 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 text-[15px]">
-                    <dt>PVT Awal</dt>
-                    <dd className="m-0">{pvtPill(s.PRE.state)}</dd>
-                    <dt>PVT Akhir</dt>
-                    <dd className="m-0">{pvtPill(s.POST.state)}</dd>
-                  </dl>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
+        {tablets?.map((r) => (
+          <DeskCard
+            key={r.station}
+            row={r}
+            pvt={currentPvt(r.occupant?.subject_id ?? r.questionnaire?.subject_id, r.occupant?.shift_id)}
+            now={serverNow}
+            tz={tz}
+          />
+        ))}
+        {!tablets && !tabletError && <p className="text-muted">Memuat…</p>}
       </div>
+
+      <Card title="Riwayat PVT" className="mt-6" bodyClassName="px-0 pb-2" actions={<span className="text-[13px] text-muted">24 jam terakhir</span>}>
+        {pvt.error && (
+          <div className="px-5 pb-3">
+            <Notice tone="bad">{pvt.error}</Notice>
+          </div>
+        )}
+        <div className="max-h-[300px] overflow-y-auto">
+          <table className={tableClass.table}>
+            <thead>
+              <tr>
+                <th className={cx(tableClass.th, 'pl-5')}>ATC</th>
+                <th className={tableClass.th}>Shift</th>
+                <th className={tableClass.th}>PVT awal</th>
+                <th className={cx(tableClass.th, 'pr-5')}>PVT akhir</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pvt.rows && history.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-5 py-6 text-center text-muted">
+                    Belum ada data
+                  </td>
+                </tr>
+              )}
+              {history.map(({ shift, s }) => (
+                <tr key={`${shift.shift_id}-${s.subject_id}`}>
+                  <td className={cx(tableClass.td, 'pl-5 font-semibold')} title={s.subject_id}>
+                    {personName(s)}
+                  </td>
+                  <td className={tableClass.td}>{shift.label}</td>
+                  <td className={tableClass.td}>
+                    <PvtText ph={s.PRE} />
+                  </td>
+                  <td className={cx(tableClass.td, 'pr-5')}>
+                    <PvtText ph={s.POST} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       <h2 className="mb-3 mt-8 font-display text-2xl font-semibold">Event Log</h2>
       <Card bodyClassName="p-0">

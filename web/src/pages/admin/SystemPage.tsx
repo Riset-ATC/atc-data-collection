@@ -87,7 +87,6 @@ export default function SystemPage() {
   const fpsMax = Math.max(uiConfig.camera_target?.fps ?? 30, ...fpsSeries.flatMap((s) => s.values.filter((v): v is number => v != null)))
   const windowS = metrics?.window_s ?? 3600
   const gapS = (metrics?.interval_s ?? 10) * 3
-  const noProc = points.length > 0 && points.every((p) => p.cpu == null)
 
   return (
     <>
@@ -108,7 +107,7 @@ export default function SystemPage() {
               [
                 'Mode',
                 uiConfig.test_mode ? (
-                  <StatusText tone="warn">Mode uji (durasi bisa dipercepat; shift diberi label uji)</StatusText>
+                  <StatusText tone="warn">Mode uji</StatusText>
                 ) : (
                   <StatusText tone="ok">Mode aktif</StatusText>
                 ),
@@ -126,7 +125,6 @@ export default function SystemPage() {
                   'Sisa disk',
                   <span className={cx('tabular', !system.disk.enough && 'font-semibold text-bad')}>
                     {system.disk.free_gb.toFixed(2)} GB dari {system.disk.total_gb.toFixed(0)} GB
-                    <span className="text-muted"> · minimal {system.disk.min_free_gb} GB untuk mulai shift</span>
                   </span>,
                 ],
               ]}
@@ -136,14 +134,13 @@ export default function SystemPage() {
           )}
         </Card>
 
-        <Card title="Grafik monitoring" actions={<span className="text-[13px] text-muted">1 jam terakhir · tiap {metrics?.interval_s ?? 10} detik</span>}>
+        <Card title="Grafik monitoring" actions={<span className="text-[13px] text-muted">1 jam terakhir</span>}>
           <div className="flex flex-col gap-6">
             <section>
               <h3 className="mb-2 text-[15px] font-semibold">FPS kamera</h3>
               {uiConfig.fps_probe === false && <p className="mb-2 text-[13px] text-muted">Pengukur FPS dimatikan (ATC_FPS_PROBE=false).</p>}
               <LineChart times={times} windowS={windowS} gapS={gapS} series={fpsSeries} yMax={fpsMax * 1.1} unit=" fps" timeZone={tz} ariaLabel="FPS per kamera, satu jam terakhir" />
             </section>
-            {noProc && <p className="text-[13px] text-muted">CPU dan RAM hanya terbaca di server Linux.</p>}
             <div className="grid gap-6 lg:grid-cols-2">
               <section>
                 <h3 className="mb-2 text-[15px] font-semibold">CPU</h3>
@@ -208,7 +205,6 @@ export default function SystemPage() {
                       <tr key={path}>
                         <td className={cx(tableClass.td, 'pl-5')}>
                           <code>{path}</code>
-                          {optional && <span className="text-[13px] text-muted"> (opsional)</span>}
                         </td>
                         <td className={tableClass.td}>
                           {st ? st.available ? <StatusText tone="ok">ya</StatusText> : <StatusText tone={optional ? 'warn' : 'bad'}>tidak</StatusText> : '—'}

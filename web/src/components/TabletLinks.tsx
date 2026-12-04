@@ -81,8 +81,8 @@ function DeskTablet({
   return (
     <Card title={<span className="font-display text-xl">{row.label}</span>} actions={<TabletStatus row={row} timeZone={timeZone} />}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15px]">
-        <dt className="text-muted">Penghuni sekarang</dt>
-        <dd className="m-0">
+        <dt className="text-muted">Partisipan</dt>
+        <dd className="m-0 text-right">
           {row.occupant ? (
             <>
               <code>{row.occupant.subject_id}</code> <span className="text-muted">· sesi {row.occupant.seq}</span>
@@ -92,7 +92,7 @@ function DeskTablet({
           )}
         </dd>
         <dt className="text-muted">Tautan</dt>
-        <dd className="m-0">
+        <dd className="m-0 text-right">
           {row.has_link ? (
             <span className="tabular">Aktif s.d. {formatDateTime(row.link_expires_at, timeZone)}</span>
           ) : row.link_expired ? (
@@ -104,11 +104,11 @@ function DeskTablet({
       </dl>
 
       {url && issued ? (
-        <div className="mt-5 flex flex-col items-center gap-3 rounded-[10px] border border-line bg-sunken px-4 py-5 text-center animate-enter">
-          <p className="text-sm text-muted">Pindai dengan kamera tablet {row.label}. Hanya tampil sekali.</p>
+        <div className="mt-5 flex flex-col items-center gap-3 rounded-[10px] bg-sunken px-4 py-5 text-center animate-enter">
+          <p className="text-sm text-muted">Pindai dengan kamera tablet {row.label}.</p>
           <QrCode text={url} size={220} />
           <CopyField value={url} />
-          <p className="text-[13px] text-muted">Berlaku s.d. {formatDateTime(issued.expires_at, timeZone)}. Tertutup otomatis begitu tablet terhubung.</p>
+          <p className="text-[13px] text-muted">Berlaku s.d. {formatDateTime(issued.expires_at, timeZone)}</p>
           <Button variant="ghost" size="sm" onClick={onClose}>
             Tutup QR
           </Button>
@@ -180,7 +180,7 @@ export default function TabletLinks({ timeZone }: { timeZone: string }) {
     <section className="flex flex-col gap-4">
       <header>
         <h2 className="text-lg font-semibold">Tablet per meja</h2>
-        <p className="text-sm text-muted">Tablet tetap di meja; penghuninya mengikuti sesi. Tautan cukup dibuka sekali di tablet itu.</p>
+        <p className="text-sm text-muted">Tablet tetap di meja dan tautan cukup dibuka sekali</p>
       </header>
       {error && <Notice tone="bad">{error}</Notice>}
       {!rows && !error && <p className="text-muted">Memuat…</p>}
@@ -194,7 +194,7 @@ export default function TabletLinks({ timeZone }: { timeZone: string }) {
               onIssue={() => (r.has_link ? setConfirm(r) : issue(r))}
               onClose={() => setIssued(({ [r.station]: _closed, ...rest }) => rest)}
             />
-            {justConnected[r.station] && <Notice tone="ok">Tablet {r.label} sudah terhubung; QR ditutup.</Notice>}
+            {justConnected[r.station] && <Notice tone="ok">Tablet {r.label} terhubung</Notice>}
           </div>
         ))}
       </div>

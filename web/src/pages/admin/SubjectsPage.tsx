@@ -43,11 +43,11 @@ export default function SubjectsPage() {
 
   return (
     <>
-      <PageHeader title="Partisipan" sub="ID dibuat sistem. Jangan tulis nama asli; catat pemetaan nama ↔ ID di luar sistem." />
+      <PageHeader title="Partisipan" />
       <div className="flex flex-col gap-6">
         <Card title="Tambah partisipan">
           <form className="flex flex-wrap items-end gap-3" onSubmit={submit}>
-            <Field label="Catatan (opsional): inisial atau alias" className="min-w-[240px] flex-1 sm:max-w-md">
+            <Field label="Catatan (opsional)" className="min-w-[240px] flex-1 sm:max-w-md">
               <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} />
             </Field>
             <Button type="submit" variant="primary" disabled={busy}>

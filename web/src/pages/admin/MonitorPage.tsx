@@ -123,7 +123,7 @@ export default function MonitorPage() {
   ) : active?.status === 'stopping' ? (
     <span className="font-semibold text-warn">Menghentikan rekaman…</span>
   ) : chosen ? (
-    <span>Siap merekam · tekan Mulai shift bila operator sudah di meja</span>
+    <span>Siap merekam</span>
   ) : (
     <span>Belum ada shift yang disiapkan</span>
   )
@@ -159,10 +159,7 @@ export default function MonitorPage() {
       ) : (
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold">Belum ada shift yang disiapkan</h2>
-              <p className="text-muted">Siapkan shift dengan memilih operator untuk meja 1 dan meja 2.</p>
-            </div>
+            <h2 className="text-lg font-semibold">Belum ada shift yang disiapkan</h2>
             <Link to="/admin/shift" className={buttonClass('primary')}>
               Atur shift
             </Link>

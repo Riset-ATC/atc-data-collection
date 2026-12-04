@@ -59,11 +59,10 @@ export default function PvtAccessCard({ timeZone }: { timeZone: string }) {
         </div>
       )}
       <p className="text-[15px]">
-        Buka <code>{pvtUrl}</code> di perangkat mana pun, lalu masukkan kode ini.
+        Buka <code>{pvtUrl}</code> di perangkat mana pun, dan masukkan kode berikut.
       </p>
-      <p className="mt-1 text-sm text-muted">PVT awal sebelum shift dimulai; PVT akhir setelah shift selesai.</p>
       {access && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
           {access.code ? (
             <div>
               <span className="tabular block font-display text-[40px] font-semibold leading-none tracking-[0.12em]">{access.code}</span>
