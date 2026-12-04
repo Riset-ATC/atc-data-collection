@@ -33,6 +33,9 @@ def isolated_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
     monkeypatch.setenv("ATC_DATA_DIR", str(data_dir))
     monkeypatch.setenv("ATC_RECORDINGS_DIR", str(data_dir / "recordings"))
     monkeypatch.setenv("ATC_DB_PATH", str(data_dir / "data" / "atc.sqlite3"))
+    # Loop latar FPS (ffprobe) & sampler metrik tidak dijalankan di test.
+    monkeypatch.setenv("ATC_FPS_PROBE", "false")
+    monkeypatch.setenv("ATC_METRICS_SAMPLER", "false")
     get_settings.cache_clear()
     app_db.reset_engine()
     yield

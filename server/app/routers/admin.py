@@ -4,7 +4,7 @@ Endpoint subjek dan shift ada di `routers/shifts.py` (C5).
 """
 
 import shutil
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -16,9 +16,10 @@ from sqlalchemy.orm import Session, selectinload
 from app import __version__
 from app.auth import LIVE_TOKEN_TTL_S, ensure_auth_configured, issue_live_token, require_admin
 from app.config import TOP_SUFFIX, get_settings
-from app.db import get_engine
+from app.db import get_engine, schema_status
 from app.models import AdminAccount, Camera, RecordingSegment, SegmentStatus, SessionEvent, ShiftAssignment, Station
 from app.schemas import EventOut
+from app.services.fps import FpsProbe
 from app.services.hooks import recording_shift
 from app.services.mediamtx import MediaMTXClient, MediaMTXError, summarize_path
 from app.services.stations import sync_stations
@@ -47,6 +48,8 @@ def system_status() -> dict:
     return {
         "version": __version__,
         "server_time_utc": utc_now().isoformat(),
+        "database": schema_status(),
+        "test_mode": settings.test_mode,
         "disk": {
             "recordings_dir": str(recordings_dir),
             "total_gb": round(usage.total / _GB, 2),
@@ -163,7 +166,7 @@ def get_mediamtx(request: Request) -> MediaMTXClient:
 
 
 @router.get("/stations")
-async def stations_status(mediamtx: MediaMTXClient = Depends(get_mediamtx)) -> list[dict]:
+async def stations_status(request: Request, mediamtx: MediaMTXClient = Depends(get_mediamtx)) -> list[dict]:
     """Per meja: label, subjek saat ini, dan status stream MediaMTX (arsitektur §17.6).
 
     Bila MediaMTX tidak bisa dihubungi, `stream` = null dan `stream_error` berisi alasannya;
@@ -175,12 +178,31 @@ async def stations_status(mediamtx: MediaMTXClient = Depends(get_mediamtx)) -> l
         error = None
     except MediaMTXError as exc:
         paths, error = {}, str(exc)
+    fps: FpsProbe = request.app.state.fps
+
+    def stream_for(path: str) -> dict | None:
+        if error:
+            return None
+        summary = summarize_path(paths.get(path))
+        reading = fps.current(path) if summary.get("available") else None
+        summary["fps"] = reading.fps if reading else None
+        summary["fps_measured_at"] = (
+            datetime.fromtimestamp(reading.measured_at, timezone.utc).isoformat() if reading else None
+        )
+        return summary
+
     for station in stations:
-        station["stream"] = None if error else summarize_path(paths.get(station["name"]))
+        station["stream"] = stream_for(station["name"])
         station["stream_error"] = error
         if station["top"] is not None:
-            station["top"]["stream"] = None if error else summarize_path(paths.get(station["top"]["path"]))
+            station["top"]["stream"] = stream_for(station["top"]["path"])
     return stations
+
+
+@router.get("/metrics")
+def metrics_history(request: Request) -> dict:
+    """Riwayat CPU%, RAM%, dan FPS per kamera (1 jam, di memori) untuk grafik halaman Sistem."""
+    return request.app.state.metrics.snapshot()
 
 
 # ---- Event terbaru (panel Monitor, C8) ------------------------------------------------

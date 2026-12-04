@@ -71,6 +71,33 @@ class Settings(BaseSettings):
     # Kamera per meja dipilih dari dashboard (C9): daftar perangkat dari folder by-path v4l2 (Linux).
     v4l_by_path_dir: Path = Field(default=Path("/dev/v4l/by-path"), alias="ATC_V4L_BY_PATH_DIR")
     sysfs_video_dir: Path = Field(default=Path("/sys/class/video4linux"), alias="ATC_SYSFS_VIDEO_DIR")
+    # Target encoder kamera (redesign 4/12): sama dengan variabel di /etc/atc/cameras.env yang dibaca
+    # deploy/atc-camera.sh; API membacanya lewat EnvironmentFile agar dashboard bisa menulis "FPS 27 / 30".
+    cam_bitrate_raw: str = Field(default="4000k", alias="ATC_CAM_BITRATE")
+    cam_framerate: int = Field(default=30, ge=1, le=120, alias="ATC_CAM_FRAMERATE")
+    # FPS nyata per kamera (redesign 4/12): ffprobe membaca RTSP lokal tanpa decode, bergiliran.
+    fps_probe: bool = Field(default=True, alias="ATC_FPS_PROBE")
+    fps_probe_interval_s: int = Field(default=10, ge=5, le=300, alias="ATC_FPS_PROBE_INTERVAL_S")
+    fps_probe_window_s: float = Field(default=2.0, ge=0.5, le=10, alias="ATC_FPS_PROBE_WINDOW_S")
+    ffprobe_bin: str = Field(default="ffprobe", alias="ATC_FFPROBE_BIN")
+    mediamtx_rtsp_url: str = Field(default="rtsp://127.0.0.1:8554", alias="MEDIAMTX_RTSP_URL")
+    # Riwayat CPU/RAM/FPS untuk grafik halaman Sistem: sampel tiap interval, disimpan 1 jam di memori.
+    metrics_sampler: bool = Field(default=True, alias="ATC_METRICS_SAMPLER")
+    metrics_interval_s: int = Field(default=10, ge=2, le=300, alias="ATC_METRICS_INTERVAL_S")
+    metrics_window_s: int = Field(default=3600, ge=60, le=24 * 3600, alias="ATC_METRICS_WINDOW_S")
+
+    @property
+    def cam_bitrate_kbps(self) -> int | None:
+        """"4000k" / "4M" / "4000000" → kbps; None bila formatnya tidak dikenali."""
+        raw = self.cam_bitrate_raw.strip().lower()
+        try:
+            if raw.endswith("k"):
+                return round(float(raw[:-1]))
+            if raw.endswith("m"):
+                return round(float(raw[:-1]) * 1000)
+            return round(float(raw) / 1000)
+        except ValueError:
+            return None
 
     @field_validator("data_dir", "recordings_dir", "db_path", mode="after")
     @classmethod

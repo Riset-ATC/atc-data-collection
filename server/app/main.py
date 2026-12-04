@@ -19,8 +19,10 @@ from app import __version__
 from app.auth import LoginRateLimiter
 from app.config import REPO_ROOT, get_settings
 from app.routers import admin, auth, cameras, internal, participant, pvt, reporting, shifts, system, tablets
+from app.services.fps import FpsProbe
 from app.services.lifecycle import Lifecycle, run_loop
 from app.services.mediamtx import MediaMTXClient
+from app.services.metrics import MetricsHistory
 
 logger = logging.getLogger(__name__)
 
@@ -59,16 +61,29 @@ async def _tablet_headers(request: Request, call_next):  # noqa: ANN001
     return response
 
 
+async def _available_camera_paths(app: FastAPI) -> list[str]:
+    """Path kamera yang sedang tersedia di MediaMTX (yang belum tersambung tidak diukur FPS-nya)."""
+    paths = await app.state.mediamtx.list_paths()
+    return [p for p in get_settings().camera_paths if (paths.get(p) or {}).get("available")]
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Timer tukar subjek & auto-stop berjalan di server (C7), bukan di browser admin.
-    task = asyncio.create_task(run_loop(app.state.lifecycle))
+    settings = get_settings()
+    tasks = [asyncio.create_task(run_loop(app.state.lifecycle))]
+    if settings.fps_probe:
+        tasks.append(asyncio.create_task(app.state.fps.run(lambda: _available_camera_paths(app))))
+    if settings.metrics_sampler:
+        tasks.append(asyncio.create_task(app.state.metrics.run()))
     try:
         yield
     finally:
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 def create_app() -> FastAPI:
@@ -87,6 +102,9 @@ def create_app() -> FastAPI:
     app.state.mediamtx = MediaMTXClient(settings.mediamtx_api_url)
     # Lifecycle membaca app.state.mediamtx setiap kali dipakai (test bisa menggantinya).
     app.state.lifecycle = Lifecycle(lambda: app.state.mediamtx)
+    # FPS nyata + riwayat CPU/RAM/FPS untuk dashboard (redesign 4/12); loop-nya dinyalakan di lifespan.
+    app.state.fps = FpsProbe(settings)
+    app.state.metrics = MetricsHistory(settings, app.state.fps)
     app.add_exception_handler(OperationalError, _database_unavailable)
     app.include_router(system.router)
     app.include_router(auth.router)

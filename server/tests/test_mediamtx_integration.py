@@ -145,7 +145,7 @@ def test_stations_status_includes_stream(admin_client):
     body = admin_client.get("/api/admin/stations").json()
     assert [s["name"] for s in body] == ["meja1", "meja2"]
     assert body[0]["stream"]["available"] is True and body[0]["stream_error"] is None
-    assert body[1]["stream"] == {"known": False, "available": False}
+    assert body[1]["stream"] == {"known": False, "available": False, "fps": None, "fps_measured_at": None}
     assert body[0]["current"] is None  # diisi lifecycle C7
 
 
