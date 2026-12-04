@@ -4,7 +4,7 @@ Halaman tes PVT untuk mengukur kecepatan respons operator **sebelum dan sesudah 
 
 ## Masuk
 
-**Perangkat bebas (DEC-28).** Buka `http://<IP-laptop>:8787/pvt/` di perangkat apa pun (tablet anggota peneliti, laptop, HP), lalu masukkan **kode PVT 6 karakter** yang tampil di dashboard peneliti (halaman Tablet → kartu **Akses PVT**). Huruf kecil, spasi, atau tanda hubung tetap diterima. Server memberi perangkat itu token sendiri (disimpan di `localStorage`), jadi **banyak perangkat bisa dipakai bersamaan**. Bila peneliti **mengganti kode**, semua perangkat diminta memasukkan kode baru; hasil tes yang belum terkirim tetap aman di perangkat dan dikirim setelah masuk lagi.
+**Perangkat bebas (DEC-28).** Buka `http://<IP-laptop>:8787/pvt/` di perangkat apa pun (tablet anggota peneliti, laptop, HP), lalu masukkan **kode PVT 6 karakter** yang tampil di dashboard peneliti (halaman **Kuisioner dan PVT** → kartu **Akses PVT**). Huruf kecil, spasi, atau tanda hubung tetap diterima. Server memberi perangkat itu token sendiri (disimpan di `localStorage`), jadi **banyak perangkat bisa dipakai bersamaan**. Bila peneliti **mengganti kode**, semua perangkat diminta memasukkan kode baru; hasil tes yang belum terkirim tetap aman di perangkat dan dikirim setelah masuk lagi.
 
 ## Halaman
 
