@@ -2,28 +2,26 @@
 <html lang="id">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
     <meta name="referrer" content="no-referrer">
     <title>PVT — Psychomotor Vigilance Test</title>
-    <link rel="preload" href="/shared/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/shared/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/shared/tokens.css">
     <link rel="stylesheet" href="./styles.css">
   </head>
   <body>
-    <header class="bezel">
-      <div class="id">
-        <span class="desk">PVT</span>
-        <span class="who" id="title">Psychomotor Vigilance Test</span>
-      </div>
-      <div class="right">
+    <header class="top">
+      <div class="who"><b>PVT</b><span id="title">Psychomotor Vigilance Test</span></div>
+      <div class="meta">
         <span id="test-mode" class="testmode" hidden>Mode uji</span>
-        <span id="conn" class="conn"><span class="dot"></span><span id="conn-text">Menghubungkan…</span></span>
+        <span id="conn" class="conn"><span class="dot" aria-hidden="true"></span><span id="conn-text">Menghubungkan…</span></span>
       </div>
     </header>
-    <main id="main" class="body" aria-live="polite"></main>
-    <footer class="foot">
+    <main id="main" aria-live="polite"></main>
+    <footer class="foot-note">
       <p>Hasil PVT untuk penelitian. Tidak mendiagnosis kondisi Anda dan tidak menentukan kelayakan bertugas.</p>
     </footer>
+    <div class="too-small">Layar terlalu sempit. Putar perangkat ke posisi mendatar (landscape).</div>
     <script src="/shared/common.js"></script>
     <script src="./engine.js"></script>
     <script src="./app.js"></script>
