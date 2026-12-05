@@ -264,6 +264,19 @@ def _reminders(db: Session, shift: Shift) -> list[dict]:
     return rows
 
 
+def _pvt_device(r: PvtResult) -> dict:
+    """Info perangkat yang dikirim halaman PVT (tersimpan utuh di payload)."""
+    device = r.payload.get("device") if isinstance(r.payload, dict) else None
+    return device if isinstance(device, dict) else {}
+
+
+def _pvt_device_text(r: PvtResult) -> str:
+    """Ringkas untuk tabel: "HP · portrait · 360x640" (6/12). Hasil lama tanpa info → kosong."""
+    d = _pvt_device(r)
+    parts = [{"hp": "HP", "tablet": "Tablet"}.get(d.get("form"), ""), d.get("orientation") or "", d.get("viewport") or ""]
+    return " · ".join(p for p in parts if p)
+
+
 def _pvt_results(db: Session, shift: Shift) -> list[dict]:
     return [{
         "pvt_result_id": r.pvt_result_id, "pvt_run_id": r.pvt_run_id, "source_system": r.source_system,
@@ -275,6 +288,7 @@ def _pvt_results(db: Session, shift: Shift) -> list[dict]:
         "mean_inv_rt": r.mean_inv_rt, "slowest10_inv_rt": r.slowest10_inv_rt, "fastest10_rt_ms": r.fastest10_rt_ms,
         "performance_score": r.performance_score, "flags_json": json.dumps(list(r.flags)),
         "received_at_utc": iso(r.received_at), "received_via": r.received_via, "source_file": r.source_file,
+        "device_json": json.dumps(_pvt_device(r), ensure_ascii=False) if _pvt_device(r) else "",
     } for r in db.scalars(
         select(PvtResult).where(PvtResult.shift_id == shift.shift_id)
         .order_by(PvtResult.subject_id, PvtResult.phase, PvtResult.received_at)
@@ -345,7 +359,9 @@ def export_shift_json(db: Session, shift_id: str, now: datetime) -> dict:
         out[name] = query(db, shift)
     out["events"] = [{**{k: v for k, v in e.items() if k != "payload_json"},
                       "payload": json.loads(e["payload_json"]) if e["payload_json"] else None} for e in out["events"]]
-    out["pvt_results"] = [{**{k: v for k, v in r.items() if k != "flags_json"}, "flags": json.loads(r["flags_json"])}
+    out["pvt_results"] = [{**{k: v for k, v in r.items() if k not in ("flags_json", "device_json")},
+                           "flags": json.loads(r["flags_json"]),
+                           "device": json.loads(r["device_json"]) if r["device_json"] else None}
                           for r in out["pvt_results"]]
     return out
 
@@ -496,7 +512,7 @@ def _summary_pvt(db: Session, shift: Shift, settings: Settings) -> list[dict]:
         "Fase": PVT_PHASE_ID.get(r.phase, r.phase), "Status": PVT_STATUS_ID.get(r.status, r.status),
         "Diterima server (WIB)": _wib(r.received_at, settings), "Durasi tes (detik)": r.duration_s,
         "Median RT (ms)": r.median_rt_ms, "Lapse": r.lapses, "False start": r.false_starts,
-        "Skor performa (%)": r.performance_score, "Flag": ", ".join(r.flags),
+        "Skor performa (%)": r.performance_score, "Flag": ", ".join(r.flags), "Perangkat": _pvt_device_text(r),
     } for r in db.scalars(
         select(PvtResult).where(PvtResult.shift_id == shift.shift_id)
         .order_by(PvtResult.subject_id, PvtResult.phase.desc(), PvtResult.received_at)

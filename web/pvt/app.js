@@ -223,12 +223,63 @@
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => runReal(ov, phase) }, 'Mulai tes')))]));
   }
 
+  // ---------- Layar selama tes (6/12) ----------
+  // Layar penuh + orientasi dikunci sesuai posisi saat "Mulai" ditekan, supaya kotak stimulus tidak
+  // bergeser bila HP berputar. Tidak didukung (mis. iPhone, desktop): tes tetap berjalan seperti biasa.
+  const isPortrait = () => window.matchMedia('(orientation: portrait)').matches;
+  let screenInfo = null; // kondisi layar saat tes dimulai, ikut dikirim di device
+
+  async function holdScreen() {
+    const portrait = isPortrait();
+    let fullscreen = false;
+    let locked = false;
+    try {
+      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      }
+      fullscreen = Boolean(document.fullscreenElement);
+    } catch { /* ditolak browser: lanjut tanpa layar penuh */ }
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock(portrait ? 'portrait' : 'landscape');
+        locked = true;
+      }
+    } catch { /* tidak didukung */ }
+    await new Promise((r) => setTimeout(r, 250)); // tata letak selesai menyesuaikan layar penuh
+    screenInfo = {
+      orientation: portrait ? 'portrait' : 'landscape',
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      fullscreen,
+      orientation_locked: locked,
+    };
+  }
+
+  async function releaseScreen() {
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch { /* abaikan */ }
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* abaikan */ }
+  }
+
+  function deviceInfo() {
+    const short = Math.min(screen.width, screen.height);
+    return {
+      user_agent: navigator.userAgent.slice(0, 300),
+      screen: `${screen.width}x${screen.height}`,
+      dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100,
+      form: short < 600 ? 'hp' : 'tablet',
+      touch: (navigator.maxTouchPoints || 0) > 0,
+      input: 'pointer/keyboard',
+      ...(screenInfo || {}),
+    };
+  }
+
   async function runEngine(durationS) {
     document.body.classList.add('running');
+    await holdScreen();
     try {
       return await window.PVTEngine.run(main, protocol, durationS);
     } finally {
       document.body.classList.remove('running');
+      await releaseScreen();
     }
   }
 
@@ -241,7 +292,7 @@
       pvt_run_id: runId, subject_id: ov.subject.subject_id, shift_id: ov.shift.shift_id, phase,
       status: result.status, test_started_at_utc: result.test_started_at_utc, test_ended_at_utc: result.test_ended_at_utc,
       elapsed_ms: result.elapsed_ms, trials: result.trials,
-      device: { user_agent: navigator.userAgent.slice(0, 300), screen: `${screen.width}x${screen.height}`, input: 'pointer/keyboard' }
+      device: deviceInfo()
     };
     const backHref = shiftHash(ov.shift.shift_id);
     show(split([label('Mohon tunggu'), title('Menyimpan hasil…')]));

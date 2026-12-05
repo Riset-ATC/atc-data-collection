@@ -103,3 +103,36 @@ body.running main { padding: 12px; }
   .item .nm { font-size: 20px; }
   .steps li { font-size: 18px; }
 }
+
+/* ---- HP portrait (6/12): PVT boleh dikerjakan tegak di HP. Tampilan mengikuti cara HP dipegang;
+   selama tes orientasi dikunci (app.js) agar kotak stimulus tidak bergeser. ---- */
+@media (orientation: portrait) and (max-width: 599px) {
+  .top { padding-top: 10px; padding-bottom: 10px; }
+  .top .who b { font-size: 18px; }
+  .top .who span, .top .meta { font-size: 16px; }
+  main { padding: 16px; gap: 12px; }
+  .split { gap: 16px; }
+  .split > * { width: 100%; }
+  .label { font-size: 15px; }
+  .title { font-size: 24px; }
+  .text { font-size: 17px; }
+  .btn { min-height: 56px; font-size: 17px; }
+  .back { font-size: 16px; }
+  .code { grid-template-columns: 1fr; }
+  .code-input, .code .btn { min-height: 60px; }
+  .code-input { font-size: 28px; }
+  .item { min-height: 64px; }
+  .item .nm { font-size: 18px; }
+  .item .st { font-size: 15px; }
+  .phases { grid-template-columns: 1fr; }
+  .phase { padding: 14px 16px; }
+  .phase h2 { font-size: 18px; }
+  .phase p { font-size: 15px; }
+  .steps { gap: 12px; }
+  /* Kolom sempit: rata kanan-kiri membuat rongga lebar antarkata, jadi rata kiri. */
+  .steps li { font-size: 17px; line-height: 1.4; grid-template-columns: 34px 1fr; text-align: left; }
+  .facts dd { font-size: 22px; }
+  .stim-display { font-size: clamp(3rem, 22vw, 7rem); }
+  .stim-hint { font-size: 16px; }
+  .foot-note { font-size: 14px; padding-left: 16px; padding-right: 16px; }
+}

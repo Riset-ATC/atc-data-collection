@@ -163,6 +163,11 @@ main { flex: 1; min-height: 0; padding: 20px 28px; display: flex; flex-direction
 /* Di bawah ukuran minimum yang didukung: katakan terus terang, jangan dipotong diam-diam. */
 .too-small { display: none; }
 @media (max-width: 599px), (max-height: 299px) {
-  body > *:not(.too-small) { display: none !important; }
-  .too-small { display: grid; place-items: center; height: 100dvh; padding: 24px; text-align: center; font-size: 18px; }
+  body:not(.allow-portrait) > *:not(.too-small) { display: none !important; }
+  body:not(.allow-portrait) .too-small { display: grid; place-items: center; height: 100dvh; padding: 24px; text-align: center; font-size: 18px; }
+}
+/* Halaman yang punya tata letak portrait (PVT, 6/12): hanya layar yang benar-benar kecil yang ditolak. */
+@media (max-width: 319px), (max-height: 299px) {
+  body.allow-portrait > *:not(.too-small) { display: none !important; }
+  body.allow-portrait .too-small { display: grid; place-items: center; height: 100dvh; padding: 24px; text-align: center; font-size: 18px; }
 }
