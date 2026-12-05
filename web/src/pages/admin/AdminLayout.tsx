@@ -23,8 +23,8 @@ const SWEEP_MS = 520
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
- * Login 40:60 (Figma 6/12). Masuk: panel biru menyapu ke kanan menutup layar, lalu dashboard tampil.
- * Keluar (sweepIn): halaman login dibuka dengan panel biru penuh lalu menyapu ke kiri kembali ke 40%.
+ * Login 45:55 (Figma 6/12). Masuk: panel biru menyapu ke kanan menutup layar, lalu dashboard tampil.
+ * Keluar (sweepIn): halaman login dibuka dengan panel biru penuh lalu menyapu ke kiri kembali ke 45%.
  */
 function LoginPage({ onLoggedIn, error: initialError, sweepIn = false }: { onLoggedIn: (me: Me) => void; error: string | null; sweepIn?: boolean }) {
   const [username, setUsername] = useState('admin')
@@ -60,10 +60,10 @@ function LoginPage({ onLoggedIn, error: initialError, sweepIn = false }: { onLog
   return (
     <div className="relative min-h-screen overflow-hidden bg-surface">
       <aside
-        style={{ width: full ? '100%' : '40%', transition: `width ${SWEEP_MS}ms cubic-bezier(0.65, 0, 0.35, 1)` }}
+        style={{ width: full ? '100%' : '45%', transition: `width ${SWEEP_MS}ms cubic-bezier(0.65, 0, 0.35, 1)` }}
         className="absolute inset-y-0 left-0 z-20 hidden flex-col justify-center overflow-hidden bg-panel lg:flex"
       >
-        <div className="w-[min(40vw,640px)] px-[5.5vw]">
+        <div className="w-[min(45vw,720px)] px-[5.5vw]">
           <h1 className="font-display text-[36px] font-semibold leading-[1.1] xl:text-[44px] tracking-[-0.02em] text-white">
             ATC
             <br />
@@ -74,9 +74,10 @@ function LoginPage({ onLoggedIn, error: initialError, sweepIn = false }: { onLog
           </p>
         </div>
       </aside>
-      <main className="relative flex min-h-screen items-center overflow-hidden px-6 py-12 sm:px-14 lg:ml-[40%] lg:px-[6vw]">
-        <img src={towerUrl} alt="" className="pointer-events-none absolute -right-[7%] bottom-0 h-[72%] select-none" />
-        <form onSubmit={submit} className="relative w-full max-w-[440px] animate-enter">
+      <main className="relative flex min-h-screen items-center overflow-hidden px-6 py-12 sm:px-14 lg:ml-[45%] lg:px-[6vw]">
+        {/* Sisi kanan gambar dipotong 9% (ada potongan lingkaran di tepinya), lalu digeser agar tetap menempel tepi layar. */}
+        <img src={towerUrl} alt="" className="pointer-events-none absolute bottom-0 right-0 h-[72%] translate-x-[9.5%] select-none [clip-path:inset(0_9%_0_0)]" />
+        <form onSubmit={submit} className="relative w-full max-w-[600px] animate-enter">
           <p className="mb-2 font-display text-sm font-semibold text-muted lg:hidden">ATC Data Collection</p>
           <h2 className="font-display text-[36px] font-semibold leading-tight">Login</h2>
           <div className="mt-8 flex flex-col gap-5">
