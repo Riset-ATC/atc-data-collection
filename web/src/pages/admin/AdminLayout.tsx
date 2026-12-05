@@ -70,7 +70,7 @@ function LoginPage({ onLoggedIn, error: initialError, sweepIn = false }: { onLog
             Data Collection
           </h1>
           <p className="mt-6 text-lg leading-relaxed text-white">
-            Platform pengumpulan data multimodal untuk penelitian kelelahan dan beban kerja pada operator Air Traffic Controller (ATC).
+            Platform pengumpulan data multimodal untuk penelitian kelelahan Air Traffic Controller (ATC).
           </p>
         </div>
       </aside>
