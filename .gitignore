@@ -3,7 +3,7 @@
 .env.*
 !.env.example
 
-# --- Data riset: JANGAN pernah di-commit ---
+# --- Data riset ---
 var/
 ux-redesign/
 recordings/
@@ -15,6 +15,7 @@ ui-ux-researc/
 *.sqlite3
 *.sqlite3-*
 *.db
+catatan-redesign.txt
 
 # --- Python ---
 .venv/
