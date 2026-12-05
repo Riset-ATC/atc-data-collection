@@ -175,6 +175,8 @@
     renderedKey = key;
     // Saat mengisi, catatan kaki disembunyikan agar seluruh skala muat tanpa scroll.
     els.footNote.hidden = Boolean(cur && cur.status === 'IN_PROGRESS');
+    waitView = null;
+    availView = null;
     if (s.session.status === 'DRAFT') {
       screen(split([label('Sesi disiapkan'), title('Menunggu sesi dimulai')]));
     } else if (cur && cur.status === 'IN_PROGRESS') {
@@ -291,18 +293,55 @@
     }
     const left = Math.max(0, Date.parse(status.next_due_at_utc) - (Date.now() + offset));
     const period = status.session.period_ms || 15 * 60 * 1000;
-    const total = Math.ceil(left / 1000);
-    const hh = Math.floor(total / 3600);
-    const mm = Math.floor((total % 3600) / 60);
-    const ss = String(total % 60).padStart(2, '0');
-    const text = hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${String(mm).padStart(2, '0')}:${ss}`;
+    const text = clockText(left);
     if (waitView.timer.textContent !== text) {
       waitView.timer.textContent = text;
     }
     waitView.fill.style.width = `${Math.min(100, Math.max(0, 100 * (1 - left / period)))}%`;
   }
 
+  /** mm:dd (atau j:mm:dd bila ≥ 1 jam) untuk sisa waktu dalam ms. */
+  function clockText(ms) {
+    const total = Math.ceil(Math.max(0, ms) / 1000);
+    const hh = Math.floor(total / 3600);
+    const mm = Math.floor((total % 3600) / 60);
+    const ss = String(total % 60).padStart(2, '0');
+    return hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${String(mm).padStart(2, '0')}:${ss}`;
+  }
+
   // ---------- Tersedia / ditunda ----------
+  // Sisa waktu pengisian (6/12): kuesioner berkala yang belum dimulai menjadi MISSED saat slot berikutnya tiba
+  // atau sesi berakhir. Yang sudah dimulai tetap boleh diselesaikan. Bukan timer terlambat (itu di dashboard admin).
+  let availView = null; // { timer, deadline }
+
+  function fillDeadline(a) {
+    const period = status.session.period_ms || 15 * 60 * 1000;
+    let end = Date.parse(a.scheduled_at_utc) + period;
+    const planned = status.session.planned_end_at_utc;
+    if (planned) {
+      end = Math.min(end, Date.parse(planned));
+    }
+    return end;
+  }
+
+  function tickAvail() {
+    if (!availView) {
+      return;
+    }
+    const text = clockText(availView.deadline - (Date.now() + offset));
+    if (availView.timer.textContent !== text) {
+      availView.timer.textContent = text;
+    }
+  }
+
+  function remainBlock(a) {
+    const timer = h('div', { class: 'big' }, '');
+    availView = { timer, deadline: fillDeadline(a) };
+    tickAvail();
+    return h('div', { class: 'remain', role: 'timer', 'aria-label': 'Sisa waktu pengisian' },
+      h('p', { class: 'label' }, 'Sisa waktu pengisian'), timer);
+  }
+
   function renderAvailable(a) {
     const deferred = a.status === 'DEFERRED';
     const baseline = a.kind === 'BASELINE';
@@ -312,12 +351,12 @@
       api('POST', `/api/participant/assessments/${a.assessment_id}/defer`, { reason: 'tugas_operasional' })));
     if (deferred) {
       return split([label(dot('act'), `Ditunda pukul ${hm(a.deferred_at_utc)}`), title(kindLabel(a))],
-      [h('div', { class: 'stack' }, startBtn)]);
+      [baseline ? null : remainBlock(a), h('div', { class: 'stack' }, startBtn)]);
     }
     return split([label(dot('act'), baseline ? `${status.session.label} · tersedia sejak ${hm(a.scheduled_at_utc)}` : `Tersedia sejak ${hm(a.scheduled_at_utc)}`),
       title(baseline ? 'Kuesioner awal' : kindLabel(a)),
       text(baseline ? 'Mulai kapan saja Anda siap.' : 'Isi saat sempat, atau tunda bila sedang bertugas.')],
-    [h('div', { class: 'stack' }, startBtn, deferBtn)]);
+    [baseline ? null : remainBlock(a), h('div', { class: 'stack' }, startBtn, deferBtn)]);
   }
 
   // ---------- Mengisi: satu langkah per instrumen (SP-7; KSS lalu SP-7 bila KSS aktif), satu submit ----------
@@ -465,6 +504,7 @@
   setInterval(() => {
     els.clock.textContent = hm(new Date(Date.now() + offset).toISOString());
     tickWait();
+    tickAvail();
   }, 1000);
 
   document.addEventListener('visibilitychange', () => {

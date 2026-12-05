@@ -55,7 +55,16 @@
   const title = (t) => h('h1', { class: 'title' }, t);
   const text = (t, cls = '') => h('p', { class: `text ${cls}`.trim() }, t);
   const back = (href, t) => h('a', { class: 'back', href }, `← ${t}`);
-  const show = (...children) => main.replaceChildren(...children.filter((c) => c !== null && c !== undefined && c !== ''));
+  // Daftar yang menggulir diberi pudar di bawah selama masih ada isi di bawahnya (6/12): item terakhir yang
+  // terpotong di HP tidak terlihat seperti tampilan rusak.
+  const markMore = (list) => list.classList.toggle('more', list.scrollTop + list.clientHeight < list.scrollHeight - 2);
+  const show = (...children) => {
+    main.replaceChildren(...children.filter((c) => c !== null && c !== undefined && c !== ''));
+    for (const list of main.querySelectorAll('.list')) {
+      list.addEventListener('scroll', () => markMore(list), { passive: true });
+      requestAnimationFrame(() => markMore(list));
+    }
+  };
   const keep = (list) => list.filter((c) => c !== null && c !== undefined && c !== '');
   /** Layar landscape: kiri = konteks (label/judul/teks), kanan = aksi, daftar, atau panel. */
   const split = (left, right, cls = '') => h('div', { class: `split ${cls}`.trim() }, h('div', {}, ...keep(left)), ...keep(right));

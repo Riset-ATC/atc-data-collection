@@ -147,7 +147,7 @@ main { flex: 1; min-height: 0; padding: 20px 28px; display: flex; flex-direction
   .stack { gap: 8px; }
   .stack .btn { min-height: 52px; }
   .btn { min-height: 48px; padding: 0 18px; font-size: 15px; }
-  .foot-note { display: none; }
+  .foot-note { font-size: 13px; padding: 4px max(16px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 }
 /* Tablet besar: tinggi ≥ 700 px */
 @media (min-height: 700px) {

@@ -19,6 +19,7 @@
 
 /* Daftar shift / ATC: menggulir di dalam kolomnya, halaman tidak */
 .list { display: grid; gap: 8px; align-content: start; overflow: auto; max-height: 100%; padding: 2px; }
+.list.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 36px), transparent); mask-image: linear-gradient(#000 calc(100% - 36px), transparent); }
 .split > .list-col { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 10px 16px;
   border-radius: var(--r); background: var(--surface); color: var(--text); text-decoration: none; text-align: left; }
