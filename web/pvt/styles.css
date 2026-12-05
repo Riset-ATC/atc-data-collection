@@ -67,23 +67,36 @@ body.running main { padding: 12px; }
 .stim-hint { margin: 0; text-align: center; color: #a8b0ba; font-size: 16px; }
 
 @media (max-height: 479px) {
-  .back { font-size: 14px; }
-  .code-input, .code .btn { min-height: 52px; }
-  .code-input { font-size: 24px; }
-  .item { min-height: 52px; padding: 6px 12px; }
-  .item .nm { font-size: 15px; }
-  .item .st { font-size: 13px; }
-  .phase { padding: 10px 12px; gap: 6px; }
-  .phase h2 { font-size: 16px; }
-  .phase p { font-size: 13px; }
+  /* HP landscape (6/12, uji Redmi 12C): kolom dilebarkan dan huruf diperbesar. Lebar layar yang
+     berlebih dipakai untuk teks, supaya tinggi yang terbatas tetap cukup. */
+  .split > * { width: min(100%, 780px); }
+  .top .who b, .top .who span, .top .meta { font-size: 16px; }
+  .label { font-size: 15px; }
+  .title { font-size: 26px; }
+  .text { font-size: 17px; }
+  .btn { min-height: 52px; font-size: 17px; }
+  .back { font-size: 16px; }
+  .code-input, .code .btn { min-height: 56px; }
+  .code-input { font-size: 28px; }
+  .item { min-height: 56px; padding: 6px 14px; }
+  .item .nm { font-size: 18px; }
+  .item .st { font-size: 15px; }
+  .phase { padding: 8px 14px; gap: 4px; }
+  .phase .btn { min-height: 48px; }
+  .split { gap: 8px; }
+  .back { margin: 0; }
+  .phase h2 { font-size: 18px; }
+  .phase p { font-size: 15px; }
   .steps { gap: 6px; }
-  .steps li { font-size: 14px; }
+  .steps li { font-size: 17px; line-height: 1.35; grid-template-columns: 34px 1fr; }
   .facts div { padding: 6px 12px; }
-  .facts dd { font-size: 18px; }
-  .stim-hint { font-size: 13px; }
+  .facts dt { font-size: 14px; }
+  .facts dd { font-size: 22px; }
+  .stim-hint { font-size: 15px; }
   .stim-display { font-size: clamp(2.5rem, 18vh, 6rem); }
-  .remaining { font-size: 16px; }
+  .remaining { font-size: 18px; }
   .test-bar .btn.btn-small { min-height: 44px; }
+  .foot-note { font-size: 14px; }
 }
 @media (min-height: 700px) {
   .item { min-height: 76px; }
