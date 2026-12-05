@@ -338,8 +338,8 @@
     const timer = h('div', { class: 'big' }, '');
     availView = { timer, deadline: fillDeadline(a) };
     tickAvail();
-    return h('div', { class: 'remain', role: 'timer', 'aria-label': 'Sisa waktu pengisian' },
-      h('p', { class: 'label' }, 'Sisa waktu pengisian'), timer);
+    return h('div', { class: 'remain', role: 'timer', 'aria-label': 'Sisa waktu untuk mulai mengisi' },
+      h('p', { class: 'label' }, 'Sisa waktu untuk mulai mengisi'), timer);
   }
 
   function renderAvailable(a) {
@@ -350,11 +350,10 @@
     const deferBtn = deferred ? null : button('', 'Tunda karena tugas operasional', () => act(() =>
       api('POST', `/api/participant/assessments/${a.assessment_id}/defer`, { reason: 'tugas_operasional' })));
     if (deferred) {
-      return split([label(dot('act'), `Ditunda pukul ${hm(a.deferred_at_utc)}`), title(kindLabel(a))],
+      return split([title(kindLabel(a))],
       [baseline ? null : remainBlock(a), h('div', { class: 'stack' }, startBtn)]);
     }
-    return split([label(dot('act'), baseline ? `${status.session.label} · tersedia sejak ${hm(a.scheduled_at_utc)}` : `Tersedia sejak ${hm(a.scheduled_at_utc)}`),
-      title(baseline ? 'Kuesioner awal' : kindLabel(a)),
+    return split([title(baseline ? 'Kuesioner awal' : kindLabel(a)),
       text(baseline ? 'Mulai kapan saja Anda siap.' : 'Isi saat sempat, atau tunda bila sedang bertugas.')],
     [baseline ? null : remainBlock(a), h('div', { class: 'stack' }, startBtn, deferBtn)]);
   }
