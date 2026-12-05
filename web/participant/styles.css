@@ -1,6 +1,6 @@
 /* Tablet SP-7 — redesign 4/12 (port prototipe v4). Dasar & token di /shared/tokens.css.
    Landscape tanpa scroll: semua pilihan skala tampil dengan label lengkap, satu aksi utama per layar.
-   Layar menunggu (paling sering tampil) sengaja tenang: tanpa detik berjalan, tanpa animasi. */
+   Layar menunggu (paling sering tampil): hitung mundur, tanpa animasi. */
 
 /* ---- Pengingat: pita tipis di bawah bar atas, tidak menutupi isi ---- */
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: none;
@@ -11,8 +11,9 @@
 
 /* ---- Menunggu kuesioner berikutnya ---- */
 .split .wait { text-align: center; }
-.wait .big { color: var(--text); font-weight: 500; }
-.wait .soon { margin: 6px 0 0; font-size: 16px; color: var(--muted); }
+.wait .label { justify-content: center; }
+.wait .big { color: var(--text); }
+.wait .slot { margin: 10px 0 0; font-size: 20px; font-weight: 600; }
 .progress { margin: 16px 0 0; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .progress i { display: block; height: 100%; width: 0; background: var(--line-2); border-radius: 2px; }
 .rows { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 0; }
@@ -65,7 +66,7 @@
   .opt-text small { display: none; }
   .qfoot { margin: 0 -16px -8px; padding: 6px 16px; }
   .pick { font-size: 14px; }
-  .wait .soon { font-size: 14px; }
+  .wait .slot { font-size: 16px; margin-top: 6px; }
   .progress { margin-top: 10px; }
   .rows { margin-top: 10px; }
   .rows li { padding: 6px 0; font-size: 13px; }

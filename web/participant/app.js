@@ -12,7 +12,7 @@
  * CSP halaman ini melarang atribut style inline: lebar bar progres diatur lewat element.style (CSSOM).
  *
  * Redesign 4/12 (port prototipe v4, landscape tanpa scroll): layar status dua kolom (teks | aksi/panel), skala SP-7
- * sebagai grid 4×2 dengan label lengkap, bar aksi di bawah. Layar menunggu tanpa detik berjalan. Kalimat diperhalus.
+ * sebagai grid 4×2 dengan label lengkap, bar aksi di bawah. Layar menunggu memakai hitung mundur (6/12). Kalimat diperhalus.
  * API, polling, draf, idempotency, pengingat, getar, dan teks instrumen tetap sama.
  */
 (() => {
@@ -254,56 +254,50 @@
     return a.kind === 'BASELINE' ? 'Kuesioner awal (baseline)' : `Kuesioner berkala #${a.slot_index}`;
   }
 
-  // ---------- Menunggu: layar paling sering tampil, dibuat tenang ----------
-  // Tanpa angka detik berjalan dan tanpa animasi: jam kuesioner berikutnya (besar), sisa waktu dalam menit, bar progres tipis.
-  let waitView = null; // { soon, fill } diperbarui tiap detik (teks hanya berubah per menit)
+  // ---------- Menunggu: layar paling sering tampil ----------
+  // Revisi 6/12: hitung mundur kembali (ATC tidak sempat membaca jam lalu menghitung sendiri). Urutan dari atas:
+  // Kuesioner berikutnya → timer → Kuesioner berkala #N → bar waktu → Jawaban terakhir → Pengisian selanjutnya (jam).
+  let waitView = null; // { timer, fill } diperbarui tiap detik
 
   function renderIdle() {
     const next = status.next_due_at_utc;
-    const end = status.session.planned_end_at_utc;
-    let heading = 'Menunggu jadwal dari server';
-    if (next) {
-      heading = 'Silakan lanjutkan tugas Anda';
-    } else if (end && status.participant.schedule_anchor_at_utc) {
-      heading = 'Tidak ada kuesioner berkala lagi';
-    }
     waitView = null;
-    const left = [title(heading)];
     const rows = [];
     if (status.last_submitted_at_utc) {
       rows.push(h('li', {}, h('span', {}, 'Jawaban terakhir'), h('span', {}, h('b', {}, hm(status.last_submitted_at_utc)), ' · tersimpan')));
     }
-    if (end) {
-      rows.push(h('li', {}, h('span', {}, 'Rencana akhir sesi'), h('b', {}, hm(end))));
+    if (!next) {
+      const done = status.session.planned_end_at_utc && status.participant.schedule_anchor_at_utc;
+      return split([title(done ? 'Tidak ada kuesioner berkala lagi' : 'Menunggu jadwal dari server')],
+        rows.length ? [h('div', { class: 'panel wait' }, h('ul', { class: 'rows' }, ...rows))] : []);
     }
-    let right = [];
-    if (next) {
-      const soon = h('p', { class: 'soon' }, '');
-      const fill = h('i');
-      waitView = { soon, fill };
-      right = [h('div', { class: 'panel wait', role: 'timer', 'aria-label': `Kuesioner berikutnya pukul ${hm(next)}` },
-        h('p', { class: 'label' }, 'Kuesioner berikutnya'),
-        h('div', { class: 'big' }, hm(next)),
-        soon,
-        h('div', { class: 'progress', 'aria-hidden': 'true' }, fill),
-        rows.length ? h('ul', { class: 'rows' }, ...rows) : null)];
-      tickWait();
-    } else if (rows.length) {
-      right = [h('div', { class: 'panel wait' }, h('ul', { class: 'rows' }, ...rows))];
-    }
-    return split(left, right);
+    rows.push(h('li', {}, h('span', {}, 'Pengisian selanjutnya'), h('b', {}, hm(next))));
+    const timer = h('div', { class: 'big' }, '');
+    const fill = h('i');
+    waitView = { timer, fill };
+    const slot = status.next_slot_index;
+    tickWait();
+    return split([], [h('div', { class: 'panel wait', role: 'timer', 'aria-label': `Kuesioner berikutnya pukul ${hm(next)}` },
+      h('p', { class: 'label' }, 'Kuesioner berikutnya'),
+      timer,
+      slot ? h('p', { class: 'slot' }, `Kuesioner berkala #${slot}`) : null,
+      h('div', { class: 'progress', 'aria-hidden': 'true' }, fill),
+      h('ul', { class: 'rows' }, ...rows))]);
   }
 
   function tickWait() {
     if (!waitView || !status || !status.next_due_at_utc) {
       return;
     }
-    const left = Date.parse(status.next_due_at_utc) - (Date.now() + offset);
+    const left = Math.max(0, Date.parse(status.next_due_at_utc) - (Date.now() + offset));
     const period = status.session.period_ms || 15 * 60 * 1000;
-    const minutes = Math.ceil(left / 60000);
-    const soonText = left <= 60000 ? 'Kurang dari 1 menit lagi' : `Sekitar ${minutes} menit lagi`;
-    if (waitView.soon.textContent !== soonText) {
-      waitView.soon.textContent = soonText;
+    const total = Math.ceil(left / 1000);
+    const hh = Math.floor(total / 3600);
+    const mm = Math.floor((total % 3600) / 60);
+    const ss = String(total % 60).padStart(2, '0');
+    const text = hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${String(mm).padStart(2, '0')}:${ss}`;
+    if (waitView.timer.textContent !== text) {
+      waitView.timer.textContent = text;
     }
     waitView.fill.style.width = `${Math.min(100, Math.max(0, 100 * (1 - left / period)))}%`;
   }

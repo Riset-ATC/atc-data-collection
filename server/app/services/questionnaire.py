@@ -654,6 +654,8 @@ def participant_status(db: Session, ctx: Ctx, now: datetime) -> dict:
             "reminder_due_at_utc": iso(reminder.reminder_due_at),
         },
         "next_due_at_utc": iso(nxt),
+        # Nomor kuesioner berkala berikutnya, untuk judul layar menunggu (6/12).
+        "next_slot_index": None if nxt is None else round((nxt - ctx.state.schedule_anchor_at) / ms(p.period_ms)),
         "last_submitted_at_utc": iso(last_submitted.submitted_at) if last_submitted else None,
     }
 

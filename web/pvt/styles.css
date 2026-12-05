@@ -37,7 +37,7 @@
 
 /* Instruksi */
 .steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-.steps li { display: grid; grid-template-columns: 30px 1fr; gap: 8px; font-size: 16px; line-height: 1.4; }
+.steps li { display: grid; grid-template-columns: 30px 1fr; gap: 8px; font-size: 16px; line-height: 1.4; text-align: justify; hyphens: auto; }
 .steps b { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Hasil simulasi */

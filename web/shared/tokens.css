@@ -78,19 +78,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dot.bad { background: var(--bad); border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); width: 10px; height: 9px; }
 
 /* ---- Bar atas: siapa & status ---- */
-.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 24px;
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px max(24px, env(safe-area-inset-right)) 10px max(24px, env(safe-area-inset-left));
   background: var(--chrome); flex: none; }
 .top .who { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.top .who b { font-size: 17px; font-weight: 600; white-space: nowrap; }
-.top .who span { color: var(--muted); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.top .meta { display: flex; align-items: center; gap: 18px; color: var(--muted); font-size: 15px; white-space: nowrap; }
+.top .who b { font-size: 19px; font-weight: 600; white-space: nowrap; }
+.top .who span { color: var(--muted); font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .meta { display: flex; align-items: center; gap: 18px; color: var(--muted); font-size: 17px; white-space: nowrap; }
 .conn { display: inline-flex; align-items: center; gap: 6px; }
 .conn .dot { background: var(--ok); }
 .conn.off { color: var(--bad); font-weight: 600; }
 .conn.off .dot { background: var(--bad); border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); width: 10px; height: 9px; }
 .conn.idle .dot { background: var(--line-2); }
-.clock { font-size: 17px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-.testmode { color: var(--warn-text); font-weight: 600; font-size: 14px; }
+.clock { font-size: 19px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.testmode { color: var(--warn-text); font-weight: 600; font-size: 16px; }
 
 /* ---- Isi: satu kolom di tengah (revisi 5/12) ---- */
 main { flex: 1; min-height: 0; padding: 20px 28px; display: flex; flex-direction: column; gap: 12px; }
@@ -123,7 +124,8 @@ main { flex: 1; min-height: 0; padding: 20px 28px; display: flex; flex-direction
 .note.bad { color: var(--bad); font-weight: 600; }
 
 /* ---- Bawah: catatan kecil ---- */
-.foot-note { flex: none; padding: 6px 28px 10px; font-size: 13px; color: var(--muted); }
+.foot-note { flex: none; padding: 8px max(28px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
+  font-size: 16px; line-height: 1.4; color: var(--muted); }
 .foot-note p { margin: 0; }
 
 /* ---- HP landscape: tinggi pendek (< 480 px) ---- */
@@ -150,6 +152,9 @@ main { flex: 1; min-height: 0; padding: 20px 28px; display: flex; flex-direction
 /* Tablet besar: tinggi ≥ 700 px */
 @media (min-height: 700px) {
   main { padding: 28px 40px; }
+  .top .who b, .clock { font-size: 21px; }
+  .top .who span, .top .meta { font-size: 18px; }
+  .foot-note { font-size: 18px; padding-top: 10px; }
   .title { font-size: 38px; }
   .text { font-size: 20px; }
   .big { font-size: 72px; }
