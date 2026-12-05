@@ -64,37 +64,37 @@ function LoginPage({ onLoggedIn, error: initialError, sweepIn = false }: { onLog
         className="absolute inset-y-0 left-0 z-20 hidden flex-col justify-center overflow-hidden bg-panel lg:flex"
       >
         <div className="w-[min(40vw,640px)] px-[5.5vw]">
-          <h1 className="font-display text-[52px] font-semibold leading-[1.1] tracking-[-0.02em] text-white">
+          <h1 className="font-display text-[36px] font-semibold leading-[1.1] xl:text-[44px] tracking-[-0.02em] text-white">
             ATC
             <br />
             Data Collection
           </h1>
-          <p className="mt-8 text-[22px] leading-[1.3] text-white">
+          <p className="mt-6 text-lg leading-relaxed text-white">
             Platform pengumpulan data multimodal untuk penelitian kelelahan dan beban kerja pada operator Air Traffic Controller (ATC).
           </p>
         </div>
       </aside>
       <main className="relative flex min-h-screen items-center overflow-hidden px-6 py-12 sm:px-14 lg:ml-[40%] lg:px-[6vw]">
         <img src={towerUrl} alt="" className="pointer-events-none absolute -right-[7%] bottom-0 h-[72%] select-none" />
-        <form onSubmit={submit} className="relative w-full max-w-[620px] animate-enter">
+        <form onSubmit={submit} className="relative w-full max-w-[440px] animate-enter">
           <p className="mb-2 font-display text-sm font-semibold text-muted lg:hidden">ATC Data Collection</p>
-          <h2 className="font-display text-[56px] font-semibold leading-tight">Login</h2>
-          <div className="mt-12 flex flex-col gap-6">
-            <label className="flex flex-col gap-3 text-xl font-semibold">
+          <h2 className="font-display text-[36px] font-semibold leading-tight">Login</h2>
+          <div className="mt-8 flex flex-col gap-5">
+            <label className="flex flex-col gap-2 text-[15px] font-semibold">
               Username
               <input
-                className="h-[60px] rounded-[var(--radius-control)] border border-ink bg-surface px-4 text-lg font-normal"
+                className="h-12 rounded-[var(--radius-control)] border border-line-strong bg-surface px-4 text-base font-normal"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoComplete="username"
                 required
               />
             </label>
-            <label className="flex flex-col gap-3 text-xl font-semibold">
+            <label className="flex flex-col gap-2 text-[15px] font-semibold">
               Password
               <span className="relative">
                 <input
-                  className="h-[60px] w-full rounded-[var(--radius-control)] border border-ink bg-surface px-4 pr-14 text-lg font-normal"
+                  className="h-12 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-4 pr-12 text-base font-normal"
                   type={show ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -105,15 +105,15 @@ function LoginPage({ onLoggedIn, error: initialError, sweepIn = false }: { onLog
                   type="button"
                   onClick={() => setShow(!show)}
                   aria-label={show ? 'Sembunyikan password' : 'Tampilkan password'}
-                  className="absolute right-2 top-2 grid size-11 place-items-center rounded-[6px] text-ink hover:bg-sunken"
+                  className="absolute right-1 top-1 grid size-10 place-items-center rounded-[6px] text-ink hover:bg-sunken"
                 >
-                  {show ? <Eye size={22} strokeWidth={1.75} /> : <EyeOff size={22} strokeWidth={1.75} />}
+                  {show ? <Eye size={20} strokeWidth={1.75} /> : <EyeOff size={20} strokeWidth={1.75} />}
                 </button>
               </span>
             </label>
           </div>
           {error && <p role="alert" className="mt-4 text-sm font-medium text-bad">{error}</p>}
-          <Button type="submit" variant="primary" size="lg" className="mt-14 h-[60px] w-full text-xl" disabled={busy}>
+          <Button type="submit" variant="primary" size="lg" className="mt-8 h-12 w-full text-base" disabled={busy}>
             {busy ? 'Memproses…' : 'Login'}
           </Button>
         </form>
