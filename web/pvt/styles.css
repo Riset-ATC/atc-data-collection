@@ -4,8 +4,13 @@
    tinggi minimum 360 px dihapus agar area stimulus muat di HP landscape (mengisi sisa layar). Saat tes berjalan
    halaman tetap gelap (body.running) supaya tidak ada perubahan terang-gelap di sekitar stimulus. */
 
-.back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 0 4px;
-  color: var(--accent); font-weight: 600; font-size: 15px; text-decoration: none; }
+.back { align-self: flex-start; display: flex; width: fit-content; margin: 0 auto 8px 0; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 16px 0 10px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--surface-2);
+  color: var(--text); font-weight: 600; font-size: 15px; text-decoration: none; }
+.back .chev { width: 20px; height: 20px; }
+/* Ikon chevron (6/12): garis 2 px, ujung bulat, warna teks sekunder */
+.chev { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.item .chev { color: var(--muted); }
 .err { margin: 10px 0 0; color: var(--bad); font-weight: 600; min-height: 1.4em; }
 .empty { margin: 0; font-size: 17px; color: var(--warn-text); font-weight: 600; }
 .split-top { align-items: start; }
@@ -23,11 +28,7 @@
 .split > .list-col { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 10px 16px;
   border-radius: var(--r); background: var(--surface); color: var(--text); text-decoration: none; text-align: left; }
-.item.live { border-left: 4px solid var(--ok); }
 .item .nm { font-size: 17px; font-weight: 600; word-break: break-word; }
-.item .st { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 14px; margin-top: 2px; }
-.item .st span { display: inline-flex; align-items: center; gap: 6px; }
-.item .go { color: var(--muted); font-size: 20px; }
 
 /* Fase PRE/POST */
 .phases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -80,11 +81,10 @@ body.running main { padding: 12px; }
   .code-input { font-size: 28px; }
   .item { min-height: 56px; padding: 6px 14px; }
   .item .nm { font-size: 18px; }
-  .item .st { font-size: 15px; }
   .phase { padding: 8px 14px; gap: 4px; }
   .phase .btn { min-height: 48px; }
   .split { gap: 8px; }
-  .back { margin: 0; }
+  .back { margin: 0 auto 0 0; }
   .phase h2 { font-size: 18px; }
   .phase p { font-size: 15px; }
   .steps { gap: 6px; }
@@ -123,7 +123,6 @@ body.running main { padding: 12px; }
   .code-input { font-size: 28px; }
   .item { min-height: 64px; }
   .item .nm { font-size: 18px; }
-  .item .st { font-size: 15px; }
   .phases { grid-template-columns: 1fr; }
   .phase { padding: 14px 16px; }
   .phase h2 { font-size: 18px; }
