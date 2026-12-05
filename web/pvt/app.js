@@ -15,7 +15,7 @@
  * Redesign 4/12 (port prototipe v4): layar dua kolom landscape (teks | aksi/daftar), daftar menggulir di dalam kolomnya.
  */
 (() => {
-  const { h, randomKey } = window.Q;
+  const { h, wib, randomKey } = window.Q;
   const TOKEN_KEY = 'q.pvt.device';
   const PENDING_KEY = 'q.pvt.pending';
   const main = document.getElementById('main');
@@ -160,6 +160,9 @@
   // =====================================================================
   const shiftHash = (id) => `#/shift/${encodeURIComponent(id)}`;
 
+  const SHIFT_STATUS = { PLANNED: 'Belum dimulai', ACTIVE: 'Sedang berjalan', CLOSED: 'Sudah selesai' };
+  const SHIFT_DOT = { PLANNED: 'act', ACTIVE: '', CLOSED: 'off' };
+
   async function pageShifts() {
     const [{ shifts }, left] = await Promise.all([api('GET', '/api/pvt/shifts'), flushPending()]);
     setConn(true);
@@ -170,7 +173,10 @@
     [h('div', { class: 'list-col' }, shifts.length === 0
       ? h('p', { class: 'empty' }, 'Belum ada shift yang terdaftar.')
       : h('div', { class: 'list' }, ...shifts.map((s) => h('a', { class: 'item', href: shiftHash(s.shift_id) },
-        h('div', { class: 'nm' }, s.label), chevron('right')))))]));
+        h('div', {}, h('div', { class: 'nm' }, s.label),
+          h('div', { class: 'st' }, dot(SHIFT_DOT[s.status] || ''), SHIFT_STATUS[s.status] || s.status,
+            s.scheduled_start_at_utc ? ` · ${wib(s.scheduled_start_at_utc, true)}` : '')),
+        chevron('right')))))]));
   }
 
   // =====================================================================
@@ -180,7 +186,7 @@
     const { shift, subjects } = await api('GET', `/api/pvt/shifts/${encodeURIComponent(shiftId)}/subjects`);
     setConn(true);
     setTitle(shift.label);
-    show(split([back('#/', 'Daftar shift'), title('Pilih Partisipan')],
+    show(back('#/', 'Daftar shift'), split([title('Pilih Partisipan')],
     [h('div', { class: 'list-col' }, subjects.length === 0
       ? h('p', { class: 'empty' }, shift.status === 'PLANNED'
         ? 'Belum ada ATC yang terdaftar untuk shift ini. Peneliti perlu menyiapkan shift terlebih dahulu.'
@@ -209,7 +215,7 @@
         h('button', { class: `btn ${info.available ? 'btn-primary' : ''}`, type: 'button', disabled: !info.available,
           onclick: () => instructions(ov, phase) }, PHASE_TEXT[phase].button));
     };
-    show(split([back(shiftHash(ov.shift.shift_id), 'Daftar ATC'),
+    show(back(shiftHash(ov.shift.shift_id), 'Daftar ATC'), split([
       title(ov.subject.display_name)],
     [h('div', { class: 'phases' }, phaseCard('PRE'), phaseCard('POST'))]));
   }
@@ -335,7 +341,7 @@
   // =====================================================================
   function pageSimulation() {
     setTitle('Simulasi');
-    show(split([back('#/', 'Kembali'), title('Simulasi PVT'),
+    show(back('#/', 'Kembali'), split([title('Simulasi PVT'),
       text('Tekan kotak secepat mungkin saat angka muncul.')],
     [stack(h('button', { class: 'btn btn-primary', type: 'button', onclick: runSimulation }, 'Mulai simulasi'))]));
   }
