@@ -219,7 +219,9 @@
         h('li', {}, h('b', {}, '02'), 'Sebuah angka akan muncul di kotak pada waktu acak. Tekan kotak (atau Spasi) SECEPAT mungkin begitu angka muncul.'),
         h('li', {}, h('b', {}, '03'), 'Jangan menekan sebelum angka muncul. Jangan berpindah aplikasi selama tes.')),
       h('div', { class: 'btn-row' },
-        h('a', { class: 'btn', href: `${shiftHash(ov.shift.shift_id)}/peserta/${encodeURIComponent(ov.subject.subject_id)}` }, 'Batal'),
+        // Tombol, bukan tautan: layar instruksi memakai alamat yang sama dengan halaman fase, jadi tautan ke
+        // alamat itu tidak memicu apa pun (bug 6/12). Kembali = muat ulang halaman fase.
+        h('button', { class: 'btn', type: 'button', onclick: () => void route() }, 'Batal'),
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => runReal(ov, phase) }, 'Mulai tes')))]));
   }
 
@@ -279,7 +281,9 @@
       return await window.PVTEngine.run(main, protocol, durationS);
     } finally {
       document.body.classList.remove('running');
-      await releaseScreen();
+      // Tidak ditunggu: di sebagian HP Android janji exitFullscreen/unlock tidak pernah selesai, sehingga
+      // layar hasil (mis. setelah "Batalkan tes") tidak muncul. Hasil ditampilkan dulu, layar dilepas di belakang.
+      void releaseScreen();
     }
   }
 
