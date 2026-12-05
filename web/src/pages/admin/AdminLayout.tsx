@@ -1,7 +1,6 @@
 import { Activity, ClipboardList, Eye, EyeOff, LogOut, Menu, Server, Users, Video, CalendarClock } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
-import planeUrl from '../../components/icon/plane.png'
 import towerUrl from '../../components/icon/tower.png'
 import { Button, cx } from '../../components/ui'
 import { ApiError, apiGet, apiPost, type Me, type Shift, type StationStatus, type SystemStatus, type UiConfig } from '../../lib/api'
@@ -20,13 +19,27 @@ const SIDEBAR_KEY = 'atc.sidebar.open'
 
 // ---- Login ------------------------------------------------------------------------
 
-function LoginPage({ onLoggedIn, error: initialError }: { onLoggedIn: (me: Me) => void; error: string | null }) {
+const SWEEP_MS = 520
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * Login 40:60 (Figma 6/12). Masuk: panel biru menyapu ke kanan menutup layar, lalu dashboard tampil.
+ * Keluar (sweepIn): halaman login dibuka dengan panel biru penuh lalu menyapu ke kiri kembali ke 40%.
+ */
+function LoginPage({ onLoggedIn, error: initialError, sweepIn = false }: { onLoggedIn: (me: Me) => void; error: string | null; sweepIn?: boolean }) {
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(initialError)
   const [busy, setBusy] = useState(false)
-  const [leaving, setLeaving] = useState(false)
+  const [full, setFull] = useState(sweepIn && !reducedMotion())
+
+  useEffect(() => {
+    if (!full || busy) return
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setFull(false)))
+    return () => cancelAnimationFrame(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -34,9 +47,10 @@ function LoginPage({ onLoggedIn, error: initialError }: { onLoggedIn: (me: Me) =
     setError(null)
     try {
       const me = await apiPost<Me>('/api/auth/login', { username, password })
-      // Animasi singkat: halaman login memudar, lalu dashboard masuk (prefers-reduced-motion dihormati).
-      setLeaving(true)
-      setTimeout(() => onLoggedIn(me), 180)
+      const wide = window.matchMedia('(min-width: 1024px)').matches
+      if (reducedMotion() || !wide) return onLoggedIn(me)
+      setFull(true)
+      setTimeout(() => onLoggedIn(me), SWEEP_MS)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setBusy(false)
@@ -44,40 +58,43 @@ function LoginPage({ onLoggedIn, error: initialError }: { onLoggedIn: (me: Me) =
   }
 
   return (
-    <div className={cx('grid min-h-screen overflow-hidden bg-surface lg:grid-cols-2', leaving && 'opacity-0 transition-opacity duration-200')}>
-      {/* Panel kiri peach; pesawat sengaja menyeberangi batas kolom (Figma). */}
-      <aside className="relative z-10 hidden flex-col justify-center bg-peach px-14 pb-[14vh] pt-[30vh] lg:flex">
-        <img src={planeUrl} alt="" className="pointer-events-none absolute -right-[22%] top-0 w-[78%] max-w-[620px] select-none" />
-        <h1 className="font-display text-[48px] font-semibold leading-[1.08] tracking-[-0.02em] text-ink">
-          ATC
-          <br />
-          Data Collection
-        </h1>
-        <p className="mt-6 max-w-[36ch] text-lg leading-relaxed text-ink">
-          Platform pengumpulan data multimodal untuk penelitian kelelahan dan beban kerja pada operator Air Traffic Controller (ATC).
-        </p>
+    <div className="relative min-h-screen overflow-hidden bg-surface">
+      <aside
+        style={{ width: full ? '100%' : '40%', transition: `width ${SWEEP_MS}ms cubic-bezier(0.65, 0, 0.35, 1)` }}
+        className="absolute inset-y-0 left-0 z-20 hidden flex-col justify-center overflow-hidden bg-panel lg:flex"
+      >
+        <div className="w-[min(40vw,640px)] px-[5.5vw]">
+          <h1 className="font-display text-[52px] font-semibold leading-[1.1] tracking-[-0.02em] text-white">
+            ATC
+            <br />
+            Data Collection
+          </h1>
+          <p className="mt-8 text-[22px] leading-[1.3] text-white">
+            Platform pengumpulan data multimodal untuk penelitian kelelahan dan beban kerja pada operator Air Traffic Controller (ATC).
+          </p>
+        </div>
       </aside>
-      <main className="relative flex items-center overflow-hidden px-6 py-12 sm:px-14 xl:px-20">
-        <img src={towerUrl} alt="" className="pointer-events-none absolute -right-[6%] bottom-0 h-[66%] max-h-[640px] select-none" />
-        <form onSubmit={submit} className="relative w-full max-w-[440px] animate-enter">
+      <main className="relative flex min-h-screen items-center overflow-hidden px-6 py-12 sm:px-14 lg:ml-[40%] lg:px-[6vw]">
+        <img src={towerUrl} alt="" className="pointer-events-none absolute -right-[7%] bottom-0 h-[72%] select-none" />
+        <form onSubmit={submit} className="relative w-full max-w-[620px] animate-enter">
           <p className="mb-2 font-display text-sm font-semibold text-muted lg:hidden">ATC Data Collection</p>
-          <h2 className="font-display text-[40px] font-semibold leading-tight">Login</h2>
-          <div className="mt-8 flex flex-col gap-5">
-            <label className="flex flex-col gap-2 text-[15px] font-semibold">
+          <h2 className="font-display text-[56px] font-semibold leading-tight">Login</h2>
+          <div className="mt-12 flex flex-col gap-6">
+            <label className="flex flex-col gap-3 text-xl font-semibold">
               Username
               <input
-                className="h-12 rounded-[var(--radius-control)] border border-line-strong bg-surface px-4 text-base font-normal"
+                className="h-[60px] rounded-[var(--radius-control)] border border-ink bg-surface px-4 text-lg font-normal"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoComplete="username"
                 required
               />
             </label>
-            <label className="flex flex-col gap-2 text-[15px] font-semibold">
+            <label className="flex flex-col gap-3 text-xl font-semibold">
               Password
               <span className="relative">
                 <input
-                  className="h-12 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-4 pr-12 text-base font-normal"
+                  className="h-[60px] w-full rounded-[var(--radius-control)] border border-ink bg-surface px-4 pr-14 text-lg font-normal"
                   type={show ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -88,15 +105,15 @@ function LoginPage({ onLoggedIn, error: initialError }: { onLoggedIn: (me: Me) =
                   type="button"
                   onClick={() => setShow(!show)}
                   aria-label={show ? 'Sembunyikan password' : 'Tampilkan password'}
-                  className="absolute right-1 top-1 grid size-10 place-items-center rounded-[6px] text-muted hover:bg-sunken"
+                  className="absolute right-2 top-2 grid size-11 place-items-center rounded-[6px] text-ink hover:bg-sunken"
                 >
-                  {show ? <EyeOff size={20} strokeWidth={1.75} /> : <Eye size={20} strokeWidth={1.75} />}
+                  {show ? <Eye size={22} strokeWidth={1.75} /> : <EyeOff size={22} strokeWidth={1.75} />}
                 </button>
               </span>
             </label>
           </div>
           {error && <p role="alert" className="mt-4 text-sm font-medium text-bad">{error}</p>}
-          <Button type="submit" variant="primary" size="lg" className="mt-8 w-full text-[17px]" disabled={busy}>
+          <Button type="submit" variant="primary" size="lg" className="mt-14 h-[60px] w-full text-xl" disabled={busy}>
             {busy ? 'Memproses…' : 'Login'}
           </Button>
         </form>
@@ -298,15 +315,18 @@ export default function AdminLayout() {
     setOpen(!open)
   }
 
+  const [loggedOut, setLoggedOut] = useState(false)
+
   async function logout() {
     await apiPost('/api/auth/logout')
+    setLoggedOut(true)
     setMe(null)
   }
 
   if (!checked || !uiConfig) {
     return <p className="p-8 text-muted">{error ? `Tidak dapat terhubung ke server: ${error}` : 'Memuat…'}</p>
   }
-  if (!me) return <LoginPage onLoggedIn={setMe} error={error} />
+  if (!me) return <LoginPage onLoggedIn={setMe} error={error} sweepIn={loggedOut} />
 
   const context: AdminContext = { me, uiConfig }
   return (
