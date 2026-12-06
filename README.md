@@ -21,10 +21,9 @@ Dokumen:
 
 | Dokumen | Isi |
 |---|---|
-| [`docs/arsitektur_video_collection.md`](docs/arsitektur_video_collection.md) | Komponen, lifecycle shift, rekaman, waktu, data |
+| [`docs/arsitektur_data_collection.md`](docs/arsitektur_data_collection.md) | Komponen, lifecycle shift, rekaman, waktu, data |
 | [`docs/arsitektur_kuesioner.md`](docs/arsitektur_kuesioner.md) | Aturan jadwal SP-7/KSS, PVT, ekspor |
 | [`docs/deploy_fedora.md`](docs/deploy_fedora.md) | Pemasangan dan update di server |
-| [`docs/panduan_uji_coba_tailscale.md`](docs/panduan_uji_coba_tailscale.md) | Mencoba sistem di server lewat Tailscale |
 | [`docs/testing_checklist_video_collection.md`](docs/testing_checklist_video_collection.md) | Checklist pengujian sebelum pengambilan data |
 
 ## Prasyarat
