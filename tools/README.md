@@ -4,7 +4,6 @@
 |---|---|
 | `fetch_mediamtx.py` | Unduh MediaMTX v1.21.3 ke `bin/` dan cek SHA-256 |
 | `ux/screens.mjs` | Screenshot semua layar admin, tablet, dan PVT dengan cek tanpa-scroll dan target sentuh |
-| `ux/proto-shots.mjs` | Screenshot prototipe UI di `docs/ux-redesign/prototipe/` (folder lokal, tidak di git) |
 | `uji_lapangan/` | Uji rekaman sungguhan di server: FPS, CPU, suhu, RAM, disk, USB, audio |
 
 ## Uji lapangan

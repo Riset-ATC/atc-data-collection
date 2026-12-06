@@ -141,10 +141,10 @@ def main() -> None:
             wall = dt / HZ / NCPU if dt else 1
             busy = 100 * (dt - (idle - prev_idle)) / dt if dt else 0.0
             mhz = [float(x.split(":")[1]) for x in open("/proc/cpuinfo") if x.startswith("cpu MHz")]
-            temp = int(TEMP.read_text()) / 1000 if TEMP else ""
+            temp_c = int(TEMP.read_text()) / 1000 if TEMP else ""
             m = meminfo()
             paths = mediamtx()
-            row = [datetime.now().isoformat(timespec="seconds"), f"{busy:.1f}", temp, f"{sum(mhz) / max(len(mhz), 1):.0f}"]
+            row = [datetime.now().isoformat(timespec="seconds"), f"{busy:.1f}", temp_c, f"{sum(mhz) / max(len(mhz), 1):.0f}"]
             for g in GROUPS:  # % satu core (100 = satu thread penuh)
                 d = ticks[g] - prev_ticks.get(g, 0)
                 row.append(f"{100 * d / HZ / wall:.1f}" if count[g] and d >= 0 else "")

@@ -3,15 +3,8 @@
 # Dipanggil MediaMTX (runOnInit): atc-camera.sh <path kamera> <port RTSP>
 # `meja1` = kamera wajah (dengan mic), `meja1_atas` = kamera atas (tanpa audio).
 #
-# Perangkat dipilih di dashboard (/var/lib/atc/camera-devices.env) atau diisi di /etc/atc/cameras.env:
-#   ATC_CAM_<PATH>          perangkat stabil, mis. ATC_CAM_MEJA1 / ATC_CAM_MEJA1_ATAS=/dev/v4l/by-path/...-video-index0
-#   ATC_CAM_INPUT_FORMAT    format dari kamera (default mjpeg)
-#   ATC_CAM_CAPTURE_SIZE    mode yang diminta dari kamera (default 1280x720)
-#   ATC_CAM_OUTPUT_SIZE     ukuran akhir; bila beda dari capture, di-scale (default = capture)
-#   ATC_CAM_FRAMERATE       default 30
-#   ATC_CAM_BITRATE         default 4000k
-#   ATC_CAM_AUDIO           auto (default) = mic bawaan kamera ikut terekam bila ada; off = video saja
-#   ATC_CAM_AUDIO_BITRATE   default 64k (Opus mono 48 kHz)
+# Perangkat dari dashboard (/var/lib/atc/camera-devices.env) atau /etc/atc/cameras.env.
+# Variabel ATC_CAM_* dan nilai bawaannya: deploy/cameras.env.example.
 #
 # Mic dicari dari perangkat USB yang sama dengan kamera. Opus karena WebRTC hanya menerima Opus.
 # Bila mic tidak bisa dibuka, kamera tetap merekam video saja.

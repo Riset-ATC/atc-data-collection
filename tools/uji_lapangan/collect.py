@@ -81,7 +81,7 @@ with open(OUT / "fps_per_detik.csv", "w", newline="") as ffps, open(OUT / "audio
         print(f"[{i}/{len(files)}] {rel}", flush=True)
         kinds = streams(f)
         pts = video_pts(f)
-        item = {"file": rel, "size_bytes": f.stat().st_size, "streams": kinds, "frames": len(pts)}
+        entry = {"file": rel, "size_bytes": f.stat().st_size, "streams": kinds, "frames": len(pts)}
         if len(pts) > 1:
             dur = pts[-1] - pts[0]
             gaps = [b - a for a, b in zip(pts, pts[1:])]
@@ -89,7 +89,7 @@ with open(OUT / "fps_per_detik.csv", "w", newline="") as ffps, open(OUT / "audio
             for s in range(int(dur) + 1):
                 wf.writerow([rel, s, per_sec.get(s, 0)])
             full = [per_sec.get(s, 0) for s in range(int(dur))]  # detik terakhir biasanya terpotong
-            item |= {
+            entry |= {
                 "duration_s": round(dur, 3),
                 "fps_avg": round((len(pts) - 1) / dur, 3) if dur else None,
                 "fps_min_1s": min(full) if full else None,
@@ -98,17 +98,17 @@ with open(OUT / "fps_per_detik.csv", "w", newline="") as ffps, open(OUT / "audio
                 "gaps_over_100ms": sum(1 for g in gaps if g > 0.1),
             }
         if "audio" in kinds:
-            item["audio"] = audio_level(f)
+            entry["audio"] = audio_level(f)
             rms = audio_per_second(f)
             for s, v in enumerate(rms):
                 wa.writerow([rel, s, "" if v is None else round(v, 2)])
             real = [v for v in rms if v is not None]
-            item["audio"] |= {
+            entry["audio"] |= {
                 "seconds": len(rms),
                 "rms_median_db": sorted(real)[len(real) // 2] if real else None,
                 "seconds_above_-50db_pct": round(100 * sum(1 for v in real if v > -50) / len(rms), 2) if rms else None,
                 "spectrogram": spectrogram(f, rel),
             }
-        summary.append(item)
+        summary.append(entry)
 (OUT / "files.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
 print(f"selesai: {len(files)} file")

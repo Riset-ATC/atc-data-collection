@@ -56,16 +56,16 @@ def expected_sha256(name: str) -> str:
     sys.exit(f"Checksum untuk {name} tidak ditemukan di checksums.sha256")
 
 
-def extract_binary(name: str, data: bytes, dest: Path) -> Path:
+def extract_binary(name: str, archive: bytes, dest: Path) -> Path:
     binary = "mediamtx.exe" if name.endswith(".zip") else "mediamtx"
     dest.mkdir(parents=True, exist_ok=True)
     target = dest / binary
     if name.endswith(".zip"):
-        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        with zipfile.ZipFile(io.BytesIO(archive)) as zf:
             with zf.open(binary) as src, open(target, "wb") as out:
                 shutil.copyfileobj(src, out)
     else:
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tf:
             member = tf.getmember(binary)
             src = tf.extractfile(member)
             assert src is not None
@@ -87,14 +87,14 @@ def main() -> None:
         return
 
     print(f"Mengunduh {name} ...")
-    data = download(f"{BASE_URL}/{name}")
-    digest = hashlib.sha256(data).hexdigest()
+    archive = download(f"{BASE_URL}/{name}")
+    digest = hashlib.sha256(archive).hexdigest()
     expected = expected_sha256(name)
     if digest != expected:
         sys.exit(f"SHA-256 TIDAK cocok!\n  diharapkan: {expected}\n  didapat:    {digest}")
     print(f"SHA-256 cocok: {digest}")
 
-    target = extract_binary(name, data, DEST_DIR)
+    target = extract_binary(name, archive, DEST_DIR)
     print(f"Tersimpan: {target}")
 
 
