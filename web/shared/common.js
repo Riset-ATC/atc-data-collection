@@ -5,9 +5,6 @@ window.Q = (() => {
   const wibTime = new Intl.DateTimeFormat('id-ID', {
     timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
   });
-  const wibDateTime = new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
-  });
 
   function h(tag, attrs, ...children) {
     const el = document.createElement(tag);
@@ -35,19 +32,8 @@ window.Q = (() => {
   }
 
   /** Format WIB untuk tampilan. Data tetap UTC di server. */
-  function wib(isoString, withDate = false) {
-    if (!isoString) {
-      return '—';
-    }
-    return `${(withDate ? wibDateTime : wibTime).format(new Date(isoString))} WIB`;
-  }
-
-  function duration(ms) {
-    const sign = ms < 0 ? '-' : '';
-    const total = Math.floor(Math.abs(ms) / 1000);
-    const m = Math.floor(total / 60);
-    const s = total % 60;
-    return `${sign}${m}:${String(s).padStart(2, '0')}`;
+  function wib(isoString) {
+    return isoString ? `${wibTime.format(new Date(isoString))} WIB` : '—';
   }
 
   /** Selisih jam server − jam perangkat, hanya untuk countdown visual. */
@@ -61,11 +47,5 @@ window.Q = (() => {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   }
 
-  /** TABLET-3 → "Tablet 3"; kode lain ditampilkan apa adanya. */
-  function slotLabel(code) {
-    const m = /^TABLET-([0-9]+)$/.exec(String(code));
-    return m ? `Tablet ${m[1]}` : String(code);
-  }
-
-  return { h, wib, duration, serverOffset, randomKey, slotLabel };
+  return { h, wib, serverOffset, randomKey };
 })();

@@ -1,28 +1,18 @@
 'use strict';
 
 /*
- * Website peserta (tablet). Kuesioner SP-7 (KSS diarsipkan 30/11; tampil lagi bila server mengirim
- * session.kss_enabled = true, yaitu ATC_QUESTIONNAIRE_KSS=true). Tidak ada modul PVT (DEC-21).
- * Status selalu dari server; countdown & penggaris di sini hanya tampilan. Identitas berasal dari token,
- * tidak ada participant_id yang dikirim dari halaman ini.
- *
- * Redesign 30/11 ("Instrumen waktu", docs/ux-redesign/riset-dan-arah.md): hanya tampilan & alur layar yang berubah.
- * API, polling, draf, idempotency, pengingat, getar, dan teks instrumen tetap sama. Kuesioner dipecah 2 langkah
- * (KSS lalu SP-7) tetapi kedua jawaban tetap dikirim bersama dalam SATU submit seperti sebelumnya.
- * CSP halaman ini melarang atribut style inline: lebar bar progres diatur lewat element.style (CSSOM).
- *
- * Redesign 4/12 (port prototipe v4, landscape tanpa scroll): layar status dua kolom (teks | aksi/panel), skala SP-7
- * sebagai grid 4×2 dengan label lengkap, bar aksi di bawah. Layar menunggu memakai hitung mundur (6/12). Kalimat diperhalus.
- * API, polling, draf, idempotency, pengingat, getar, dan teks instrumen tetap sama.
+ * Tablet peserta: kuesioner SP-7 (dan KSS bila session.kss_enabled).
+ * Status selalu dari server; hitung mundur di sini hanya tampilan. Identitas berasal dari token tablet.
+ * KSS dan SP-7 diisi bertahap tetapi dikirim dalam satu submit.
+ * CSP melarang style inline, jadi lebar bar progres diatur lewat element.style.
  */
 (() => {
-  const { h, wib, duration, serverOffset, randomKey, slotLabel } = window.Q;
+  const { h, wib, serverOffset, randomKey } = window.Q;
   const I = window.INSTRUMENTS;
   const TOKEN_KEY = 'q.participant.token';
   const POLL_MS = 5000;
-  // Getar (23/11): tanpa suara. Hanya untuk kuesioner BERKALA (baseline tidak bergetar): saat jatuh tempo dan tiap
-  // pengingat dari server (terlambat-mulai tiap 2 menit, penundaan sekali). Chrome baru mengizinkan getar setelah
-  // layar diketuk sekali sejak halaman dibuka; tablet tanpa motor getar diam saja tanpa error.
+  // Getar hanya untuk kuesioner berkala: saat jatuh tempo dan tiap pengingat dari server.
+  // Chrome baru mengizinkan getar setelah layar diketuk sekali.
   const VIBRATE_PATTERN = [400, 200, 400, 200, 400];
 
   const els = {
@@ -37,14 +27,12 @@
     testMode: document.getElementById('test-mode')
   };
 
-  // Jam tampilan HH.MM (WIB). Data tetap UTC dari server.
+  // Jam tampilan HH.MM (WIB)
   const hmFmt = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false });
   const hm = (iso) => (iso ? hmFmt.format(new Date(iso)) : '—');
 
-  // Token dari tautan peneliti: #t=... (per orang) atau #s=... (per tablet/stasiun, DEC-25). Keduanya dikirim sebagai
-  // Bearer yang sama; server yang membedakan. Hash tidak dikirim ke server; dihapus dari URL setelah dibaca.
-  const hashParams = new URLSearchParams(location.hash.slice(1));
-  const hashToken = hashParams.get('s') || hashParams.get('t');
+  // Token tablet dari tautan #s=...; dihapus dari URL setelah dibaca
+  const hashToken = new URLSearchParams(location.hash.slice(1)).get('s');
   if (hashToken) {
     localStorage.setItem(TOKEN_KEY, hashToken);
     history.replaceState(null, '', location.pathname);
@@ -109,7 +97,7 @@
   const text = (t) => h('p', { class: 'text' }, t);
   const button = (cls, textContent, onclick, attrs = {}) => h('button', { class: `btn ${cls}`.trim(), type: 'button', onclick, ...attrs }, textContent);
   const screen = (...children) => els.main.replaceChildren(...children.filter(Boolean));
-  /** Layar status landscape: kiri = label/judul/teks, kanan = aksi atau panel. */
+  /** Kiri = judul dan teks, kanan = aksi atau panel. */
   const split = (left, right) => h('div', { class: 'split' }, h('div', {}, ...left.filter(Boolean)), h('div', {}, ...(right || []).filter(Boolean)));
   const panel = (...rows) => h('div', { class: 'panel' }, h('dl', {}, ...rows.filter(Boolean)));
   const row = (dt, dd, ddClass) => h('div', {}, h('dt', {}, dt), h('dd', ddClass ? { class: ddClass } : {}, dd));
@@ -126,7 +114,7 @@
     els.conn.className = 'conn off';
   }
 
-  /** Tablet yang sama dipakai orang berbeda (DEC-25): buang draf/kunci milik orang sebelumnya dari penyimpanan tab ini. */
+  /** Buang draf dan kunci milik orang sebelumnya saat tablet berganti peserta. */
   function resetIfPersonChanged(participantId) {
     if (lastParticipantId !== undefined && lastParticipantId !== participantId) {
       for (const key of Object.keys(sessionStorage)) {
@@ -142,7 +130,7 @@
 
   function renderIdleStation(s) {
     resetIfPersonChanged(null);
-    setBezel(s.station.label || slotLabel(s.station.slot_code), ['Menunggu sesi']);
+    setBezel(s.station.label || s.station.slot_code, ['Menunggu sesi']);
     els.testMode.hidden = true;
     els.banner.hidden = true;
     const up = s.upcoming_session;
@@ -162,7 +150,7 @@
       return;
     }
     resetIfPersonChanged(s.participant.session_participant_id);
-    setBezel(slotLabel(s.participant.slot_code), [`${s.session.label} · ${s.participant.subject_id}`]);
+    setBezel(s.participant.slot_code, [`${s.session.label} · ${s.participant.subject_id}`]);
     els.testMode.hidden = !s.session.test_mode;
     renderBanner();
     vibrateIfNew();
@@ -201,8 +189,7 @@
     const r = status.reminder;
     const cur = status.current;
     const st = cur && cur.status;
-    // Kuesioner berkala yang baru jatuh tempo (28/11): banner langsung tampil bersama getar, tidak
-    // menunggu pengingat 2 menit. Baseline tetap tanpa banner; yang ditunda menunggu pengingatnya.
+    // Kuesioner berkala yang baru jatuh tempo langsung diberi banner; baseline tanpa banner
     if (!r && cur && cur.kind === 'PERIODIC' && st === 'DUE') {
       showBanner('', `${kindLabel(cur)} sudah tersedia.`, 'Isi saat sempat, atau tunda dulu bila sedang bertugas.', hm(cur.scheduled_at_utc));
       return;
@@ -257,8 +244,6 @@
   }
 
   // ---------- Menunggu: layar paling sering tampil ----------
-  // Revisi 6/12: hitung mundur kembali (ATC tidak sempat membaca jam lalu menghitung sendiri). Urutan dari atas:
-  // Kuesioner berikutnya → timer → Kuesioner berkala #N → bar waktu → Jawaban terakhir → Pengisian selanjutnya (jam).
   let waitView = null; // { timer, fill } diperbarui tiap detik
 
   function renderIdle() {
@@ -310,8 +295,7 @@
   }
 
   // ---------- Tersedia / ditunda ----------
-  // Sisa waktu pengisian (6/12): kuesioner berkala yang belum dimulai menjadi MISSED saat slot berikutnya tiba
-  // atau sesi berakhir. Yang sudah dimulai tetap boleh diselesaikan. Bukan timer terlambat (itu di dashboard admin).
+  // Sisa waktu sebelum kuesioner yang belum dimulai menjadi MISSED (slot berikutnya atau akhir sesi)
   let availView = null; // { timer, deadline }
 
   function fillDeadline(a) {
@@ -358,9 +342,7 @@
     [baseline ? null : remainBlock(a), h('div', { class: 'stack' }, startBtn, deferBtn)]);
   }
 
-  // ---------- Mengisi: satu langkah per instrumen (SP-7; KSS lalu SP-7 bila KSS aktif), satu submit ----------
-  // Landscape tanpa scroll: kepala (jenis kuesioner + pertanyaan), grid pilihan berlabel lengkap, bar bawah berisi
-  // ringkasan pilihan + tombol. Bar bawah juga tempat status simpan / galat.
+  // ---------- Mengisi: satu langkah per instrumen, satu submit ----------
   function renderForm(a) {
     const answers = loadDraft(a.assessment_id);
     const insts = status.session.kss_enabled ? [I.kss, I.sp7] : [I.sp7];

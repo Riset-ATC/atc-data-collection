@@ -1,9 +1,6 @@
-/* Token & komponen dasar bersama tablet SP-7 (/p/) dan PVT (/pvt/) — redesign 4/12, revisi 5/12.
-   Palet sama dengan dashboard admin: bar atas krem EFEFD0, latar F4F4E8, kartu FBFBF6 (tidak putih penuh agar tidak
-   silau di ruang tower yang redup), teks 30343A, aksi navy 004E89. Bidang dipisah dengan warna, bukan garis.
-   Varian gelap mengikuti setelan mode gelap Android (prefers-color-scheme), diturunkan dari navy.
-   Kontras (dihitung): teks 11:1, teks sekunder ≥ 4.6:1, putih di atas aksi 8.6:1. Status = warna + bentuk + kata.
-   Font: Inter (isi), Sora (jam besar & judul layar); keduanya OFL, dilayani sendiri dari /shared/fonts. */
+/* Token dan komponen dasar tablet SP-7 (/p/) dan PVT (/pvt/).
+   Kartu tidak putih penuh agar tidak silau di ruang redup. Varian gelap mengikuti prefers-color-scheme.
+   Font Inter (isi) dan Sora (jam besar dan judul), dilayani dari /shared/fonts. */
 
 @font-face {
   font-family: "Inter";
@@ -93,7 +90,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .clock { font-size: 19px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .testmode { color: var(--warn-text); font-weight: 600; font-size: 16px; }
 
-/* ---- Isi: satu kolom di tengah (revisi 5/12) ---- */
+/* ---- Isi: satu kolom di tengah ---- */
 main { flex: 1; min-height: 0; padding: 20px 28px; display: flex; flex-direction: column; gap: 12px; }
 .split { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; }
 .split > * { width: min(100%, 560px); min-width: 0; }
@@ -160,13 +157,13 @@ main { flex: 1; min-height: 0; padding: 20px 28px; display: flex; flex-direction
   .big { font-size: 72px; }
 }
 
-/* Di bawah ukuran minimum yang didukung: katakan terus terang, jangan dipotong diam-diam. */
+/* Layar di bawah ukuran minimum: tampilkan pesan, jangan dipotong */
 .too-small { display: none; }
 @media (max-width: 599px), (max-height: 299px) {
   body:not(.allow-portrait) > *:not(.too-small) { display: none !important; }
   body:not(.allow-portrait) .too-small { display: grid; place-items: center; height: 100dvh; padding: 24px; text-align: center; font-size: 18px; }
 }
-/* Halaman yang punya tata letak portrait (PVT, 6/12): hanya layar yang benar-benar kecil yang ditolak. */
+/* Halaman dengan tata letak portrait (PVT): hanya layar sangat kecil yang ditolak */
 @media (max-width: 319px), (max-height: 299px) {
   body.allow-portrait > *:not(.too-small) { display: none !important; }
   body.allow-portrait .too-small { display: grid; place-items: center; height: 100dvh; padding: 24px; text-align: center; font-size: 18px; }

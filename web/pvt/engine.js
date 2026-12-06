@@ -3,7 +3,7 @@
 /*
  * Mesin tes PVT (Psychomotor Vigilance Test) di browser. Dipakai halaman tes dan simulasi.
  * - Stimulus: penghitung milidetik muncul di kotak; peserta menekan layar (atau Spasi/Enter) secepat mungkin.
- * - Protokol PVT-B (DEC-29; Basner dkk. 2011) dari server: ISI acak 1–4 dtk TERMASUK 1 dtk tampilan RT, sehingga setelah
+ * - Protokol PVT-B (Basner dkk. 2011) dari server: ISI acak 1–4 dtk termasuk 1 dtk tampilan RT, sehingga setelah
  *   umpan balik jedanya 0–3 dtk; tidak merespons 30 dtk = lapse; lapse ≥ 355 ms; false start < 100 ms atau tanpa stimulus.
  * - Waktu memakai clock monotonic (performance.now / event.timeStamp). Onset diambil dari timestamp requestAnimationFrame
  *   pada frame yang menampilkan stimulus, jadi RT bisa sedikit lebih besar (± satu frame layar, ~16 ms pada 60 Hz).
@@ -26,7 +26,7 @@ window.PVTEngine = (() => {
     return t.rt_ms >= p.lapse_threshold_ms ? 'LAPSE' : 'VALID';
   }
 
-  /** Sama dengan ringkasan server (src/services/pvtWeb.js): TIMEOUT = lapse dengan RT = timeout. */
+  /** Sama dengan ringkasan server: TIMEOUT = lapse dengan RT = timeout. */
   function summarize(trials, p) {
     const rts = trials.filter((t) => t.outcome === 'VALID' || t.outcome === 'LAPSE' || t.outcome === 'TIMEOUT')
       .map((t) => (t.outcome === 'TIMEOUT' ? p.timeout_ms : t.rt_ms)).sort((a, b) => a - b);

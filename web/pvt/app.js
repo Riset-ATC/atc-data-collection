@@ -1,21 +1,16 @@
 'use strict';
 
 /*
- * Aplikasi PVT (DEC-27): tiga halaman dengan routing hash.
- *   #/                                halaman awal: shift terdaftar (atau "Belum ada shift yang terdaftar") + tombol Simulasi
- *   #/shift/<shift_id>                ATC terdaftar pada shift (nama = catatan subjek)
- *   #/shift/<shift_id>/peserta/<id>   PVT sebelum shift (aktif hanya bila shift belum dimulai) / sesudah shift (aktif bila shift diakhiri)
- *   #/simulasi                        latihan; hasil TIDAK disimpan
- * Perangkat bebas (DEC-28): buka /pvt/ di perangkat apa pun lalu masukkan KODE PVT dari dashboard peneliti. Server memberi
- * perangkat ini token sendiri (disimpan di localStorage); bila kode diganti peneliti, perangkat diminta memasukkan kode baru.
- * Hasil yang gagal terkirim disimpan sementara di perangkat dan dikirim ulang (idempoten per pvt_run_id).
- *
- * Redesign 30/11: hanya tampilan halaman di luar tes. Mesin tes (engine.js), protokol, payload hasil, dan teks instruksi
- * tetap sama. Saat tes berjalan body diberi kelas `running` (halaman gelap seperti sebelumnya).
- * Redesign 4/12 (port prototipe v4): layar dua kolom landscape (teks | aksi/daftar), daftar menggulir di dalam kolomnya.
+ * Halaman PVT dengan routing hash:
+ *   #/                                daftar shift
+ *   #/shift/<shift_id>                daftar ATC pada shift
+ *   #/shift/<shift_id>/peserta/<id>   PVT sebelum / sesudah shift
+ *   #/simulasi                        latihan, hasil tidak disimpan
+ * Perangkat masuk dengan kode PVT dari dashboard dan menyimpan tokennya di localStorage.
+ * Hasil yang gagal terkirim disimpan di perangkat dan dikirim ulang (idempoten per pvt_run_id).
  */
 (() => {
-  const { h, wib, randomKey } = window.Q;
+  const { h, randomKey } = window.Q;
   const TOKEN_KEY = 'q.pvt.device';
   const PENDING_KEY = 'q.pvt.pending';
   const main = document.getElementById('main');
@@ -53,7 +48,6 @@
   const dot = (kind = '') => h('span', { class: `dot ${kind}`.trim(), 'aria-hidden': 'true' });
   const title = (t) => h('h1', { class: 'title' }, t);
   const text = (t, cls = '') => h('p', { class: `text ${cls}`.trim() }, t);
-  // Ikon chevron SVG (6/12) menggantikan panah teks "→"/"←".
   const SVG = 'http://www.w3.org/2000/svg';
   const chevron = (dir) => {
     const svg = document.createElementNS(SVG, 'svg');
@@ -66,8 +60,7 @@
     return svg;
   };
   const back = (href, t) => h('a', { class: 'back', href }, chevron('left'), t);
-  // Daftar yang menggulir diberi pudar di bawah selama masih ada isi di bawahnya (6/12): item terakhir yang
-  // terpotong di HP tidak terlihat seperti tampilan rusak.
+  // Pudar di bawah daftar selama masih ada isi yang bisa digulir
   const markMore = (list) => list.classList.toggle('more', list.scrollTop + list.clientHeight < list.scrollHeight - 2);
   const show = (...children) => {
     main.replaceChildren(...children.filter((c) => c !== null && c !== undefined && c !== ''));
@@ -76,9 +69,9 @@
       requestAnimationFrame(() => markMore(list));
     }
   };
-  // Kolom kanan boleh tidak ada (mis. layar "Menyimpan hasil…"). Tanpa default ini tes PVT macet di layar tes (bug 6/12).
+  // Kolom kanan boleh kosong, mis. layar "Menyimpan hasil…"
   const keep = (list = []) => list.filter((c) => c !== null && c !== undefined && c !== '');
-  /** Layar landscape: kiri = konteks (label/judul/teks), kanan = aksi, daftar, atau panel. */
+  /** Kiri = judul dan teks, kanan = aksi atau daftar. */
   const split = (left, right, cls = '') => h('div', { class: `split ${cls}`.trim() }, h('div', {}, ...keep(left)), ...keep(right));
   const stack = (...buttons) => h('div', { class: 'stack' }, ...keep(buttons));
   const setTitle = (t) => { titleEl.textContent = t; };
@@ -144,8 +137,7 @@
       try {
         await api('POST', '/api/pvt/results', item);
       } catch (error) {
-        // Simpan untuk dicoba lagi bila jaringan/server bermasalah atau akses perangkat berakhir (401: tunggu kode baru).
-        // 4xx lain tidak akan berhasil dikirim ulang (mis. sudah tersimpan / target berubah).
+        // Dicoba lagi bila jaringan bermasalah atau akses berakhir (401); 4xx lain tidak akan berhasil
         if (!error.status || error.status >= 500 || error.status === 401) {
           left.push(item);
         }
@@ -174,8 +166,7 @@
       ? h('p', { class: 'empty' }, 'Belum ada shift yang terdaftar.')
       : h('div', { class: 'list' }, ...shifts.map((s) => h('a', { class: 'item', href: shiftHash(s.shift_id) },
         h('div', {}, h('div', { class: 'nm' }, s.label),
-          h('div', { class: 'st' }, dot(SHIFT_DOT[s.status] || ''), SHIFT_STATUS[s.status] || s.status,
-            s.scheduled_start_at_utc ? ` · ${wib(s.scheduled_start_at_utc, true)}` : '')),
+          h('div', { class: 'st' }, dot(SHIFT_DOT[s.status] || ''), SHIFT_STATUS[s.status] || s.status)),
         chevron('right')))))]));
   }
 
@@ -227,20 +218,18 @@
         h('li', {}, h('b', {}, '02'), 'Sebuah angka akan muncul di kotak pada waktu acak. Tekan kotak (atau Spasi) SECEPAT mungkin begitu angka muncul.'),
         h('li', {}, h('b', {}, '03'), 'Jangan menekan sebelum angka muncul. Jangan berpindah aplikasi selama tes.')),
       h('div', { class: 'btn-row' },
-        // Tombol, bukan tautan: layar instruksi memakai alamat yang sama dengan halaman fase, jadi tautan ke
-        // alamat itu tidak memicu apa pun (bug 6/12). Kembali = muat ulang halaman fase.
+        // Tombol, bukan tautan: alamat layar instruksi sama dengan halaman fase
         h('button', { class: 'btn', type: 'button', onclick: () => void route() }, 'Batal'),
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => runReal(ov, phase) }, 'Mulai tes')))]));
   }
 
-  // ---------- Layar selama tes (6/12) ----------
-  // Layar penuh + orientasi dikunci sesuai posisi saat "Mulai" ditekan, supaya kotak stimulus tidak
-  // bergeser bila HP berputar. Tidak didukung (mis. iPhone, desktop): tes tetap berjalan seperti biasa.
+  // ---------- Layar selama tes ----------
+  // Layar penuh dan orientasi dikunci agar kotak stimulus tidak bergeser bila HP berputar.
+  // Bila tidak didukung (mis. iPhone, desktop), tes tetap berjalan.
   const isPortrait = () => window.matchMedia('(orientation: portrait)').matches;
   let screenInfo = null; // kondisi layar saat tes dimulai, ikut dikirim di device
 
-  // Janji API layar penuh/orientasi bisa tidak pernah selesai di sebagian browser Android (bug 6/12:
-  // layar hasil macet). Setiap langkah dibatasi waktunya; tes dan layar hasil tidak pernah menunggu browser.
+  // API layar penuh/orientasi bisa tidak pernah selesai di sebagian Android, jadi setiap langkah dibatasi waktunya
   const within = (promise, ms) => Promise.race([Promise.resolve(promise), new Promise((r) => setTimeout(r, ms))]);
 
   async function holdScreen() {
@@ -292,8 +281,7 @@
       return await window.PVTEngine.run(main, protocol, durationS);
     } finally {
       document.body.classList.remove('running');
-      // Tidak ditunggu: di sebagian HP Android janji exitFullscreen/unlock tidak pernah selesai, sehingga
-      // layar hasil (mis. setelah "Batalkan tes") tidak muncul. Hasil ditampilkan dulu, layar dilepas di belakang.
+      // Tidak ditunggu agar layar hasil tidak tertahan
       void releaseScreen();
     }
   }
@@ -312,7 +300,7 @@
     const backHref = shiftHash(ov.shift.shift_id);
     show(split([title('Menyimpan hasil…')]));
     try {
-      const out = await api('POST', '/api/pvt/results', body);
+      await api('POST', '/api/pvt/results', body);
       setConn(true);
       const done = result.status === 'COMPLETED';
       show(split([title(done ? 'Tes selesai, terima kasih.' : 'Tes dibatalkan'),

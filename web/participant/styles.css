@@ -1,6 +1,4 @@
-/* Tablet SP-7 — redesign 4/12 (port prototipe v4). Dasar & token di /shared/tokens.css.
-   Landscape tanpa scroll: semua pilihan skala tampil dengan label lengkap, satu aksi utama per layar.
-   Layar menunggu (paling sering tampil): hitung mundur, tanpa animasi. */
+/* Tablet SP-7. Dasar dan token di /shared/tokens.css. */
 
 /* ---- Pengingat: pita tipis di bawah bar atas, tidak menutupi isi ---- */
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: none;
