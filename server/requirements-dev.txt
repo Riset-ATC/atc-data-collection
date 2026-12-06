@@ -1,4 +1,4 @@
 # Dependensi pengembangan & pengujian.
 -r requirements.txt
 pytest==9.2.0
-# httpx2 (dipakai TestClient) sudah ada di requirements.txt sejak C6.
+# httpx2 (dipakai TestClient) sudah ada di requirements.txt.

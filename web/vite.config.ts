@@ -9,7 +9,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': 'http://127.0.0.1:8000',
-      // Halaman tablet & PVT (K1–K2) disajikan FastAPI; tautan tablet: /p/#s=<token>
+      // Halaman tablet & PVT disajikan FastAPI; tautan tablet: /p/#s=<token>
       '/p': 'http://127.0.0.1:8000',
       '/pvt': 'http://127.0.0.1:8000',
       // Halaman tablet memuat /shared/* (token, font) dari FastAPI.

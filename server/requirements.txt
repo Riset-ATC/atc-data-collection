@@ -3,13 +3,13 @@ fastapi==0.163.0
 uvicorn[standard]==0.54.0
 pydantic==2.14.3
 pydantic-settings==2.16.3
-# Database (C3): SQLite + ORM + migrasi
+# Database: SQLite + ORM + migrasi
 SQLAlchemy==2.1.8
 alembic==1.20.1
-# Login admin (C4): hash sandi Argon2id + cookie sesi bertanda tangan
+# Login admin: hash sandi Argon2id + cookie sesi bertanda tangan
 argon2-cffi==25.1.0
 itsdangerous==2.2.0
-# Klien async Control API MediaMTX (C6). httpx2 = penerus httpx (juga dipakai TestClient).
+# Klien async Control API MediaMTX. httpx2 = penerus httpx (juga dipakai TestClient).
 httpx2==2.16.0
 # Data zona waktu IANA untuk zoneinfo (nama folder/berkas rekaman dalam WIB, ringkasan ekspor).
 # Windows tidak punya database zona waktu sistem; di Fedora paket ini sama dengan data sistem.
