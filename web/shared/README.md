@@ -1,6 +1,6 @@
 # web/shared/
 
-Kode bersama halaman tablet dan PVT, dilayani di `/shared/`. Folder ini bisa dibaca siapa pun, jadi jangan taruh rahasia di sini.
+Kode bersama halaman tablet dan PVT, dilayani di `/shared/`. Folder ini dapat dibaca siapa pun, sehingga jangan menyimpan rahasia di sini.
 
 | File | Fungsi |
 |---|---|

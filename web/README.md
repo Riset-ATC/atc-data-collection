@@ -15,7 +15,7 @@ npm run dev          # http://127.0.0.1:5173/admin, butuh FastAPI di :8000
 npm run build        # typecheck + build ke dist/
 ```
 
-Vite meneruskan `/api`, `/p`, `/pvt`, dan `/shared` ke FastAPI, serta `/live` ke WHEP MediaMTX (`:8889`). Di server, Caddy melayani `dist/` dengan rute yang sama, jadi kode tidak membedakan dev dan produksi.
+Vite meneruskan `/api`, `/p`, `/pvt`, dan `/shared` ke FastAPI, serta `/live` ke WHEP MediaMTX (`:8889`). Di server, Caddy melayani `dist/` dengan rute yang sama, sehingga kode tidak membedakan dev dan produksi.
 
 ## Dashboard admin (`src/`)
 
@@ -39,5 +39,5 @@ Vite meneruskan `/api`, `/p`, `/pvt`, dan `/shared` ke FastAPI, serta `/live` ke
 Catatan:
 - Semua waktu dari server dalam UTC, ditampilkan di zona `ATC_DISPLAY_TZ`. Jam di layar memakai jam server, bukan jam laptop.
 - Live view hanya menonton. Putus atau sambung ulang tidak memengaruhi rekaman.
-- QR tablet dibuat di browser, jadi token tablet tidak dikirim ke layanan luar.
+- QR tablet dibuat di browser, sehingga token tablet tidak dikirim ke layanan luar.
 - Font admin (Inter, Sora) dari paket `@fontsource-variable`. Tablet dan PVT memakai salinan di `shared/fonts/`.

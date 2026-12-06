@@ -59,7 +59,7 @@ Dijalankan dari folder `server/`:
 
 | Perintah | Fungsi |
 |---|---|
-| `python -m app.cli set-admin-password [--username U] [--password-stdin]` | Buat atau ganti sandi admin. Semua login lama ikut tidak berlaku |
+| `python -m app.cli set-admin-password [--username U] [--password-stdin]` | Buat atau ganti sandi admin. Seluruh sesi login sebelumnya menjadi tidak berlaku |
 | `python -m app.cli recording-status` | Exit 3 bila ada shift yang sedang merekam atau berhenti (dipakai `update.sh`) |
 | `python -m app.cli organize-recordings` | Menata rekaman shift lama yang belum tertata |
 | `python -m app.cli reset-data [--yes]` | Kosongkan data uji. Tanpa `--yes` hanya menampilkan isinya |
@@ -80,4 +80,4 @@ python -m pytest            # semua tes, ±5 menit
 python -m pytest -k pvt     # sebagian
 ```
 
-Tes memakai folder data sementara, jadi data pengembangan di `var/` tidak tersentuh. Beberapa tes yang butuh `/proc` atau symlink dilewati di Windows.
+Tes memakai folder data sementara, sehingga data pengembangan di `var/` tidak tersentuh. Beberapa tes yang butuh `/proc` atau symlink dilewati di Windows.

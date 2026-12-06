@@ -11,7 +11,7 @@ Halaman PVT-B untuk sebelum dan sesudah shift, dilayani di `/pvt/`. Aturan dan p
 
 ## Alur
 
-1. Masukkan kode PVT dari dashboard. Perangkat mendapat token sendiri, jadi beberapa perangkat bisa dipakai bersamaan.
+1. Masukkan kode PVT dari dashboard. Setiap perangkat mendapat token sendiri, sehingga beberapa perangkat dapat dipakai bersamaan.
 2. Halaman:
 
    | Hash | Halaman |
@@ -26,6 +26,6 @@ Halaman PVT-B untuk sebelum dan sesudah shift, dilayani di `/pvt/`. Aturan dan p
 
 ## Pengukuran
 
-- RT diukur dengan `performance.now()`. Onset = frame `requestAnimationFrame` yang menampilkan stimulus, jadi RT bisa lebih besar ± satu frame.
+- RT diukur dengan `performance.now()`. Onset = frame `requestAnimationFrame` yang menampilkan stimulus, sehingga RT dapat lebih besar ± satu frame.
 - Server menghitung ulang klasifikasi dan ringkasan. Klasifikasi di browser hanya untuk umpan balik.
 - Latensi layar sentuh tidak diukur. Pakai perangkat yang sama untuk PVT awal dan akhir bila memungkinkan.

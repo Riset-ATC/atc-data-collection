@@ -1,11 +1,8 @@
 <div align="center">
-  <img src="./docs/images/rekaman.png" alt="Dashboard admin ATC Data Collection, halaman Rekaman" width="800"/>
 
   # ATC Data Collection
 
-  > Platform pengumpulan dataset video, kuesioner, dan PVT untuk riset deteksi *fatigue* petugas **Air Traffic Controller (ATC)**.
-
-  **Kamera dicolok ke server, operator mengisi SP-7 di tablet, peneliti memantau dari satu dashboard. Hasilnya satu folder video dan satu file Excel per shift.**
+  > Platform pengumpulan data multimodal berbasis web untuk penelitian kelelahan (*fatigue*) Air Traffic Controller (ATC).
 
   [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-0.163-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -18,27 +15,19 @@
   [![FFmpeg](https://img.shields.io/badge/FFmpeg-H.264-007808?style=flat-square&logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
   [![Fedora](https://img.shields.io/badge/Server-Fedora-51A2DA?style=flat-square&logo=fedora&logoColor=white)](https://fedoraproject.org/)
 
-  [🚀 Mulai Cepat](#-mulai-cepat) • [✨ Fitur](#-fitur-utama) • [📸 Tampilan](#-tampilan) • [📁 Struktur](#-struktur-folder) • [📚 Dokumentasi](#-dokumentasi)
+  [✨ Fitur](#-fitur-utama) • [🚀 Setup](#-setup-guide) • [📸 Tampilan](#-tampilan) • [📁 Struktur](#-struktur-folder) • [📚 Dokumentasi](#-dokumentasi)
 </div>
 
 ---
 
-**ATC Data Collection** merekam video operator ATC dari dua kamera per meja (wajah dan atas), menjadwalkan kuesioner SP-7 (dan KSS bila diaktifkan) di tablet tiap meja, serta menjalankan PVT sebelum dan sesudah shift. Semua data memakai jam server yang sama, sehingga video, jawaban kuesioner, dan hasil PVT bisa langsung dicocokkan lewat ID subjek dan waktu. PC operator ATC tidak disentuh sama sekali.
+**ATC Data Collection** merekam video operator ATC dari dua kamera per meja (wajah dan atas), menjadwalkan kuesioner SP-7 (dan KSS bila diaktifkan) di tablet tiap meja, serta menjalankan PVT sebelum dan sesudah shift. Semua data memakai jam server yang sama, sehingga video, jawaban kuesioner, dan hasil PVT dapat langsung dicocokkan melalui ID subjek dan waktu. Seluruh proses pengambilan data tidak melibatkan PC operator.
 
 ---
 
-## 🎯 Kenapa?
+## 🎯 Overview
 
-Riset sebelumnya (PLTU dan Multimodal) mengambil video atau snapshot lewat browser atau aplikasi di PC peserta. Di ruang ATC, pendekatan itu tidak bisa dipakai.
-
-❌ **Pendekatan lama:**
-- Kamera bergantung pada PC peserta, padahal PC operator ATC tidak boleh dipasangi apa pun.
-- Video dikirim lewat jaringan, jadi koneksi putus berarti rekaman bolong.
-- Rating kuesioner tersimpan terpisah dan tidak terhubung otomatis ke sesi video atau ID peserta.
-
-✅ **Platform ini:**
-- Kamera USB dicolok langsung ke server. Rekaman ditulis ke disk server dan tidak bergantung pada WiFi.
-- Tiap shift punya jadwal sesi, penugasan subjek per meja, dan event log di satu database.
+- Kamera USB dihubungkan langsung ke server. Rekaman ditulis ke disk server dan tidak bergantung pada WiFi.
+- Tiap shift memiliki jadwal sesi, penugasan subjek per meja, dan event log di satu database.
 - Kuesioner dan PVT terikat ke shift dan subjek yang sama dengan videonya.
 - Satu tombol ekspor menghasilkan file Excel berwaktu WIB dengan milidetik.
 
@@ -62,7 +51,7 @@ Riset sebelumnya (PLTU dan Multimodal) mengambil video atau snapshot lewat brows
 1. **FFmpeg** membaca tiap kamera, meng-encode H.264, lalu mengirimnya ke **MediaMTX** di server yang sama.
 2. **MediaMTX** merekam ke disk dan menyajikan live view WebRTC (WHEP) ke dashboard.
 3. **FastAPI** mengatur shift, sesi, kuesioner, PVT, dan event log. Setelah shift selesai, file video ditata per sesi dan meja.
-4. **Caddy** menyatukan semuanya di satu alamat.
+4. **Caddy** menyajikan seluruh layanan melalui satu alamat.
 
 Detail: [`docs/arsitektur_data_collection.md`](docs/arsitektur_data_collection.md).
 
@@ -70,17 +59,17 @@ Detail: [`docs/arsitektur_data_collection.md`](docs/arsitektur_data_collection.m
 
 ## ✨ Fitur Utama
 
-| Fitur | Fungsinya | Kenapa penting |
+| Fitur | Fungsi | Manfaat |
 |---|---|---|
-| 🎥 **Rekaman multi-kamera** | Kamera wajah (dengan mic) dan kamera atas per meja, direkam di server | Rekaman tetap utuh walau WiFi putus |
-| 🔁 **Ganti sesi** | Saat operator bertukar meja, subjek ditukar dan rekaman dipotong tepat di titik itu | Tiap file video hanya milik satu operator |
-| 📺 **Live view dan monitoring** | Live view WebRTC, meter mic, bitrate, resolusi, dan FPS nyata per kamera | Masalah kamera terlihat saat itu juga, bukan setelah shift |
-| 📝 **Kuesioner SP-7 / KSS** | Baseline di awal sesi, lalu berkala tiap 15 menit dengan pengingat dan getar di tablet | Label kelelahan terkumpul tepat waktu |
+| 🎥 **Rekaman multi-kamera** | Kamera wajah (dengan mic) dan kamera atas per meja, direkam di server | Rekaman tetap utuh meskipun koneksi WiFi terputus |
+| 🔁 **Ganti sesi** | Saat operator bertukar meja, subjek ditukar dan rekaman dipotong tepat di titik itu | Setiap file video hanya berisi satu operator |
+| 📺 **Live view dan monitoring** | Live view WebRTC, meter mic, bitrate, resolusi, dan FPS nyata per kamera | Gangguan kamera dapat diketahui saat itu juga, tidak menunggu shift selesai |
+| 📝 **Kuesioner SP-7 / KSS** | Baseline di awal sesi, lalu berkala tiap 15 menit dengan pengingat dan getar di tablet | Label kelelahan terkumpul sesuai jadwal |
 | ⏱️ **PVT-B** | Tes kewaspadaan 3 menit sebelum dan sesudah shift, di perangkat apa pun lewat kode akses | Ukuran performa objektif sebagai pembanding SP-7 |
-| 📊 **Aktivitas dan Sistem** | Status tablet, kuesioner, riwayat PVT, event log, grafik FPS/CPU/RAM 1 jam | Satu layar untuk memastikan data masuk |
-| 📦 **Ekspor Excel** | Satu `.xlsx` per shift: Video, Sesi, Kuesioner, PVT, PVT_Stimulus | Tim model langsung bisa memakai datanya |
-| 🗂️ **Folder tertata otomatis** | `Sesi/Meja/Kamera` + `manifest.json` per shift | Dataset bisa dipahami tanpa database |
-| ⏰ **Auto-stop** | Shift berhenti sendiri setelah batas jam (default 8 jam) | Disk tidak penuh karena lupa menghentikan shift |
+| 📊 **Aktivitas dan Sistem** | Status tablet, kuesioner, riwayat PVT, event log, grafik FPS/CPU/RAM 1 jam | Kelengkapan data dapat dipantau dari satu layar |
+| 📦 **Ekspor Excel** | Satu `.xlsx` per shift: Video, Sesi, Kuesioner, PVT, PVT_Stimulus | Data dapat langsung digunakan oleh tim model |
+| 🗂️ **Folder tertata otomatis** | `Sesi/Meja/Kamera` + `manifest.json` per shift | Dataset dapat dipahami tanpa membuka database |
+| ⏰ **Auto-stop** | Shift berhenti otomatis setelah batas waktu (default 8 jam) | Mencegah disk penuh apabila shift lupa dihentikan |
 
 <details>
 <summary><b>📖 Detail fitur</b></summary>
@@ -94,7 +83,7 @@ Detail: [`docs/arsitektur_data_collection.md`](docs/arsitektur_data_collection.m
 ### 📝 Kuesioner
 - Jadwal dihitung server: baseline saat sesi dimulai, lalu berkala tiap 15 menit sejak baseline tersimpan.
 - Pengingat tiap 2 menit selama form belum diisi. Form yang belum diisi saat jadwal berikutnya tiba ditandai terlewat.
-- Operator boleh menunda bila sedang bertugas. Setiap simpan memakai `Idempotency-Key`, jadi ketuk ganda tidak menggandakan jawaban.
+- Operator dapat menunda pengisian ketika sedang bertugas. Setiap penyimpanan memakai `Idempotency-Key`, sehingga ketukan ganda tidak menggandakan jawaban.
 
 ### ⏱️ PVT
 - PVT-B 3 menit, ISI acak 1–4 detik, lapse ≥ 355 ms, false start < 100 ms.
@@ -108,6 +97,10 @@ Aturan lengkap: [`docs/arsitektur_kuesioner.md`](docs/arsitektur_kuesioner.md).
 ---
 
 ## 📸 Tampilan
+
+<div align="center">
+  <img src="./docs/images/rekaman.png" alt="Halaman Rekaman: ringkasan shift, live view, dan monitoring video per meja" width="800"/>
+</div>
 
 <div align="center">
   <img src="./docs/images/aktivitas.png" alt="Halaman Aktivitas: status tablet, kuesioner, dan PVT per meja" width="800"/>
@@ -189,7 +182,7 @@ Aturan lengkap: [`docs/arsitektur_kuesioner.md`](docs/arsitektur_kuesioner.md).
 
 ---
 
-## 🚀 Mulai Cepat
+## 🚀 Setup Guide
 
 Prasyarat: **Python ≥ 3.12**, **Node.js ≥ 20.19**, dan **FFmpeg** dengan `libx264`. MediaMTX diunduh lewat skrip.
 
@@ -200,7 +193,7 @@ cp .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(48))"   # isi ke ATC_SECRET_KEY
 ```
 
-Data disimpan di `./var` (di-ignore git).
+Data disimpan di `./var` (diabaikan oleh git).
 
 **2. MediaMTX dengan kamera virtual**
 
@@ -210,7 +203,7 @@ bin/mediamtx/v1.21.3/mediamtx.exe deploy/mediamtx.dev.yml       # jalankan dari 
 ```
 
 - Tiap meja mendapat kamera virtual FFmpeg (`testsrc2` dengan nama meja, jam, dan nomor frame).
-- MediaMTX menanyakan izin dan mengirim hook ke FastAPI di `127.0.0.1:8000`. Bila FastAPI belum menyala, publish dicoba ulang otomatis.
+- MediaMTX menanyakan izin dan mengirim hook ke FastAPI di `127.0.0.1:8000`. Apabila FastAPI belum berjalan, publish dicoba ulang secara otomatis.
 - Live view memakai UDP 8189. Izinkan `mediamtx.exe` hanya di jaringan privat.
 
 **3. Backend**
@@ -226,7 +219,7 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 - Migrasi tidak berjalan otomatis. Jalankan `alembic upgrade head` setiap ada migrasi baru.
-- `set-admin-password` juga dipakai untuk mengganti sandi; semua login lama ikut tidak berlaku.
+- `set-admin-password` juga dipakai untuk mengganti sandi; seluruh sesi login sebelumnya menjadi tidak berlaku.
 - Dokumentasi API: <http://127.0.0.1:8000/api/docs>.
 
 **4. Frontend**
@@ -237,7 +230,7 @@ npm install
 npm run dev
 ```
 
-🎉 Dashboard terbuka di <http://127.0.0.1:5173/admin>. Vite meneruskan `/api` ke FastAPI dan `/live` ke MediaMTX.
+Dashboard tersedia di <http://127.0.0.1:5173/admin>. Vite meneruskan `/api` ke FastAPI dan `/live` ke MediaMTX.
 
 Halaman tablet (`/p/`) dan PVT (`/pvt/`) dilayani FastAPI. Di laptop, buka keduanya di browser yang sama karena server hanya terikat ke `127.0.0.1`.
 
@@ -247,10 +240,10 @@ Pemasangan di server: [`docs/deploy_fedora.md`](docs/deploy_fedora.md).
 
 ## 🗓️ Alur Kerja Pengambilan Data
 
-1. **Partisipan:** buat ID partisipan. Catatan dipakai sebagai nama tampilan; jangan isi nama asli.
+1. **Partisipan:** buat ID partisipan. Catatan dipakai sebagai nama tampilan; jangan gunakan nama asli.
 2. **Atur Shift:** buat shift dan pilih operator sesi 1 untuk tiap meja.
 3. **Kuisioner dan PVT:**
-   - **Buat tautan** per meja, lalu pindai QR dengan tablet meja itu. Setelahnya tablet cukup membuka `…/p/`.
+   - **Buat tautan** per meja, lalu pindai QR dengan tablet meja itu. Setelah itu, tablet cukup membuka `…/p/`.
    - **Buat kode PVT**, buka `…/pvt/` di perangkat mana pun, lalu masukkan kodenya.
 4. **PVT awal:** dikerjakan selama shift belum dimulai.
 5. **Mulai shift** (halaman Rekaman): semua kamera merekam. Sesi 1 dimulai saat segmen pertama tiba, lalu tablet menampilkan kuesioner baseline.
@@ -259,7 +252,7 @@ Pemasangan di server: [`docs/deploy_fedora.md`](docs/deploy_fedora.md).
 8. **PVT akhir:** dikerjakan setelah shift selesai.
 9. **Ekspor:** Atur Shift → detail shift → **Ekspor Excel**. Simpan file .xlsx di folder rekaman shift agar kolom File membuka videonya.
 
-Timer shift berjalan di server, jadi browser admin boleh ditutup.
+Timer shift berjalan di server, sehingga browser admin dapat ditutup.
 
 ---
 
@@ -314,10 +307,10 @@ README per folder: [`server/`](server/README.md) · [`web/`](web/README.md) · [
 
 ## 🧪 Mode Uji dan Pengujian
 
-`ATC_TEST_MODE=true` di `.env` membuka opsi durasi singkat. Data dari shift seperti ini diberi label **MODE UJI**.
+`ATC_TEST_MODE=true` di `.env` mengaktifkan opsi durasi singkat. Data dari shift seperti ini diberi label **MODE UJI**.
 
 - Form buat shift menampilkan durasi sesi acuan dan batas shift.
-- Interval kuesioner bisa dipercepat lewat API, mis. `"questionnaire_intervals": {"period_seconds": 20, "reminder_interval_seconds": 5, "close_grace_seconds": 10}`.
+- Interval kuesioner dapat dipercepat melalui API, mis. `"questionnaire_intervals": {"period_seconds": 20, "reminder_interval_seconds": 5, "close_grace_seconds": 10}`.
 - `ATC_PVT_TEST_DURATION_S=15` mempersingkat PVT.
 
 ```bash
@@ -333,38 +326,6 @@ ATC_ADMIN_TOKEN=<cookie admin> node tools/ux/screens.mjs <folder>
 
 ---
 
-## ❓ FAQ
-
-<details>
-<summary><b>📡 Bagaimana kalau WiFi putus saat shift?</b></summary>
-
-Rekaman tetap jalan karena kamera terhubung lewat USB ke server. Yang terganggu hanya live view, tablet, dan PVT. Begitu tersambung lagi, tablet kembali mengikuti status server; form yang lewat jadwalnya ditandai terlewat.
-
-</details>
-
-<details>
-<summary><b>💻 Kalau browser admin ditutup, apakah shift berhenti?</b></summary>
-
-Tidak. Timer shift, jadwal kuesioner, dan auto-stop berjalan di server.
-
-</details>
-
-<details>
-<summary><b>🔍 Data apa yang tidak ada di Ekspor Excel?</b></summary>
-
-Pengingat, event log, dan info perangkat PVT tetap tersimpan di database. Penugasan, segmen, dan semua event shift juga ada di `manifest.json` di folder rekaman.
-
-</details>
-
-<details>
-<summary><b>🔗 Kenapa kolom File di Excel tidak membuka video?</b></summary>
-
-Tautannya relatif terhadap folder shift. Simpan file .xlsx di folder rekaman shift itu, di samping `manifest.json`.
-
-</details>
-
----
-
 ## 📚 Dokumentasi
 
 | Dokumen | Isi |
@@ -375,23 +336,3 @@ Tautannya relatif terhadap folder shift. Simpan file .xlsx di folder rekaman shi
 | [`docs/testing_checklist_video_collection.md`](docs/testing_checklist_video_collection.md) | Checklist pengujian sebelum pengambilan data |
 
 ---
-
-## 🗺️ Peta Repositori Riset-ATC
-
-| Riset | Repo | Isi |
-|---|---|---|
-| ATC (kelelahan petugas ATC) | [atc-data-collection](https://github.com/Riset-ATC/atc-data-collection) | Repo ini: rekaman video, kuesioner SP-7/KSS, PVT, ekspor dataset |
-| Multimodal (produktivitas dari posisi duduk + penggunaan keyboard/mouse) | [multimodal-data-collection](https://github.com/Riset-ATC/multimodal-data-collection) | Aplikasi desktop peserta + backend API pengambilan data |
-| | [multimodal-admin](https://github.com/Riset-ATC/multimodal-admin) | Dashboard admin + backend admin untuk melihat data |
-| | [multimodal-analysis](https://github.com/Riset-ATC/multimodal-analysis) | Skrip analisis data (NBM, postur, NASA-TLX, wandering mind) |
-| PLTU (kelelahan operator PLTU berbasis eye tracking) | [pltu-data-collection](https://github.com/Riset-ATC/pltu-data-collection) | Web multi-kamera + backend pengambilan data + web kuesioner ISA |
-| | [pltu-ml-research](https://github.com/Riset-ATC/pltu-ml-research) | Preprocessing, training model, dan eksperimen eye tracking |
-| | [pltu-eye-tracker-desktop](https://github.com/Riset-ATC/pltu-eye-tracker-desktop) | Aplikasi desktop akhir (output riset) yang memakai model terlatih |
-
----
-
-## 🔒 Aturan Repo
-
-- Jangan commit `.env`, sandi, token, video, database, atau data riset (dijaga `.gitignore`).
-- Rekaman tidak pernah dihapus otomatis, baik oleh aplikasi maupun MediaMTX.
-- Partisipan hanya dicatat dengan ID dan nama tampilan, bukan nama asli.
