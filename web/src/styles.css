@@ -1,8 +1,4 @@
-/* Dashboard admin — redesign 4/12, revisi 5/12 (palet user: FF6B35 · F7C59F · EFEFD0 · 004E89 · 1A659E).
-   Tailwind v4: token di @theme; komponen memakai utility class langsung di TSX.
-   Bidang dipisah dengan warna, bukan garis: top bar navy, sidebar putih, kanvas krem muda, kartu putih.
-   Navy 004E89 = aksi & menu aktif (putih di atasnya 8,6:1). Oranye FF6B35 hanya aksen brand (putih di atasnya
-   hanya 2,8:1, jadi tidak untuk tombol/teks). Peach F7C59F untuk panel kiri login. */
+/* Dashboard admin. Token di @theme; komponen memakai utility class Tailwind langsung di TSX. */
 @import "tailwindcss";
 
 @theme {
@@ -13,9 +9,7 @@
   --color-surface: #ffffff;      /* kartu & sidebar */
   --color-sunken: #f4f4ee;       /* bidang di dalam kartu */
   --color-chrome: #004e89;       /* top bar */
-  --color-cream: #efefd0;
-  --color-peach: #f7c59f;
-  --color-panel: #1a659e; /* panel kiri login (6/12) */
+  --color-panel: #1a659e; /* panel kiri login */
   --color-ink: #30343a;          /* 11,3:1 di kanvas */
   --color-muted: #5c6b7a;        /* 4,9:1 di kanvas, 5,5:1 di putih */
   --color-line: #e6e6d8;         /* garis baris tabel saja */
@@ -24,7 +18,6 @@
   --color-action: #004e89;
   --color-action-hover: #1a659e;
   --color-action-soft: #e3edf6;
-  --color-brand: #ff6b35;        /* aksen brand: logo, ilustrasi */
 
   --color-ok: #1d6b41;
   --color-ok-soft: #dce9e2;

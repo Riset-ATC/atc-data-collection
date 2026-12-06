@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { apiPut, type CameraStatus, type StationStatus, type StreamStatus, type UiConfig } from '../lib/api'
+import { apiPut, errorText, type CameraStatus, type StationStatus, type StreamStatus, type UiConfig } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import LiveView from './LiveView'
 import { Button, cx, Metric, Notice, Select } from './ui'
@@ -42,8 +42,7 @@ interface Props {
   onCamerasChanged: (c: CameraStatus) => void
 }
 
-// Kartu satu kamera (Figma "Rekaman", redesign 4/12): operator, pilihan perangkat kamera, live view + meter mic,
-// dan Monitoring Video realtime (bitrate dari selisih byte tiap 2 dtk, resolusi dari MediaMTX, FPS dari ffprobe server).
+// Kartu satu kamera: ATC, pilihan perangkat, live view, dan monitoring video
 export default function StationCard({ station, camera, cameras, uiConfig, onCamerasChanged }: Props) {
   const isTop = camera === 'atas'
   const path = isTop ? station.top?.path ?? `${station.name}_atas` : station.name
@@ -55,7 +54,7 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
   const cur = station.current
   const target = uiConfig.camera_target
 
-  // Pemilihan perangkat (pindahan dari halaman Sistem): terkunci selama shift merekam.
+  // Terkunci selama shift merekam
   const row = cameras?.stations.find((s) => s.station === path)
   const [choice, setChoice] = useState<string>(row?.device ?? '')
   const [busy, setBusy] = useState(false)
@@ -71,7 +70,7 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
       onCamerasChanged(await apiPut<CameraStatus>(`/api/admin/cameras/${path}`, { device: choice || null }))
       setMsg({ tone: 'ok', text: 'Tersimpan. Kamera tersambung ulang dalam beberapa detik.' })
     } catch (err) {
-      setMsg({ tone: 'bad', text: err instanceof Error ? err.message : String(err) })
+      setMsg({ tone: 'bad', text: errorText(err) })
     } finally {
       setBusy(false)
     }

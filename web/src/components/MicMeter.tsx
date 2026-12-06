@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
-// Indikator level mic kamera di live view (28/11). Suara TIDAK diputar: track audio hanya
-// dianalisis (WebAudio AnalyserNode tanpa sambungan ke speaker). Karena live view membaca stream
-// yang sama dengan yang direkam MediaMTX, bar yang bergerak = suara ikut terekam.
+// Level mic kamera di live view. Suara tidak diputar, hanya dianalisis.
+// Live view membaca stream yang sama dengan rekaman, jadi bar bergerak = suara ikut terekam.
 
 const FLOOR_DB = -60 // batas bawah bar
 const CLIP_DB = -1 // puncak di atas ini = terlalu keras (berisiko pecah)
@@ -77,7 +76,7 @@ export default function MicMeter({ track }: { track: MediaStreamTrack | null }) 
     }
   }, [track])
 
-  // Meter batang (Figma): 14 batang terisi sesuai level; warna hijau normal, kuning bila terlalu keras/sunyi.
+  // Hijau normal, kuning bila terlalu keras atau sunyi
   const BARS = 14
   const lit = Math.round(level * BARS)
   const color = status === 'clip' ? 'bg-[#f2c14e]' : status === 'silent' ? 'bg-white/40' : 'bg-[#7ee2a0]'

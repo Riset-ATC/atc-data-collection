@@ -1,8 +1,7 @@
 import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 
-// QR code dibuat di browser admin (tanpa layanan luar), sehingga token tablet tidak keluar dari jaringan lokal.
-// Latar putih + margin agar mudah dipindai kamera tablet.
+// QR dibuat di browser agar token tablet tidak keluar dari jaringan lokal
 export default function QrCode({ text, size = 240 }: { text: string; size?: number }) {
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState(false)

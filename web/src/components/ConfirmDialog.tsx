@@ -15,8 +15,7 @@ interface Props {
   onCancel: () => void
 }
 
-// Dialog konfirmasi aksi berisiko (Radix, redesign 4/12): fokus terkunci di dialog, Escape/klik luar = batal,
-// fokus awal di Batal agar Enter tidak langsung mengeksekusi. Pengganti window.confirm di seluruh dashboard.
+// Konfirmasi aksi berisiko. Fokus awal di Batal agar Enter tidak langsung mengeksekusi.
 export default function ConfirmDialog({ kicker, title, children, confirmLabel, danger, busy, onConfirm, onCancel }: Props) {
   return (
     <Dialog.Root open onOpenChange={(open) => !open && !busy && onCancel()}>

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { apiGet, apiPost, type PvtAccess } from '../lib/api'
+import { apiGet, apiPost, errorText, type PvtAccess } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import { deviceOrigin } from '../lib/urls'
 import ConfirmDialog from './ConfirmDialog'
 import { Button, Card, Notice, Pill } from './ui'
 
-// Kartu Akses PVT (DEC-28). Perangkat apa pun (tablet peneliti, laptop, HP) membuka /pvt/ lalu mengetik kode ini.
-// Mengganti kode mencabut SEMUA perangkat yang sudah masuk.
+// Kode akses PVT. Mengganti kode mencabut semua perangkat yang sudah masuk.
 export default function PvtAccessCard({ timeZone }: { timeZone: string }) {
   const [access, setAccess] = useState<PvtAccess | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -18,7 +17,7 @@ export default function PvtAccessCard({ timeZone }: { timeZone: string }) {
       setAccess(await apiGet<PvtAccess>('/api/admin/pvt-access'))
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     }
   }, [])
 
@@ -35,7 +34,7 @@ export default function PvtAccessCard({ timeZone }: { timeZone: string }) {
       setError(null)
       setConfirm(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }

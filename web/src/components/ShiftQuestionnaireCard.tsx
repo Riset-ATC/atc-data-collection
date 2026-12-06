@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { apiGet, type PvtPhaseStatus, type ShiftQuestionnaire } from '../lib/api'
+import { apiGet, errorText, type PvtPhaseStatus, type ShiftQuestionnaire } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import { assessmentName, PVT_STATE_LABEL, SCHEDULE_STATE_LABEL, statusClass, statusLabel, statusTone } from '../lib/questionnaire'
 import QuestionnaireSummary from './QuestionnaireSummary'
@@ -42,7 +42,7 @@ function Td({ children, first, className }: { children?: React.ReactNode; first?
   return <td className={cx(tableClass.td, first && 'pl-5', className)}>{children}</td>
 }
 
-// Kuesioner SP-7, PVT, dan ekspor satu shift (K3). Satu baris per peserta sesi; PVT per subjek.
+// Kuesioner SP-7, PVT, dan ekspor satu shift
 export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }: { shiftId: string; serverNow: number; timeZone: string }) {
   const [data, setData] = useState<ShiftQuestionnaire | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -52,7 +52,7 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
       setData(await apiGet<ShiftQuestionnaire>(`/api/admin/shifts/${shiftId}/questionnaire`))
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     }
   }, [shiftId])
 

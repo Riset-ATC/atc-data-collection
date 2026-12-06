@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button, Card, cx, Field, Input, Notice, PageHeader, Select, ShiftStatusPill, tableClass } from '../../components/ui'
-import { apiGet, apiPost, type Shift, type ShiftStatus, type Station, type Subject } from '../../lib/api'
+import { apiGet, apiPost, errorText, type Shift, type ShiftStatus, type Station, type Subject } from '../../lib/api'
 import { formatDateTime, SHIFT_STATUS_LABEL } from '../../lib/format'
 import { useAdmin } from './AdminLayout'
 
@@ -10,7 +10,7 @@ function subjectLabel(s: Subject): string {
 }
 
 // Ringkasan "Sesi 1: Meja 1 A, Meja 2 B" dari penugasan.
-export function SessionPlan({ shift }: { shift: Shift }) {
+function SessionPlan({ shift }: { shift: Shift }) {
   const bySeq = new Map<number, typeof shift.assignments>()
   for (const a of shift.assignments) bySeq.set(a.seq, [...(bySeq.get(a.seq) ?? []), a])
   return (
@@ -55,7 +55,7 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
         label,
         note: note.trim() || null,
         assignments: picked,
-        // Durasi acuan & batas shift lain hanya diterima server di mode uji (ATC_TEST_MODE).
+        // Durasi lain hanya diterima server di mode uji
         session_duration_min: uiConfig.test_mode ? Number(duration) : undefined,
         max_duration_min: uiConfig.test_mode ? Number(maxDuration) : undefined,
       })
@@ -64,7 +64,7 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
       setPicked({})
       onCreated(shift)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }
@@ -134,7 +134,7 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
 
 const FILTERS: (ShiftStatus | '')[] = ['', 'prepared', 'recording', 'finalized', 'cancelled', 'error']
 
-// Atur Shift (redesign 4/12): fungsi sama dengan halaman Shift lama, petunjuk dipersingkat.
+// Atur Shift
 export default function ShiftsPage() {
   const { uiConfig } = useAdmin()
   const navigate = useNavigate()
@@ -157,7 +157,7 @@ export default function ShiftsPage() {
       setSubjects(su)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     }
   }, [filter])
 

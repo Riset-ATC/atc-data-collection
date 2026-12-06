@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import ShiftControls from '../../components/ShiftControls'
 import StationCard, { type CameraKind } from '../../components/StationCard'
 import { buttonClass, Card, Field, Notice, PageHeader, Segmented, Select } from '../../components/ui'
-import { apiGet, type CameraStatus, type Shift, type StationStatus, type SystemStatus } from '../../lib/api'
+import { apiGet, errorText, type CameraStatus, type Shift, type StationStatus, type SystemStatus } from '../../lib/api'
 import { useServerClock } from '../../lib/useServerClock'
 import { useAdmin } from './AdminLayout'
 
@@ -17,8 +17,7 @@ const VIEW_OPTIONS: { value: ViewChoice; label: string }[] = [
   { value: 'keduanya', label: 'Keduanya' },
 ]
 
-// Live view yang diputar per meja (pilihan disimpan di browser ini). 4 stream sekaligus bisa membuat
-// browser tersendat, jadi bawaannya kamera wajah. Rekaman tidak terpengaruh.
+// Live view per meja; bawaan kamera wajah karena 4 stream sekaligus bisa membuat browser tersendat
 function useViewChoice(station: string): [ViewChoice, (v: ViewChoice) => void] {
   const key = `atc.liveview.${station}`
   const [choice, setChoice] = useState<ViewChoice>(() => {
@@ -51,8 +50,7 @@ function DeskColumn({ station, cameras, onCamerasChanged }: { station: StationSt
   )
 }
 
-// Rekaman (beranda admin; Figma redesign 4/12): status rekaman, ringkasan shift + aksi, lalu kamera per meja.
-// Semua state dibaca dari server tiap 2 detik, sehingga refresh/tab baru/ganti laptop tetap aman.
+// Rekaman: status, ringkasan shift dan aksi, lalu kamera per meja. State dibaca dari server tiap 2 detik.
 export default function MonitorPage() {
   const { serverNow } = useServerClock()
   const [stations, setStations] = useState<StationStatus[] | null>(null)
@@ -77,7 +75,7 @@ export default function MonitorPage() {
       setPrepared([...prep].reverse())
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     }
   }, [])
 
@@ -104,7 +102,7 @@ export default function MonitorPage() {
 
   const chosen = prepared.find((s) => s.shift_id === chosenId) ?? prepared[0] ?? null
 
-  // Prasyarat tombol Mulai (§16); server tetap memeriksa ulang saat Start.
+  // Prasyarat tombol Mulai; server tetap memeriksa ulang
   const startBlockedReason = useMemo(() => {
     if (!stations) return 'Memuat status meja…'
     const mtxError = stations.find((s) => s.stream_error)?.stream_error

@@ -1,5 +1,4 @@
-// Klien API minimal. Semua request lewat path relatif (/api/...) sehingga
-// bekerja sama di dev (proxy Vite) maupun produksi (Caddy, satu origin).
+// Klien API. Path relatif, jadi sama di dev (proxy Vite) dan produksi (Caddy).
 
 export class ApiError extends Error {
   constructor(
@@ -25,6 +24,10 @@ function errorMessage(status: number, statusText: string, body: unknown): string
   return `${status} ${statusText}`
 }
 
+export function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -33,12 +36,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!res.ok) {
-    let parsed: unknown = null
-    try {
-      parsed = await res.json()
-    } catch {
-      // respons bukan JSON
-    }
+    const parsed: unknown = await res.json().catch(() => null)
     throw new ApiError(res.status, errorMessage(res.status, res.statusText, parsed))
   }
   if (res.status === 204) return undefined as T
@@ -74,20 +72,20 @@ export interface Health {
 export interface UiConfig {
   stations: string[]
   display_tz: string
-  /** Durasi sesi acuan (menit): Monitor memberi tanda bila sesi sudah sepanjang ini. */
+  /** Durasi sesi acuan (menit) */
   session_min: number
   /** Batas pengaman shift (jam), ATC_SHIFT_MAX_HOURS. */
   shift_max_hours: number
   test_mode: boolean
-  /** KSS dipakai lagi (ATC_QUESTIONNAIRE_KSS); bawaan false sejak 30/11. */
+  /** Tablet menampilkan KSS selain SP-7 */
   questionnaire_kss: boolean
-  /** Target encoder kamera dari /etc/atc/cameras.env (redesign 4/12). */
+  /** Target encoder kamera */
   camera_target?: { bitrate_kbps: number | null; fps: number }
   /** Pengukur FPS (ffprobe) aktif di server. */
   fps_probe?: boolean
 }
 
-/** Riwayat CPU/RAM/FPS (1 jam, memori server) untuk grafik halaman Sistem. */
+/** Riwayat CPU/RAM/FPS untuk grafik halaman Sistem */
 export interface MetricsHistory {
   interval_s: number
   window_s: number
@@ -118,7 +116,7 @@ export interface Subject {
 
 export type ShiftStatus = 'prepared' | 'recording' | 'stopping' | 'finalized' | 'cancelled' | 'error'
 
-export interface Assignment {
+interface Assignment {
   seq: number
   station: string
   station_label: string
@@ -134,11 +132,11 @@ export interface Shift {
   note: string | null
   status: ShiftStatus
   test_mode: boolean
-  /** Durasi sesi acuan (menit); tidak ada pergantian otomatis. */
+  /** Durasi sesi acuan (menit) */
   session_duration_min: number
-  /** Jumlah sesi yang sudah dibuat (1 saat dibuat, +1 tiap Ganti sesi). */
+  /** Jumlah sesi yang sudah dibuat */
   sessions_per_shift: number
-  /** Batas pengaman shift (menit); null pada shift model lama. */
+  /** Batas auto-stop (menit); null pada shift lama */
   max_duration_min: number | null
   created_at: string
   start_requested_at: string | null
@@ -187,7 +185,7 @@ export interface StreamStatus {
   inbound_bytes?: number | null
   inbound_frames_in_error?: number | null
   readers?: number
-  /** FPS nyata (ffprobe, redesign 4/12); null bila belum terukur/dimatikan. */
+  /** FPS nyata; null bila belum terukur */
   fps?: number | null
   fps_measured_at?: string | null
 }
@@ -214,7 +212,7 @@ export interface StationStatus {
   last_stream_event: StreamEvent | null
   stream: StreamStatus | null
   stream_error: string | null
-  /** Kamera atas meja ini (28/11; opsional); null bila ATC_TOP_CAMERAS=false. */
+  /** null bila ATC_TOP_CAMERAS=false */
   top: {
     path: string
     recording: StationStatus['recording']
@@ -223,7 +221,7 @@ export interface StationStatus {
   } | null
 }
 
-export interface StreamEvent {
+interface StreamEvent {
   type: 'stream_available' | 'stream_unavailable'
   at: string
 }
@@ -236,7 +234,7 @@ export interface SystemStatus {
   disk: { recordings_dir: string; total_gb: number; free_gb: number; min_free_gb: number; enough: boolean }
 }
 
-// ---- Kuesioner KSS/SP-7 & PVT (K1–K3) -------------------------------------------
+// ---- Kuesioner dan PVT ------------------------------------------------------------
 
 export type AssessmentStatus = 'DUE' | 'DEFERRED' | 'IN_PROGRESS' | 'SUBMITTED' | 'MISSED' | 'INCOMPLETE'
 
@@ -258,7 +256,7 @@ export interface Assessment {
   submitted_after_session_end: boolean
 }
 
-/** Panel satu peserta sesi (sessionStatus → participants[] branch kuesioner). */
+/** Status kuesioner satu peserta sesi */
 export interface ParticipantPanel {
   session_participant_id: string
   session_id: string
@@ -334,9 +332,9 @@ export interface PvtAccess {
   devices_online: number
 }
 
-// ---- Kamera per meja (C9) -------------------------------------------------------
+// ---- Kamera per meja ---------------------------------------------------------------
 
-export interface CameraDevice {
+interface CameraDevice {
   path: string
   video_node: string
   name: string

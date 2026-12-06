@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import LineChart, { type Series } from '../../components/LineChart'
 import { Card, cx, Notice, PageHeader, StatusText, tableClass } from '../../components/ui'
-import { apiGet, type DatabaseStatus, type Health, type MetricsHistory, type StationStatus, type SystemStatus } from '../../lib/api'
+import { apiGet, errorText, type DatabaseStatus, type Health, type MetricsHistory, type StationStatus, type SystemStatus } from '../../lib/api'
 import { formatBytes, formatDateTime } from '../../lib/format'
 import { formatClock, useServerClock } from '../../lib/useServerClock'
 import { useAdmin } from './AdminLayout'
 
-// Warna seri FPS (validated: scripts/validate_palette.js, light, surface #fff — semua cek lolos; kontras < 3:1
-// untuk 2 warna → legenda + tooltip berisi nilai sebagai label teks). Urutan tetap mengikuti kamera, tidak diputar.
+// Warna seri FPS (lolos validasi palet); urutan mengikuti kamera
 const FPS_COLORS = ['#257de0', '#00b894', '#6a4ce2', '#ee7fac']
 const SINGLE = 'var(--color-action)'
 
@@ -41,7 +40,7 @@ function KV({ rows }: { rows: [string, React.ReactNode][] }) {
   )
 }
 
-// Sistem (Figma redesign 4/12): server, penyimpanan, grafik FPS/CPU/RAM 1 jam, dan status path MediaMTX.
+// Sistem: server, penyimpanan, grafik FPS/CPU/RAM, dan status path MediaMTX
 export default function SystemPage() {
   const { uiConfig } = useAdmin()
   const tz = uiConfig.display_tz
@@ -66,7 +65,7 @@ export default function SystemPage() {
       setMetrics(m)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     }
   }, [])
 

@@ -1,5 +1,4 @@
-// Komponen dasar dashboard (redesign 4/12), gaya shadcn tanpa dependensi besar: Tailwind + token di styles.css.
-// Aturan: status selalu warna + bentuk + kata; aksi utama biru-batu; bahaya merah outline; target ≥ 36 px.
+// Komponen dasar dashboard. Status selalu warna + bentuk + kata.
 import type { ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes, InputHTMLAttributes, LabelHTMLAttributes } from 'react'
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
@@ -64,7 +63,7 @@ export function Card({ title, actions, children, className, bodyClassName }: {
   )
 }
 
-export type Tone = 'ok' | 'warn' | 'bad' | 'neutral' | 'info'
+type Tone = 'ok' | 'warn' | 'bad' | 'neutral' | 'info'
 
 const TONE: Record<Tone, string> = {
   ok: 'bg-ok-soft text-ok',
@@ -75,7 +74,7 @@ const TONE: Record<Tone, string> = {
 }
 
 /** Penanda bentuk (redundan dengan warna): bulat = baik, persegi = perhatian, segitiga = masalah. */
-export function Mark({ tone, className }: { tone: Tone; className?: string }) {
+function Mark({ tone, className }: { tone: Tone; className?: string }) {
   if (tone === 'bad')
     return <span aria-hidden="true" className={cx('inline-block h-[9px] w-[10px] bg-current [clip-path:polygon(50%_0,100%_100%,0_100%)]', className)} />
   if (tone === 'warn') return <span aria-hidden="true" className={cx('inline-block size-2 rounded-[2px] bg-current', className)} />

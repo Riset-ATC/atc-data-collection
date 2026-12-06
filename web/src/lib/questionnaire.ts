@@ -1,7 +1,7 @@
 import type { Assessment, AssessmentStatus, ParticipantPanel } from './api'
 
 // Label Indonesia untuk status kuesioner. Kode aslinya (DUE, SUBMITTED, …) tetap dipakai di ekspor.
-export const ASSESSMENT_STATUS_LABEL: Record<AssessmentStatus | 'NOT_AVAILABLE', string> = {
+const ASSESSMENT_STATUS_LABEL: Record<AssessmentStatus | 'NOT_AVAILABLE', string> = {
   DUE: 'menunggu diisi',
   DEFERRED: 'ditunda',
   IN_PROGRESS: 'sedang diisi',

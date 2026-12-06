@@ -1,6 +1,6 @@
 import { Check, Copy, QrCode as QrIcon, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { apiGet, apiPost, type TabletRow } from '../lib/api'
+import { apiGet, apiPost, errorText, type TabletRow } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import { deviceOrigin } from '../lib/urls'
 import ConfirmDialog from './ConfirmDialog'
@@ -14,8 +14,7 @@ interface IssuedLink {
   expires_at: string
 }
 
-/** Tablet meja ini sudah membuka tautan YANG BARU dibuat: baris dari server harus tautan yang sama (masa berlaku
- *  sama; data polling lama masih milik tautan sebelumnya) dan last_seen_at lebih baru dari link_created_at. */
+/** Tablet meja ini sudah membuka tautan yang baru dibuat. */
 function scanned(row: TabletRow | undefined, link: IssuedLink): boolean {
   if (!row?.last_seen_at || !row.link_created_at || !row.link_expires_at) return false
   if (Math.abs(Date.parse(row.link_expires_at) - Date.parse(link.expires_at)) > 1000) return false
@@ -125,8 +124,7 @@ function DeskTablet({
   )
 }
 
-// Tautan tablet per meja (redesign 4/12). QR per meja berdiri sendiri dan tertutup otomatis ketika tablet meja itu
-// sudah membuka tautannya (dari polling 5 dtk); meja lain tidak terpengaruh. Tautan cukup dibuka sekali per tablet.
+// Tautan tablet per meja; QR tertutup otomatis setelah tablet meja itu membukanya
 export default function TabletLinks({ timeZone }: { timeZone: string }) {
   const [rows, setRows] = useState<TabletRow[] | null>(null)
   const [issued, setIssued] = useState<Record<string, IssuedLink>>({})
@@ -140,7 +138,7 @@ export default function TabletLinks({ timeZone }: { timeZone: string }) {
       setRows(await apiGet<TabletRow[]>('/api/admin/tablets'))
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     }
   }, [])
 
@@ -170,7 +168,7 @@ export default function TabletLinks({ timeZone }: { timeZone: string }) {
       setConfirm(null)
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { apiPost, type Shift } from '../lib/api'
+import { apiPost, errorText, type Shift } from '../lib/api'
 import { formatElapsed, SHIFT_STATUS_LABEL } from '../lib/format'
 import ConfirmDialog from './ConfirmDialog'
 import { Button, cx, Notice, Pill } from './ui'
@@ -40,8 +40,7 @@ function Tile({ label, value, tone, long }: { label: string; value: ReactNode; t
   )
 }
 
-// Bar ringkasan shift (Figma "Rekaman", redesign 4/12): Shift aktif, Sesi aktif, Sesi berjalan, Total waktu,
-// lalu Ganti sesi / Hentikan shift. Aksi berisiko lewat ConfirmDialog; next-session tetap memakai expected_seq.
+// Ringkasan shift dan aksi Mulai / Ganti sesi / Hentikan
 export default function ShiftControls({ shift, serverNow, onChanged, linkToDetail, startBlockedReason }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -53,7 +52,7 @@ export default function ShiftControls({ shift, serverNow, onChanged, linkToDetai
     try {
       await apiPost<Shift>(`/api/admin/shifts/${shift.shift_id}/${action}`, body)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     } finally {
       setBusy(false)
       setConfirm(null)

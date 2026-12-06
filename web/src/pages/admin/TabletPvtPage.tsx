@@ -3,7 +3,7 @@ import TabletLinks from '../../components/TabletLinks'
 import { PageHeader } from '../../components/ui'
 import { useAdmin } from './AdminLayout'
 
-// Kuisioner dan PVT (redesign 4/12): tautan tablet per meja (QR) dan kode akses PVT.
+// Tautan tablet per meja dan kode akses PVT
 export default function TabletPvtPage() {
   const { uiConfig } = useAdmin()
   const tz = uiConfig.display_tz

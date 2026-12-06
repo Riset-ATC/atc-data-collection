@@ -1,7 +1,7 @@
 import type { ShiftEvent } from './api'
 
 // Label event untuk peneliti (Bahasa Indonesia). Tipe aslinya tetap ditampilkan di detail/manifest.
-export const EVENT_LABEL: Record<string, string> = {
+const EVENT_LABEL: Record<string, string> = {
   subject_created: 'Subjek dibuat',
   recording_organized: 'Rekaman dirapikan ke folder sesi/meja',
   recording_cut: 'Rekaman dipotong (ganti sesi)',
@@ -12,7 +12,7 @@ export const EVENT_LABEL: Record<string, string> = {
   shift_start_failed: 'Mulai shift GAGAL',
   recording_started: 'Rekaman terbukti berjalan (jadwal dipasang)',
   session_changed: 'Ganti sesi — operator bertukar meja',
-  // Shift model lama (sebelum 24/11): pergantian otomatis di menit N.
+  // Shift lama: pergantian otomatis
   handover_started: 'Sesi 1 selesai — masa pergantian operator',
   handover_completed: 'Sesi 2 dimulai',
   stop_requested: 'Penghentian diminta',
@@ -27,7 +27,7 @@ export const EVENT_LABEL: Record<string, string> = {
   segment_completed: 'Segmen selesai',
   segment_completed_from_disk: 'Segmen ditutup dari disk',
   segment_unmapped: 'Segmen tidak terpetakan',
-  // Kuesioner KSS/SP-7 (K1)
+  // Kuesioner
   tablet_link_issued: 'Tautan tablet dibuat',
   assessment_available: 'Kuesioner SP-7 tersedia',
   assessment_started: 'Kuesioner SP-7 mulai diisi',
@@ -41,11 +41,11 @@ export const EVENT_LABEL: Record<string, string> = {
   defer_reminder_issued: 'Pengingat form yang ditunda',
   reminder_displayed: 'Pengingat tampil di tablet',
   questionnaire_session_closed: 'Sesi kuesioner ditutup',
-  // PVT (K2)
+  // PVT
   pvt_access_code_rotated: 'Kode PVT dibuat/diganti',
   pvt_device_opened: 'Perangkat PVT masuk',
   pvt_result_recorded: 'Hasil PVT diterima',
-  // Kamera per meja (C9)
+  // Kamera
   camera_assigned: 'Kamera meja dipilih/diganti',
 }
 

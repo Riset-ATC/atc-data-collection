@@ -20,7 +20,7 @@ export default function App() {
         <Route path="shift/:shiftId" element={<ShiftDetailPage />} />
         <Route path="partisipan" element={<SubjectsPage />} />
         <Route path="kuesioner-pvt" element={<TabletPvtPage />} />
-        {/* alamat lama (sebelum redesign 4/12) */}
+        {/* alamat lama */}
         <Route path="subjek" element={<Navigate to="/admin/partisipan" replace />} />
         <Route path="tablet" element={<Navigate to="/admin/kuesioner-pvt" replace />} />
         <Route path="*" element={<p className="text-muted">Halaman tidak ditemukan.</p>} />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Card, cx, Notice, PageHeader, StatusText, tableClass } from '../../components/ui'
-import { apiGet, type ParticipantPanel, type PvtPhaseStatus, type Shift, type ShiftEvent, type ShiftQuestionnaire, type Subject, type SubjectPvt, type TabletRow } from '../../lib/api'
+import { apiGet, errorText, type ParticipantPanel, type PvtPhaseStatus, type Shift, type ShiftEvent, type ShiftQuestionnaire, type Subject, type SubjectPvt, type TabletRow } from '../../lib/api'
 import { eventLabel, isAlert } from '../../lib/events'
 import { formatDateTime } from '../../lib/format'
 import { assessmentName } from '../../lib/questionnaire'
@@ -22,7 +22,7 @@ function mmss(fromIso: string | null, now: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
 }
 
-/** Lama offline: mm:ss di bawah 1 jam (seperti Figma), lalu "3 jam 12 mnt" / "2 hari" agar tetap terbaca. */
+/** mm:ss di bawah 1 jam, lalu "3 jam 12 mnt" / "2 hari". */
 function offlineFor(fromIso: string, now: number): string {
   const s = Math.max(0, Math.floor((now - new Date(fromIso).getTime()) / 1000))
   if (s < 3600) return mmss(fromIso, now)
@@ -144,11 +144,11 @@ function usePvt24h() {
         const last = s.finalized_at ?? s.stop_requested_at ?? s.created_at
         return s.status !== 'cancelled' && new Date(last).getTime() >= cutoff
       })
-      const data = await Promise.all(recent.map((s) => apiGet<ShiftQuestionnaire>(`/api/admin/shifts/${s.shift_id}/questionnaire`)))
-      setRows(recent.map((shift, i) => ({ shift, data: data[i] })))
+      const details = await Promise.all(recent.map((s) => apiGet<ShiftQuestionnaire>(`/api/admin/shifts/${s.shift_id}/questionnaire`)))
+      setRows(recent.map((shift, i) => ({ shift, data: details[i] })))
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     }
   }, [])
   useEffect(() => {
@@ -169,8 +169,7 @@ function useEvents() {
     let cancelled = false
     let inFlight = false
     async function poll() {
-      // Saat server lambat, polling berikutnya bisa berangkat sebelum yang lama kembali dengan after_id yang sama:
-      // satu permintaan sekaligus, dan event digabung berdasarkan id agar tidak tampil dobel.
+      // Satu permintaan sekaligus, digabung berdasarkan id agar tidak dobel saat server lambat
       if (inFlight) return
       inFlight = true
       try {
@@ -186,7 +185,7 @@ function useEvents() {
         }
         setError(null)
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err))
+        if (!cancelled) setError(errorText(err))
       } finally {
         inFlight = false
       }
@@ -201,7 +200,7 @@ function useEvents() {
   return { events, error }
 }
 
-// Aktivitas (Figma redesign 4/12): status tablet, kuesioner per meja, PVT 24 jam terakhir, dan event log.
+// Aktivitas: status tablet, kuesioner per meja, PVT 24 jam terakhir, dan event log
 export default function ActivityPage() {
   const { uiConfig } = useAdmin()
   const tz = uiConfig.display_tz
@@ -219,7 +218,7 @@ export default function ActivityPage() {
           setTablets(t)
           setTabletError(null)
         })
-        .catch((err) => setTabletError(err instanceof Error ? err.message : String(err)))
+        .catch((err) => setTabletError(errorText(err)))
     load()
     apiGet<Subject[]>('/api/admin/subjects').then(setSubjects).catch(() => {})
     const t = setInterval(load, TABLET_POLL_MS)

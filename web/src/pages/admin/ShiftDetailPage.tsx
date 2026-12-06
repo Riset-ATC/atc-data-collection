@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router'
 import ShiftControls from '../../components/ShiftControls'
 import ShiftQuestionnaireCard from '../../components/ShiftQuestionnaireCard'
 import { buttonClass, Card, cx, Notice, PageHeader, Pill, ShiftStatusPill, tableClass } from '../../components/ui'
-import { apiGet, type Segment, type Shift, type ShiftEvent } from '../../lib/api'
+import { apiGet, errorText, type Segment, type Shift, type ShiftEvent } from '../../lib/api'
 import { eventLabel, isAlert } from '../../lib/events'
 import { formatBytes, formatDateTime } from '../../lib/format'
 import { useServerClock } from '../../lib/useServerClock'
@@ -20,8 +20,7 @@ function Td({ children, first, className }: { children?: React.ReactNode; first?
   return <td className={cx(tableClass.td, first && 'pl-5', className)}>{children}</td>
 }
 
-// Detail shift: kontrol, info, segmen, penugasan, kuesioner/PVT/ekspor (K3), dan timeline event.
-// Semua state dari server; timer stop berjalan di server walau halaman ini ditutup.
+// Detail shift: kontrol, info, segmen, penugasan, kuesioner/PVT/ekspor, dan event
 export default function ShiftDetailPage() {
   const { shiftId = '' } = useParams()
   const { uiConfig } = useAdmin()
@@ -44,7 +43,7 @@ export default function ShiftDetailPage() {
       setSegments(seg)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     }
   }, [shiftId])
 

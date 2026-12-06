@@ -1,15 +1,14 @@
-// Klien WHEP minimal (arsitektur §17.1): RTCPeerConnection + fetch SDP.
-// Mode non-trickle: tunggu pengumpulan ICE selesai, lalu kirim satu offer.
-// Live view hanya untuk memantau — tidak memengaruhi rekaman di server.
+import { errorText } from './api'
+// Klien WHEP non-trickle: tunggu ICE selesai, lalu kirim satu offer. Tidak memengaruhi rekaman.
 
 export type WhepState = 'connecting' | 'playing' | 'reconnecting' | 'error' | 'closed'
 
-export interface WhepOptions {
+interface WhepOptions {
   /** URL endpoint WHEP, mis. "/live/meja1/whep" (lewat proxy/Caddy). */
   url: string
   /** Prefix yang ditambahkan ke header Location relatif (mis. "/live"). */
   locationPrefix?: string
-  /** Header tambahan, mis. Authorization Bearer token live view (C6). */
+  /** Header tambahan, mis. Authorization Bearer token live view. */
   headers?: () => Promise<Record<string, string>> | Record<string, string>
   onStream: (stream: MediaStream) => void
   /** Track audio (mic kamera) bila path punya audio. Hanya untuk diukur; tidak diputar. */
@@ -76,7 +75,7 @@ export function startWhep(opts: WhepOptions): { close: () => void } {
       const conn = new RTCPeerConnection()
       pc = conn
       conn.addTransceiver('video', { direction: 'recvonly' })
-      // Audio (28/11): diminta juga; bila path tanpa mic, MediaMTX hanya mengirim video.
+      // Bila path tanpa mic, MediaMTX hanya mengirim video
       conn.addTransceiver('audio', { direction: 'recvonly' })
       conn.ontrack = (ev) => {
         if (ev.track.kind === 'video') opts.onStream(ev.streams[0] ?? new MediaStream([ev.track]))
@@ -111,7 +110,7 @@ export function startWhep(opts: WhepOptions): { close: () => void } {
       if (closed || conn !== pc) return
       await conn.setRemoteDescription({ type: 'answer', sdp: answer })
     } catch (e) {
-      scheduleRetry(e instanceof Error ? e.message : String(e))
+      scheduleRetry(errorText(e))
     }
   }
 

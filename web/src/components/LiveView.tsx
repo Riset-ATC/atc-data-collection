@@ -30,7 +30,7 @@ export default function LiveView({ path, mic = true }: Props) {
     const conn = startWhep({
       url: `/live/${encodeURIComponent(path)}/whep`,
       locationPrefix: '/live',
-      // MediaMTX menanyakan izin baca ke FastAPI (C6): token berumur pendek diambil ulang tiap menyambung.
+      // Token berumur pendek diambil ulang tiap menyambung
       headers: async () => {
         const { token } = await apiPost<{ token: string }>('/api/admin/live-token')
         return { Authorization: `Bearer ${token}` }

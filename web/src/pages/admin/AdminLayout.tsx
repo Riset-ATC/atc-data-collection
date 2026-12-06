@@ -3,10 +3,10 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
 import towerUrl from '../../components/icon/tower.png'
 import { Button, cx } from '../../components/ui'
-import { ApiError, apiGet, apiPost, type Me, type Shift, type StationStatus, type SystemStatus, type UiConfig } from '../../lib/api'
+import { ApiError, apiGet, apiPost, errorText, type Me, type Shift, type StationStatus, type SystemStatus, type UiConfig } from '../../lib/api'
 import { formatClock, useServerClock } from '../../lib/useServerClock'
 
-export interface AdminContext {
+interface AdminContext {
   me: Me
   uiConfig: UiConfig
 }
@@ -22,10 +22,7 @@ const SIDEBAR_KEY = 'atc.sidebar.open'
 const SWEEP_MS = 520
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/**
- * Login 45:55 (Figma 6/12). Masuk: panel biru menyapu ke kanan menutup layar, lalu dashboard tampil.
- * Keluar (sweepIn): halaman login dibuka dengan panel biru penuh lalu menyapu ke kiri kembali ke 45%.
- */
+/** Masuk: panel biru menyapu ke kanan. Keluar (sweepIn): panel penuh menyapu ke kiri. */
 function LoginPage({ onLoggedIn, error: initialError, sweepIn = false }: { onLoggedIn: (me: Me) => void; error: string | null; sweepIn?: boolean }) {
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
@@ -52,7 +49,7 @@ function LoginPage({ onLoggedIn, error: initialError, sweepIn = false }: { onLog
       setFull(true)
       setTimeout(() => onLoggedIn(me), SWEEP_MS)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
       setBusy(false)
     }
   }
@@ -75,7 +72,7 @@ function LoginPage({ onLoggedIn, error: initialError, sweepIn = false }: { onLog
         </div>
       </aside>
       <main className="relative flex min-h-screen items-center overflow-hidden px-6 py-12 sm:px-14 lg:ml-[45%] lg:px-[6vw]">
-        {/* Sisi kanan gambar dipotong 9% (ada potongan lingkaran di tepinya), lalu digeser agar tetap menempel tepi layar. */}
+        {/* Tepi kanan gambar dipotong 9% lalu digeser agar menempel tepi layar */}
         <img src={towerUrl} alt="" className="pointer-events-none absolute bottom-0 right-0 h-[72%] translate-x-[9.5%] select-none [clip-path:inset(0_9%_0_0)]" />
         <form onSubmit={submit} className="relative w-full max-w-[600px] animate-enter">
           <p className="mb-2 font-display text-sm font-semibold text-muted lg:hidden">ATC Data Collection</p>
@@ -281,7 +278,7 @@ function Sidebar({ me, onLogout, onNavigate }: { me: Me; onLogout: () => void; o
 
 // ---- Layout -------------------------------------------------------------------------
 
-// Semua halaman /admin wajib login (C4–C5). State login dibaca dari server (/api/auth/me).
+// Semua halaman /admin wajib login; state login dibaca dari /api/auth/me
 export default function AdminLayout() {
   const { pathname } = useLocation()
   const [me, setMe] = useState<Me | null>(null)
@@ -297,7 +294,7 @@ export default function AdminLayout() {
       setError(null)
     } catch (err) {
       setMe(null)
-      if (!(err instanceof ApiError && err.status === 401)) setError(err instanceof Error ? err.message : String(err))
+      if (!(err instanceof ApiError && err.status === 401)) setError(errorText(err))
     } finally {
       setChecked(true)
     }
@@ -307,7 +304,7 @@ export default function AdminLayout() {
     loadMe()
     apiGet<UiConfig>('/api/ui-config')
       .then(setUiConfig)
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+      .catch((err) => setError(errorText(err)))
   }, [loadMe])
 
   const toggle = () => {

@@ -1,4 +1,4 @@
-// Tampilan waktu: data selalu UTC dari server, ditampilkan di zona ATC_DISPLAY_TZ (arsitektur §16).
+// Data waktu selalu UTC dari server, ditampilkan di zona ATC_DISPLAY_TZ
 
 export function formatDateTime(iso: string | null | undefined, timeZone: string): string {
   if (!iso) return '—'

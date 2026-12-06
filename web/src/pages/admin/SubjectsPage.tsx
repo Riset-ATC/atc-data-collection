@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Card, cx, Field, Input, Notice, PageHeader, tableClass } from '../../components/ui'
-import { apiGet, apiPost, type Subject } from '../../lib/api'
+import { apiGet, apiPost, errorText, type Subject } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import { useAdmin } from './AdminLayout'
 
-// Partisipan anonim (arsitektur §16). subject_id dibuat sistem; nama asli TIDAK disimpan di sini.
+// Partisipan: subject_id dibuat sistem, nama atau alias disimpan sebagai catatan
 export default function SubjectsPage() {
   const { uiConfig } = useAdmin()
   const [subjects, setSubjects] = useState<Subject[] | null>(null)
@@ -17,7 +17,7 @@ export default function SubjectsPage() {
     try {
       setSubjects(await apiGet<Subject[]>('/api/admin/subjects'))
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     }
   }, [])
 
@@ -35,7 +35,7 @@ export default function SubjectsPage() {
       setNote('')
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }

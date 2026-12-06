@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { estimateClock } from './time'
 
-/** Jam server (ms epoch) yang berjalan di browser: jam lokal + offset hasil sinkronisasi (§7). */
+/** Jam server (ms epoch) di browser: jam lokal + offset hasil sinkronisasi. */
 export function useServerClock(tickMs = 500): { serverNow: number; offsetMs: number | null; rttMs: number | null } {
   const [offsetMs, setOffsetMs] = useState<number | null>(null)
   const [rttMs, setRttMs] = useState<number | null>(null)

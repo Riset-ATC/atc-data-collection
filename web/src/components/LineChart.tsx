@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-// Grafik garis SVG ringan untuk halaman Sistem (redesign 4/12, mengikuti skill dataviz):
-// satu sumbu y, garis 2px, grid hairline, crosshair + tooltip saat hover, legenda (≥2 seri) berisi nilai
-// terakhir sebagai label yang terlihat (dua warna seri di bawah 3:1 terhadap latar → wajib ada label teks).
+// Grafik garis SVG untuk halaman Sistem: satu sumbu y, crosshair + tooltip, legenda berisi nilai terakhir.
 
 export interface Series {
   key: string
