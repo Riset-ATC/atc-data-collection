@@ -98,20 +98,20 @@ Event kuesioner dan PVT ditulis ke `session_events` bersama event rekaman.
 
 ## 5. Ekspor
 
-Dari Atur Shift → detail shift, atau lewat API admin:
+**Ekspor Excel** di detail shift (`GET /api/admin/shifts/{id}/export.xlsx`) menghasilkan satu file `<folder rekaman>.xlsx`, satu sheet per tabel:
 
-| Ekspor | Isi |
-|---|---|
-| `/shifts/{id}/export.json` | `atc-shift-questionnaire-export.v1`: shift, protokol, participants, assessments, reminders, pvt_results, pvt_trials, events |
-| `/shifts/{id}/export/{tabel}.csv` | Satu tabel mentah, pemisah koma, waktu UTC |
-| `/shifts/{id}/summary/{tabel}.csv` | Ringkasan berbahasa Indonesia, waktu WIB, nama subjek di samping ID, pemisah titik koma (`pd.read_csv(path, sep=";")`) |
+| Sheet | Satu baris per | Kolom |
+|---|---|---|
+| Video | file video | Sesi, Meja, Kamera, ID Subjek, Nama, Mulai, Selesai, Durasi (s), File |
+| Sesi | operator per sesi | Sesi, Meja, ID Subjek, Nama, Mulai, Selesai, Durasi (s) |
+| Kuesioner | form | Sesi, Meja, ID Subjek, Nama, Jenis, Jadwal, Tersimpan, SP-7, (KSS), Status |
+| PVT | percobaan | ID Subjek, Nama, Fase, Mulai, Selesai, Median RT (ms), Lapse, False Start, Skor (%), Status |
+| PVT_Stimulus | stimulus tes yang diterima | ID Subjek, Fase, No, Onset (ms), RT (ms), Hasil |
 
-Ringkasan yang tersedia:
-- `ringkasan_sesi`: sesi × meja, mulai, selesai, dan durasi;
-- `ringkasan_kss_sp7`: satu baris per form;
-- `ringkasan_pvt`: satu baris per percobaan;
-- `ringkasan_segmen`: per file video, beserta sesi dan subjek.
+- Waktu dalam zona `ATC_DISPLAY_TZ` (WIB) dengan milidetik.
+- Tabel digabung lewat ID Subjek dan waktu, atau Sesi + Meja.
+- Kolom File adalah tautan relatif. Simpan file .xlsx di folder rekaman shift agar tautannya membuka video.
+- Kolom KSS hanya ada bila KSS aktif atau shift itu punya nilai KSS.
+- Mulai/Selesai PVT memakai jam perangkat PVT.
 
-Format CSV:
-- BOM UTF-8 dan baris `\r\n`, supaya terbaca rapi di Excel;
-- sel yang diawali `=`, `+`, `@`, atau `-` diberi awalan `'`, kecuali angka.
+Data yang tidak masuk ekspor (pengingat, event log, info perangkat) tetap di database. Penugasan, segmen, dan semua event shift juga ada di `manifest.json`.

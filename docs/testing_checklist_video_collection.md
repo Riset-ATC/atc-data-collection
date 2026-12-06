@@ -105,7 +105,7 @@ Jalankan sebelum pengambilan data sungguhan. Simpan bukti tiap butir; jangan men
 - [ ] K4. Tunda, pengingat, getar, dan slot terlewat tercatat dengan status dan waktu server yang benar.
 - [ ] K5. Akhir shift: form yang belum dimulai menjadi `MISSED`, form yang sedang diisi mendapat masa tenggang 5 menit.
 - [ ] K6. PVT awal hanya sebelum Mulai shift, PVT akhir hanya setelah shift selesai.
-- [ ] K7. Ekspor JSON, CSV, dan ringkasan cocok dengan dashboard.
+- [ ] K7. Ekspor Excel cocok dengan dashboard, dan tautan File membuka video bila .xlsx disimpan di folder rekaman shift.
 
 ## H. Penerimaan lapangan
 

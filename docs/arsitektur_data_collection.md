@@ -162,7 +162,7 @@ Skema diubah lewat Alembic (`server/alembic/versions`). Test memastikan hanya ad
 | Login | `POST /api/auth/login`, `/logout`; `GET /api/auth/me` |
 | Partisipan dan shift | `/api/admin/subjects`, `/api/admin/shifts`, `/shifts/{id}/start` · `/stop` · `/cancel` · `/next-session` · `/events` · `/segments` · `/manifest` |
 | Pemantauan | `/api/admin/stations`, `/system`, `/metrics`, `/events`, `/live-token`, `/api/admin/cameras` |
-| Kuesioner dan PVT (admin) | `/api/admin/tablets`, `/stations/{meja}/tablet-link`, `/pvt-access`, `/shifts/{id}/questionnaire` · `/export.json` · `/export/{tabel}.csv` · `/summary/{tabel}.csv` |
+| Kuesioner dan PVT (admin) | `/api/admin/tablets`, `/stations/{meja}/tablet-link`, `/pvt-access`, `/shifts/{id}/questionnaire` · `/export.xlsx` |
 | Tablet | `/api/participant/*` (token tablet per meja) |
 | PVT | `/api/pvt/*` (token perangkat dari kode PVT) |
 | Internal (loopback) | `/internal/mediamtx/auth`, `/internal/mediamtx/hooks/*`, `/internal/caddy/ask` |

@@ -104,10 +104,16 @@ export default function ShiftDetailPage() {
             title={shift.label}
             sub={<ShiftStatusPill status={shift.status} testMode={shift.test_mode} />}
             actions={
-              <a className={buttonClass('secondary', 'sm')} href={`/api/admin/shifts/${shift.shift_id}/manifest`}>
-                <Download size={15} strokeWidth={1.75} />
-                Manifest JSON
-              </a>
+              <div className="flex flex-wrap gap-2">
+                <a className={buttonClass('secondary', 'sm')} href={`/api/admin/shifts/${shift.shift_id}/export.xlsx`}>
+                  <Download size={15} strokeWidth={1.75} />
+                  Ekspor Excel
+                </a>
+                <a className={buttonClass('secondary', 'sm')} href={`/api/admin/shifts/${shift.shift_id}/manifest`}>
+                  <Download size={15} strokeWidth={1.75} />
+                  Manifest JSON
+                </a>
+              </div>
             }
           />
           <div className="flex flex-col gap-6">

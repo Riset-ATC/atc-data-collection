@@ -97,7 +97,7 @@ Halaman tablet (`/p/`) dan PVT (`/pvt/`) dilayani FastAPI. Di laptop, buka kedua
 6. **Ganti ke sesi N:** tekan saat kedua operator bertukar meja. Subjek ditukar dan rekaman dipotong di titik itu. Jumlah sesi tidak dibatasi.
 7. **Hentikan shift:** manual, atau otomatis setelah `ATC_SHIFT_MAX_HOURS` jam (default 8) sejak segmen pertama.
 8. **PVT akhir:** dikerjakan setelah shift selesai.
-9. **Ekspor:** Atur Shift → detail shift → JSON lengkap, CSV per tabel, atau ringkasan CSV berwaktu WIB.
+9. **Ekspor:** Atur Shift → detail shift → **Ekspor Excel**. Simpan file .xlsx di folder rekaman shift agar kolom File membuka videonya.
 
 Rekaman setelah shift selesai:
 

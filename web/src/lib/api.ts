@@ -306,8 +306,6 @@ export interface ShiftQuestionnaire {
   protocol: { period_ms: number; reminder_interval_ms: number; close_grace_ms: number; defer_reminder_ms: number }
   participants: ParticipantPanel[]
   pvt: SubjectPvt[]
-  csv_tables: string[]
-  summary_tables: string[]
 }
 
 export interface TabletRow {

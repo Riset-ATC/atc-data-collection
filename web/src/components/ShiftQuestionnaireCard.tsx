@@ -1,20 +1,11 @@
-import { Download } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { apiGet, errorText, type PvtPhaseStatus, type ShiftQuestionnaire } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import { assessmentName, PVT_STATE_LABEL, SCHEDULE_STATE_LABEL, statusClass, statusLabel, statusTone } from '../lib/questionnaire'
 import QuestionnaireSummary from './QuestionnaireSummary'
-import { buttonClass, Card, cx, Notice, Pill, StatusText, tableClass } from './ui'
+import { Card, cx, Notice, Pill, StatusText, tableClass } from './ui'
 
 const POLL_MS = 5000
-
-const SUMMARY_LABEL: Record<string, string> = {
-  ringkasan_sesi: 'Sesi & meja',
-  ringkasan_kss_sp7: 'KSS & SP-7',
-  ringkasan_sp7: 'SP-7',
-  ringkasan_pvt: 'PVT',
-  ringkasan_segmen: 'Segmen video',
-}
 
 function PvtCell({ x }: { x: PvtPhaseStatus }) {
   return (
@@ -42,7 +33,7 @@ function Td({ children, first, className }: { children?: React.ReactNode; first?
   return <td className={cx(tableClass.td, first && 'pl-5', className)}>{children}</td>
 }
 
-// Kuesioner SP-7, PVT, dan ekspor satu shift
+// Kuesioner SP-7 dan PVT satu shift
 export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }: { shiftId: string; serverNow: number; timeZone: string }) {
   const [data, setData] = useState<ShiftQuestionnaire | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -62,7 +53,6 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
     return () => clearInterval(poll)
   }, [load])
 
-  const base = `/api/admin/shifts/${shiftId}`
   return (
     <>
       <Card
@@ -176,36 +166,6 @@ export default function ShiftQuestionnaireCard({ shiftId, serverNow, timeZone }:
         )}
       </Card>
 
-      <Card title="Ekspor">
-        <div className="grid gap-6 md:grid-cols-2">
-          <section>
-            <h3 className="mb-3 text-[15px] font-semibold">Ringkasan</h3>
-            <div className="flex flex-wrap gap-2">
-              {(data?.summary_tables ?? []).map((t) => (
-                <a key={t} className={buttonClass('secondary', 'sm')} href={`${base}/summary/${t}.csv`}>
-                  <Download size={15} strokeWidth={1.75} />
-                  {SUMMARY_LABEL[t] ?? t}
-                </a>
-              ))}
-            </div>
-          </section>
-          <section>
-            <h3 className="mb-3 text-[15px] font-semibold">Ekspor lengkap</h3>
-            <div className="flex flex-wrap gap-2">
-              <a className={buttonClass('secondary', 'sm')} href={`${base}/export.json`}>
-                <Download size={15} strokeWidth={1.75} />
-                JSON lengkap
-              </a>
-              {(data?.csv_tables ?? []).map((t) => (
-                <a key={t} className={buttonClass('secondary', 'sm')} href={`${base}/export/${t}.csv`}>
-                  <Download size={15} strokeWidth={1.75} />
-                  CSV {t}
-                </a>
-              ))}
-            </div>
-          </section>
-        </div>
-      </Card>
     </>
   )
 }
