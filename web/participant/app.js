@@ -411,16 +411,16 @@
       pick.className = 'pick';
       pick.textContent = 'Menyimpan…';
       try {
-        const res = await api('POST', `/api/participant/assessments/${a.assessment_id}/submit`,
+        const saved = await api('POST', `/api/participant/assessments/${a.assessment_id}/submit`,
           { ...(status.session.kss_enabled ? { kss_score: answers.kss_score } : {}), sp7_score: answers.sp7_score, client_time: new Date().toISOString() },
           { 'Idempotency-Key': idemKey });
         sessionStorage.removeItem(`q.draft.${a.assessment_id}`);
         renderedKey = '';
         els.footNote.hidden = false;
         screen(split(
-          [h('p', { class: 'ok-mark' }, dot(), `Tersimpan di server · ${wib(res.assessment.submitted_at_utc)}`),
+          [h('p', { class: 'ok-mark' }, dot(), `Tersimpan di server · ${wib(saved.assessment.submitted_at_utc)}`),
             title('Terima kasih, jawaban tersimpan'),
-            res.assessment.submitted_after_session_end ? text('Disimpan setelah sesi berakhir.') : null],
+            saved.assessment.submitted_after_session_end ? text('Disimpan setelah sesi berakhir.') : null],
           [panel(...insts.map((inst) => {
             const o = optOf(inst, answers[inst.key]);
             return row(inst === I.kss ? 'Jawaban Anda · KSS (kantuk)' : 'Jawaban Anda · SP-7 (lelah)',

@@ -287,14 +287,18 @@
   }
 
   async function runReal(ov, phase) {
+    // Ketuk ganda sebelum layar tes tampil tidak boleh menjalankan tes kedua
+    if (running) {
+      return;
+    }
     running = true;
     const runId = `pvtweb-${randomKey()}`;
-    const result = await runEngine(protocol.duration_s);
+    const test = await runEngine(protocol.duration_s);
     running = false;
     const body = {
       pvt_run_id: runId, subject_id: ov.subject.subject_id, shift_id: ov.shift.shift_id, phase,
-      status: result.status, test_started_at_utc: result.test_started_at_utc, test_ended_at_utc: result.test_ended_at_utc,
-      elapsed_ms: result.elapsed_ms, trials: result.trials,
+      status: test.status, test_started_at_utc: test.test_started_at_utc, test_ended_at_utc: test.test_ended_at_utc,
+      elapsed_ms: test.elapsed_ms, trials: test.trials,
       device: deviceInfo()
     };
     const backHref = shiftHash(ov.shift.shift_id);
@@ -302,7 +306,7 @@
     try {
       await api('POST', '/api/pvt/results', body);
       setConn(true);
-      const done = result.status === 'COMPLETED';
+      const done = test.status === 'COMPLETED';
       show(split([title(done ? 'Tes selesai, terima kasih.' : 'Tes dibatalkan'),
         done ? null : text('Anda bisa mengulang tes.')],
       [stack(h('a', { class: 'btn btn-primary', href: backHref }, 'Selesai'))]));
@@ -335,19 +339,22 @@
   }
 
   async function runSimulation() {
+    if (running) {
+      return;
+    }
     running = true;
-    const result = await runEngine(protocol.simulation_duration_s);
+    const test = await runEngine(protocol.simulation_duration_s);
     running = false;
-    const s = window.PVTEngine.summarize(result.trials, protocol);
+    const summary = window.PVTEngine.summarize(test.trials, protocol);
     const fact = (k, v) => h('div', {}, h('dt', {}, k), h('dd', {}, v));
-    show(split([title(result.status === 'COMPLETED' ? 'Simulasi selesai' : 'Simulasi dibatalkan')],
+    show(split([title(test.status === 'COMPLETED' ? 'Simulasi selesai' : 'Simulasi dibatalkan')],
     [h('div', { class: 'stack' }, h('dl', { class: 'facts' },
-        fact('Stimulus', String(s.n_trials)),
-        fact('Waktu reaksi median', s.median_rt_ms === null ? '—' : `${Math.round(s.median_rt_ms)} ms`),
-        fact(`Lambat (≥ ${protocol.lapse_threshold_ms} ms)`, String(s.lapses)),
-        fact('Terlalu cepat', String(s.false_starts)),
-        fact(`Tidak merespons (${protocol.timeout_ms / 1000} dtk, dihitung lambat)`, String(s.timeouts)),
-        fact('Performance score', s.performance_score === null ? '—' : `${s.performance_score}%`)),
+        fact('Stimulus', String(summary.n_trials)),
+        fact('Waktu reaksi median', summary.median_rt_ms === null ? '—' : `${Math.round(summary.median_rt_ms)} ms`),
+        fact(`Lambat (≥ ${protocol.lapse_threshold_ms} ms)`, String(summary.lapses)),
+        fact('Terlalu cepat', String(summary.false_starts)),
+        fact(`Tidak merespons (${protocol.timeout_ms / 1000} dtk, dihitung lambat)`, String(summary.timeouts)),
+        fact('Performance score', summary.performance_score === null ? '—' : `${summary.performance_score}%`)),
       h('div', { class: 'btn-row' },
         h('a', { class: 'btn', href: '#/' }, 'Daftar shift'),
         h('button', { class: 'btn btn-primary', type: 'button', onclick: runSimulation }, 'Ulangi')))]));
