@@ -2,7 +2,7 @@
 
   # ATC Data Collection
 
-  > Platform pengumpulan data multimodal berbasis web untuk penelitian kelelahan (*fatigue*) Air Traffic Controller (ATC).
+  **Platform pengumpulan data multimodal berbasis web untuk penelitian kelelahan (*fatigue*) Air Traffic Controller (ATC).**
 
   [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-0.163-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
