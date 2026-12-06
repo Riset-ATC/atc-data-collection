@@ -1,23 +1,3 @@
-"""model shift: subjek, shift, penugasan meja
-
-Revision ID: 0002
-Revises: 0001
-Create Date: 2026-11-19 13:22:50.919259
-
-Rev. 2026-11-19 (arsitektur §8): unit kerja berubah dari "1 sesi = 1 peserta × 1
-meja" menjadi shift (2 sesi × N menit, subjek bertukar meja di sesi 2).
-
-- `participants` → `subjects` (`SUB-XXXXXX`);
-- `sessions` → `shifts` + `shift_assignments` (kolom jadwal PVT lama ikut hilang);
-- `session_events` dan `recording_segments` dibuat ulang dengan `shift_id`
-  (dan `station_id` wajib untuk segmen).
-
-Data model lama tidak bisa dipetakan otomatis ke model baru (kode P01 tidak sama
-dengan subject_id, satu sesi tidak sama dengan satu shift). Karena itu migrasi
-**menolak berjalan** bila tabel lama masih berisi data, alih-alih menghapusnya
-diam-diam. Hal yang sama berlaku untuk downgrade. Tabel `admin_account` dan
-`stations` tidak berubah.
-"""
 from typing import Sequence, Union
 
 from alembic import op

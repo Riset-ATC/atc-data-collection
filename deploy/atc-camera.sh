@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# Kamera USB satu meja -> H.264 (+ Opus) -> RTSP lokal MediaMTX.
-# Dipanggil MediaMTX (runOnInit): atc-camera.sh <path kamera> <port RTSP>
-# `meja1` = kamera wajah (dengan mic), `meja1_atas` = kamera atas (tanpa audio).
-#
-# Perangkat dari dashboard (/var/lib/atc/camera-devices.env) atau /etc/atc/cameras.env.
-# Variabel ATC_CAM_* dan nilai bawaannya: deploy/cameras.env.example.
-#
-# Mic dicari dari perangkat USB yang sama dengan kamera. Opus karena WebRTC hanya menerima Opus.
-# Bila mic tidak bisa dibuka, kamera tetap merekam video saja.
+
 set -euo pipefail
 
 MEJA="${1:?path kamera (meja1/meja1_atas/...) wajib}"

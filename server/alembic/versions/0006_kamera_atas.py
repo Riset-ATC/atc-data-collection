@@ -1,11 +1,4 @@
 """kamera atas: segmen rekaman dicatat per kamera (wajah/atas)
-
-Tiap meja kini punya dua kamera (28/11): `wajah` (path `<meja>`, dengan mic) dan `atas`
-(path `<meja>_atas`, menyorot mouse/keyboard, tanpa audio). Segmen lama semuanya kamera wajah.
-
-- `recording_segments`: kolom baru `camera` (NOT NULL, bawaan `'wajah'`) + CHECK nilainya.
-- Menolak berjalan bila ada shift yang sedang merekam/menghentikan (update.sh juga menolak).
-
 Revision ID: 0006
 Revises: 0005
 Create Date: 2026-11-28 17:00:00

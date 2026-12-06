@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Update aplikasi di server dari repo. Jalankan sebagai admin (bukan root):
-#   /opt/atc-data-collection/deploy/update.sh            # tarik branch deploy terbaru lalu pasang
-#   /opt/atc-data-collection/deploy/update.sh --no-pull  # pasang ulang commit yang sedang ada
-#
-# PENGAMAN: menolak jalan bila ada shift yang sedang merekam/menghentikan, karena update
-# me-restart layanan (rekaman & jadwal kuesioner akan terganggu). Tidak ada opsi untuk melewatinya:
-# hentikan shift dulu dari dashboard.
-#
-# Seluruh isi ada di dalam main(): bash membaca fungsi utuh sebelum menjalankannya, jadi skrip ini
-# aman walau `git checkout` di bawah mengganti file ini di tengah jalan. Bila update.sh ikut berubah,
-# versi barunya dijalankan ulang (--no-pull) agar satu kali update selalu memakai logika terbaru.
 set -euo pipefail
 
 main() {

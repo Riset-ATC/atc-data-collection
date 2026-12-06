@@ -1,8 +1,4 @@
 # Caddy: admin lewat HTTPS, tablet dan PVT lewat HTTP (tanpa perlu memasang root CA).
-# Dipasang deploy/update.sh sebagai /etc/caddy/Caddyfile.
-#
-# Melayani IP/nama apa pun; sertifikat `tls internal` dibuat saat pertama diakses
-# setelah FastAPI mengizinkan namanya.
 
 {
 	on_demand_tls {

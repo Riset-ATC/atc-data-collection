@@ -1,13 +1,3 @@
-###############################################################################
-# MediaMTX v1.21.3 — konfigurasi PENGEMBANGAN (Windows, kamera virtual)
-#
-# Jalankan dari AKAR REPO (recordPath relatif terhadap direktori kerja):
-#   bin/mediamtx/v1.21.3/mediamtx.exe deploy/mediamtx.dev.yml
-#
-# Autentikasi dan hook lewat FastAPI di 127.0.0.1:8000.
-# Kunci yang tidak ditulis di sini memakai default bawaan v1.21.3.
-###############################################################################
-
 logLevel: info
 
 # ---- Protokol yang tidak dipakai: dimatikan --------------------------------
@@ -40,11 +30,7 @@ webrtcTrustedProxies: [127.0.0.1]
 webrtcLocalUDPAddress: :8189
 webrtcIPsFromInterfaces: yes
 
-# ---- Autentikasi lewat FastAPI ----------------------------------------------
-#   - publish: hanya FFmpeg lokal ke meja1/meja2 (+ meja1_atas/meja2_atas);
-#   - read WHEP (live view): wajib token dari /api/admin/live-token;
-#   - read RTSP: hanya dari localhost (alat pemeriksa).
-# Bila FastAPI belum menyala, publish ditolak dan dicoba ulang otomatis.
+# Autentikasi lewat FastAPI
 authMethod: http
 authHTTPAddress: http://127.0.0.1:8000/internal/mediamtx/auth
 # Control API hanya loopback; metrics/pprof/playback dimatikan di atas.
@@ -53,7 +39,7 @@ authHTTPExclude:
   - action: metrics
   - action: pprof
 
-# ---- Default semua path ------------------------------------------------------
+# Default semua path
 pathDefaults:
   # Rekaman dimatikan; FastAPI menyalakannya per shift lewat Control API.
   record: no
@@ -74,9 +60,7 @@ pathDefaults:
   runOnRecordSegmentCreate: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-create" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH"
   runOnRecordSegmentComplete: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-complete" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH" --data-urlencode "duration=$MTX_SEGMENT_DURATION"
 
-# ---- Meja: kamera virtual ---------------------------------------------------
-# testsrc2 848x480@30 fps dengan overlay nama meja, jam lokal, dan nomor frame.
-# ultrafast + zerolatency => tanpa B-frame (wajib untuk WebRTC).
+# Meja: kamera virtual
 paths:
   meja1:
     runOnInit: >-

@@ -1,17 +1,4 @@
 #!/usr/bin/env bash
-# Kosongkan semua data uji coba di server sebelum pengambilan data sungguhan.
-# Jalankan sebagai admin (bukan root):
-#   /opt/atc-data-collection/deploy/reset-data.sh
-#
-# Yang DIHAPUS:
-#   - database: semua shift, subjek, event, segmen rekaman, kuesioner KSS/SP-7, PVT, tautan tablet/QR;
-#   - semua file video di folder rekaman (ATC_RECORDINGS_DIR, bawaan /var/lib/atc/recordings).
-# Yang DIPERTAHANKAN:
-#   - akun login admin, daftar meja, pilihan kamera (/var/lib/atc/camera-devices.env), konfigurasi /etc/atc;
-#   - cadangan database lama di /var/lib/atc/backups (ditambah satu cadangan "pra-reset" dari skrip ini).
-#
-# PENGAMAN: menolak jalan bila ada shift yang merekam; menampilkan isi yang akan dihapus; meminta
-# konfirmasi dengan mengetik HAPUS. Video yang sudah dihapus TIDAK bisa dikembalikan.
 set -euo pipefail
 
 main() {

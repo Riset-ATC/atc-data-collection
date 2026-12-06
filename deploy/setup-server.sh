@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Persiapan server Fedora, sekali saja. Jalankan sebagai admin (bukan root), dari clone mana pun:
-#   bash deploy/setup-server.sh
-# Alamat server tidak perlu didaftarkan: Caddy melayani IP/nama apa pun (deploy/Caddyfile).
-#
-# Yang dilakukan (idempoten, aman diulang):
-#   paket (caddy, v4l-utils, sqlite), user layanan `atc`, /var/lib/atc, /etc/atc/*.env,
-#   clone /opt/atc-data-collection, lalu deploy/update.sh (venv, MediaMTX, build, migrasi, layanan).
-# Yang TIDAK dilakukan (pengaturan keamanan, dijalankan pemilik server sendiri; lihat docs/deploy_fedora.md):
-#   membuka port firewalld, boolean SELinux, set-local-rtc, memasang root CA di laptop admin.
 set -euo pipefail
 
 APP=/opt/atc-data-collection
@@ -61,12 +52,3 @@ sudo systemctl enable caddy.service
 
 step "Pasang aplikasi (deploy/update.sh)"
 "$APP/deploy/update.sh"
-
-cat <<'NEXT'
-
-== Langkah berikutnya (dijalankan pemilik server sendiri; lihat docs/deploy_fedora.md):
-  1. Firewall:  sudo firewall-cmd --permanent --add-service=http --add-service=https --add-port=8189/udp && sudo firewall-cmd --reload
-  2. Akun admin: sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli set-admin-password'
-  3. Kamera: pilih kamera per meja di dashboard (Sistem → Kamera per meja)
-  4. Root CA Caddy untuk laptop admin saja (tablet/PVT lewat HTTP): /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
-NEXT

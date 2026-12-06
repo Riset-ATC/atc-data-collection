@@ -1,20 +1,7 @@
-"""sesi fleksibel: ganti sesi manual, jumlah sesi tidak dibatasi, batas shift
-
-Model shift lama: tepat 2 sesi, pergantian otomatis di menit N. Model baru (24/11): sesi berganti
-hanya saat peneliti menekan "Ganti sesi" (operator bertukar meja), jumlah sesi tidak dibatasi,
-dan shift berhenti otomatis setelah `max_duration_min` (bawaan ATC_SHIFT_MAX_HOURS = 8 jam).
-
-- `shifts`: CHECK `sessions_per_shift = 2` diganti `>= 1`; kolom baru `max_duration_min`
-  (NULL pada shift lama).
-- `shift_assignments`: CHECK `seq BETWEEN 1 AND 2` diganti `seq >= 1`.
-- Shift `prepared`: penugasan sesi 2 yang dibuat otomatis (belum pernah dimulai) dihapus; sesi
-  berikutnya kini dibuat saat Ganti sesi. Riwayat shift lain tidak diubah.
-- Menolak berjalan bila ada shift yang sedang merekam/menghentikan (update.sh juga menolak).
-
+"""
 Revision ID: 0005
 Revises: 0004
 Create Date: 2026-11-24 13:00:00
-
 """
 from typing import Sequence, Union
 
