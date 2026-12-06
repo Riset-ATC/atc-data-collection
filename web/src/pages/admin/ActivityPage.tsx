@@ -133,7 +133,7 @@ function DeskCard({ row, pvt, now, tz }: { row: TabletRow; pvt: SubjectPvt | und
 }
 
 function usePvt24h() {
-  const [rows, setRows] = useState<{ shift: Shift; data: ShiftQuestionnaire }[] | null>(null)
+  const [rows, setRows] = useState<{ shift: Shift; questionnaire: ShiftQuestionnaire }[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const load = useCallback(async () => {
     try {
@@ -145,7 +145,7 @@ function usePvt24h() {
         return s.status !== 'cancelled' && new Date(last).getTime() >= cutoff
       })
       const details = await Promise.all(recent.map((s) => apiGet<ShiftQuestionnaire>(`/api/admin/shifts/${s.shift_id}/questionnaire`)))
-      setRows(recent.map((shift, i) => ({ shift, data: details[i] })))
+      setRows(recent.map((shift, i) => ({ shift, questionnaire: details[i] })))
       setError(null)
     } catch (err) {
       setError(errorText(err))
@@ -234,9 +234,9 @@ export default function ActivityPage() {
   const currentPvt = (subjectId: string | undefined, shiftId: string | undefined) => {
     if (!subjectId || !pvt.rows) return undefined
     const hit = pvt.rows.find((r) => r.shift.shift_id === shiftId) ?? pvt.rows[0]
-    return hit?.data.pvt.find((x) => x.subject_id === subjectId)
+    return hit?.questionnaire.pvt.find((x) => x.subject_id === subjectId)
   }
-  const history = (pvt.rows ?? []).flatMap(({ shift, data }) => data.pvt.map((s) => ({ shift, s })))
+  const history = (pvt.rows ?? []).flatMap(({ shift, questionnaire }) => questionnaire.pvt.map((s) => ({ shift, s })))
 
   return (
     <>
