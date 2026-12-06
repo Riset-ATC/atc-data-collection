@@ -558,6 +558,31 @@ def test_mediamtx_restart_resumes_recording(admin_client, fake, lifecycle, hooks
     assert load(shift_id).status == "recording"
 
 
+def test_mediamtx_restart_closes_abandoned_segments_so_stop_is_quick(admin_client, fake, lifecycle, hooks_client, shift_ab):
+    """Server mati saat merekam: file terakhir tidak mendapat hook selesai, Hentikan tidak menunggu 60 detik."""
+    import os
+
+    shift_id = shift_ab[0]
+    shift = start_and_first_segment(admin_client, hooks_client, shift_id)
+    t0 = T0.astimezone(timezone.utc)
+    for station in ("meja1", "meja2"):  # file ditulis 40 detik sebelum MediaMTX mati
+        last_write = (t0 + timedelta(seconds=40)).timestamp()
+        os.utime(get_settings().resolved_recordings_dir / shift_id / seg_name(station, T0), (last_write, last_write))
+    for name in fake.conf:  # MediaMTX menyala lagi tanpa state record
+        fake.conf[name]["record"] = False
+    restart = shift.first_segment_at + timedelta(minutes=2)
+    tick(lifecycle, restart, force_verify=True)
+    with Session(get_engine()) as db:
+        segs = db.scalars(select(RecordingSegment).where(RecordingSegment.shift_id == shift_id)).all()
+    assert {s.status for s in segs} == {"complete"}
+    assert [s.duration_s for s in segs] == [pytest.approx(40, abs=0.01)] * 2, "dari waktu tulis terakhir"
+    assert fake.conf["meja1"]["record"] is True
+
+    asyncio.run(lifecycle.stop(shift_id, now=restart + timedelta(minutes=1)))
+    tick(lifecycle, load(shift_id).stop_requested_at + timedelta(seconds=STOP_GRACE_S))
+    assert load(shift_id).status == "finalized"
+
+
 def test_fastapi_restart_reconciles_from_disk_and_catches_up(admin_client, fake, hooks_client, shift_ab):
     """FastAPI mati saat merekam: hook segmen hilang, jadwal auto-stop terlewat."""
     shift_id, a, b = shift_ab

@@ -16,7 +16,7 @@ import logging
 import os
 import shutil
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.concurrency import run_in_threadpool
@@ -568,6 +568,8 @@ class Lifecycle:
                 expected = record_path(settings, shift_id)
                 if conf.get("record") and conf.get("recordPath") == expected:
                     continue
+                # File yang sedang ditulis sebelum MediaMTX mati tidak akan mendapat hook selesai
+                await run_in_threadpool(self._close_abandoned, shift_id, name, utc_now())
                 await self.mediamtx.patch_path_config(name, {"record": True, "recordPath": expected})
             except MediaMTXError as exc:
                 logger.error("Tidak bisa memastikan rekaman %s (shift %s): %s", name, shift_id, exc)
@@ -615,7 +617,7 @@ class Lifecycle:
                 if not record_off_confirmed:
                     problems.append("MediaMTX tidak bisa dipastikan berhenti merekam")
                 for seg in writing:
-                    problems += self._complete_from_disk(db, settings, seg, now)
+                    problems += _close_from_disk(db, settings, seg, now, "finalize_timeout")
 
             if problems:
                 shift.status = ShiftStatus.ERROR.value
@@ -649,19 +651,27 @@ class Lifecycle:
                 logger.error("Manifest shift %s gagal ditulis: %s", shift_id, exc)
 
     @staticmethod
-    def _complete_from_disk(db: Session, settings: Settings, seg: RecordingSegment, now: datetime) -> list[str]:
-        """Tutup segmen dari ukuran file di disk bila hook complete tidak datang."""
-        path = settings.resolved_recordings_dir / seg.file_path
-        try:
-            size = path.stat().st_size
-        except OSError:
-            return [f"segmen {seg.file_path} tidak ditemukan di disk"]
-        seg.status = SegmentStatus.COMPLETE.value
-        seg.completed_at = now
-        seg.size_bytes = size
-        record_event(db, type="segment_completed_from_disk", source=EventSource.SYSTEM, shift_id=seg.shift_id,
-                     station_id=seg.station_id, payload={"file_path": seg.file_path, "size_bytes": size})
-        return []
+    def _close_abandoned(shift_id: str, path_name: str, now: datetime) -> None:
+        """Tutup segmen kamera ini yang masih `writing` saat MediaMTX tidak lagi merekamnya."""
+        settings = get_settings()
+        info = settings.path_info(path_name)
+        if info is None:
+            return
+        with _session() as db:
+            station = next((s for s in sync_stations(db, settings.stations) if s.name == info[0]), None)
+            if station is None:
+                return
+            segments = db.scalars(select(RecordingSegment).where(
+                RecordingSegment.shift_id == shift_id,
+                RecordingSegment.station_id == station.id,
+                RecordingSegment.camera == info[1],
+                RecordingSegment.status == SegmentStatus.WRITING.value,
+            )).all()
+            for seg in segments:
+                problems = _close_from_disk(db, settings, seg, now, "mediamtx_restarted")
+                if problems:
+                    logger.error("Segmen yatim %s: %s", seg.file_path, problems)
+            db.commit()
 
     # ---- Rekonsiliasi saat startup ------------------------------------------------
 
@@ -727,6 +737,28 @@ class Lifecycle:
             db.commit()
             logger.warning("Rekonsiliasi shift %s (%s): %d segmen ditemukan di disk", shift.shift_id, shift.status, len(found))
             return shift.shift_id
+
+
+def _close_from_disk(db: Session, settings: Settings, seg: RecordingSegment, now: datetime, reason: str) -> list[str]:
+    """Tutup segmen dari file di disk bila hook selesai tidak datang.
+
+    Durasi diperkirakan dari waktu tulis terakhir file dikurangi awal file.
+    """
+    path = settings.resolved_recordings_dir / seg.file_path
+    try:
+        stat = path.stat()
+    except OSError:
+        return [f"segmen {seg.file_path} tidak ditemukan di disk"]
+    seg.status = SegmentStatus.COMPLETE.value
+    seg.completed_at = now
+    seg.size_bytes = stat.st_size
+    if seg.duration_s is None and seg.file_start_at is not None:
+        last_write = datetime.fromtimestamp(stat.st_mtime, timezone.utc)
+        seg.duration_s = round(max(0.0, (last_write - seg.file_start_at).total_seconds()), 3)
+    record_event(db, type="segment_completed_from_disk", source=EventSource.SYSTEM, shift_id=seg.shift_id,
+                 station_id=seg.station_id, payload={"file_path": seg.file_path, "size_bytes": stat.st_size,
+                                                     "duration_s_estimated": seg.duration_s, "reason": reason})
+    return []
 
 
 def disk_gb(settings: Settings) -> tuple[float, float]:
