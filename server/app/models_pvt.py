@@ -1,14 +1,6 @@
-"""Tabel PVT (K2) — dipindah dari branch `test-questionnaire` (Node, DEC-27/28/29) ke FastAPI.
+"""Tabel PVT: kode akses, token perangkat, hasil, dan trial.
 
-PVT adalah sistem terpisah dari kuesioner (halaman `/pvt/`, rute `/api/pvt/*`, token perangkat
-sendiri), tetapi satu server dan satu DB. PVT hanya MEMBACA `shifts`, `shift_assignments`, dan
-`subjects`; tidak ada tabel video yang ditulis.
-
-Struktur mengikuti `migrations/006..008*.sql` branch kuesioner, dengan penyesuaian sisi admin:
-- hasil selalu terikat ke `shift_id` + `subject_id` (kolom `session_id`/`session_participant_id`
-  model lama tidak dipakai: impor file `pvt-result.v1` tidak dipindah, keputusan 21/11);
-- `device_tokens` (kind = 'PVT') menjadi `pvt_device_tokens`;
-- audit ditulis ke `session_events`, bukan tabel `audit_events` sendiri.
+PVT hanya membaca shift dan subjek. Hasil terikat ke `shift_id` + `subject_id`.
 """
 
 from __future__ import annotations
@@ -30,7 +22,7 @@ def _in(values: tuple[str, ...]) -> str:
 
 
 class PvtAccessCode(Base):
-    """Kode akses PVT 6 karakter (DEC-28). Disimpan apa adanya agar bisa ditampilkan ulang di dashboard."""
+    """Kode akses PVT 6 karakter, disimpan apa adanya agar bisa ditampilkan di dashboard."""
 
     __tablename__ = "pvt_access_codes"
 
@@ -91,7 +83,7 @@ class PvtResult(Base):
     mean_rt_ms: Mapped[float | None] = mapped_column(Float)
     lapses: Mapped[int | None] = mapped_column(Integer)
     false_starts: Mapped[int | None] = mapped_column(Integer)
-    # Metrik PVT-B (DEC-29, migrasi 008 branch kuesioner).
+    # Metrik PVT-B
     mean_inv_rt: Mapped[float | None] = mapped_column(Float)
     slowest10_inv_rt: Mapped[float | None] = mapped_column(Float)
     fastest10_rt_ms: Mapped[float | None] = mapped_column(Float)

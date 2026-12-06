@@ -1,8 +1,6 @@
-"""Riwayat metrik server untuk grafik halaman Sistem (redesign 4/12).
+"""Riwayat CPU, RAM (dari /proc), dan FPS per kamera di memori untuk grafik halaman Sistem.
 
-Setiap `ATC_METRICS_INTERVAL_S` detik diambil satu titik: CPU% dan RAM% (dari /proc, Linux) serta
-FPS per kamera dari `FpsProbe`. Titik disimpan di ring buffer memori selama `ATC_METRICS_WINDOW_S`
-(bawaan 1 jam) dan hilang bila server di-restart. Di luar Linux (dev Windows) CPU/RAM = None.
+Di luar Linux CPU dan RAM bernilai None.
 """
 
 from __future__ import annotations

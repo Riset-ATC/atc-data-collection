@@ -1,4 +1,4 @@
-"""Utilitas waktu. Seluruh waktu di sistem ini adalah jam server dalam UTC (arsitektur §7)."""
+"""Utilitas waktu. Semua waktu disimpan sebagai jam server dalam UTC."""
 
 from datetime import datetime, timezone
 

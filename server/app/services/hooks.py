@@ -1,14 +1,9 @@
-"""Hook MediaMTX → event & segmen (C6; arsitektur §5, §10, §17.5).
+"""Hook MediaMTX → segmen dan event.
 
-Prinsip:
-- **Rekaman tidak pernah dibuang karena metadata.** Hook yang tidak bisa dipetakan
-  ke shift tetap dicatat sebagai event `segment_unmapped` (file tetap di disk) dan
-  muncul di log server, bukan diabaikan diam-diam.
-- **Idempoten.** Hook yang terkirim ulang tidak menggandakan segmen atau event:
-  `recording_segments.file_path` unik, dan status `complete` tidak ditimpa.
-- Shift dibaca dari path segmen (`<ATC_RECORDINGS_DIR>/<shift_id>/<path>_<waktu>.mp4`),
-  meja + kamera dari `MTX_PATH` (`meja1` = wajah, `meja1_atas` = atas; 28/11).
-- Segmen pertama shift yang sedang merekam memasang jadwal tukar & stop (C7, `lifecycle`).
+- Hook yang tidak bisa dipetakan ke shift dicatat sebagai `segment_unmapped`; file tetap di disk.
+- Idempoten: `file_path` unik dan status `complete` tidak ditimpa.
+- Shift dibaca dari folder segmen, meja dan kamera dari `MTX_PATH`.
+- Segmen pertama kamera wajah memasang jadwal sesi dan auto-stop.
 """
 
 from __future__ import annotations
@@ -40,7 +35,7 @@ from app.timeutil import utc_now
 
 logger = logging.getLogger(__name__)
 
-# Nama file dari recordPath `%path_%Y-%m-%d_%H-%M-%S-%f[_%z]` (§17.5).
+# Nama file dari recordPath `%path_%Y-%m-%d_%H-%M-%S-%f[_%z]`
 SEGMENT_NAME_RE = re.compile(
     r"^(?P<path>[a-z][a-z0-9_]{0,31})_"
     r"(?P<ts>\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-\d{6})"
@@ -247,10 +242,7 @@ def handle_segment_create(db: Session, settings: Settings, path: str, segment_pa
 
 
 def _start_timers(db: Session, shift: Shift, segment: RecordingSegment) -> None:
-    """Segmen pertama KAMERA WAJAH shift yang merekam memasang jadwal sesi & stop (C7).
-
-    Kamera atas opsional dan bisa menyala belakangan, jadi tidak dipakai sebagai patokan.
-    """
+    """Segmen pertama kamera wajah memasang jadwal sesi dan auto-stop (kamera atas bisa menyala belakangan)."""
     from app.services.lifecycle import mark_first_segment  # hindari impor melingkar
 
     if segment.camera != Camera.WAJAH.value:

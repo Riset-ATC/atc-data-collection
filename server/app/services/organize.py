@@ -1,26 +1,14 @@
-"""Penataan folder rekaman setelah shift selesai (keputusan 22/11).
+"""Penataan folder rekaman setelah shift finalized.
 
-Selama merekam, MediaMTX menulis ke `<recordings>/<shift_id>/<meja>_<waktu>.mp4`. Nama folder = ID
-shift dipakai hook untuk mengenali shift, jadi tidak diubah selama merekam. Setelah finalisasi
-berhasil, file DIPINDAH (rename di disk yang sama: tanpa menyalin, isi file tidak berubah) ke:
+File dipindah (rename, tanpa menyalin) dari `<recordings>/<shift_id>/` ke:
 
     <recordings>/<YYYY-MM-DD>_<label>/Sesi1/Meja1/Wajah/meja1_<YYYY-MM-DD>_segmen1.mp4
     <recordings>/<YYYY-MM-DD>_<label>/Sesi1/Meja1/Atas/meja1_atas_<YYYY-MM-DD>_segmen1.mp4
 
-- Kamera (28/11): tiap meja punya subfolder per kamera, `Wajah` (path `meja1`) dan `Atas`
-  (path `meja1_atas`). Sejak 28/11 rekaman dipotong saat Ganti sesi, jadi segmen tidak lagi
-  melintasi pergantian; aturan "masuk sesi tempat ia mulai" tetap berlaku untuk shift lama.
-
-- Sesi: segmen masuk ke sesi tempat ia MULAI (batas sesi k = akhir sesi k-1, yaitu waktu Ganti sesi;
-  pada shift model lama = `swap_at`). Segmen yang melintasi Ganti sesi tetap utuh di folder sesi
-  awalnya; waktu persis pergantian ada di manifest (event `session_changed`, `assignments`).
-- Nomor segmen urut per sesi per meja per kamera menurut waktu mulai; tanggal = tanggal mulai segmen (WIB).
-- Nama & waktu asli tidak hilang: `file_start_at` tetap di database/manifest, dan pemetaan nama
-  lama → baru dicatat di event `recording_organized` (ikut manifest).
-- Folder: tanggal mulai shift + label (karakter selain huruf/angka/-/_ dibuang, spasi → `_`).
-  Bila sudah dipakai, ditambah `_2`, `_3`, ….
-Tidak ada file yang dihapus. Bila gagal di tengah, file yang belum dipindah tetap di folder asal,
-database hanya menunjuk lokasi yang benar-benar ada, dan masalahnya dikembalikan ke pemanggil.
+- Segmen masuk ke sesi tempat ia mulai.
+- Nomor segmen urut per sesi, meja, dan kamera.
+- Pemetaan nama lama → baru dicatat di event `recording_organized`.
+- Tidak ada file yang dihapus; bila gagal di tengah, database hanya menunjuk lokasi yang ada.
 """
 
 from __future__ import annotations
@@ -50,9 +38,7 @@ def safe_label(label: str) -> str:
     return re.sub(r"_+", "_", text).strip("_-")[:60]
 
 
-# Batas sesi diberi toleransi: MediaMTX memotong segmen beberapa mikrodetik di sekitar menit 60
-# (uji 22/11: segmen meja2 mulai 0,16 ms SEBELUM swap_at, padahal isinya pergantian + sesi 2).
-# Segmen sesi 1 lainnya mulai jauh lebih awal (±15 menit), jadi toleransi ini tidak salah sasaran.
+# Segmen bisa mulai sesaat sebelum batas sesi padahal isinya sesi berikutnya
 SESSION_BOUNDARY_TOLERANCE = timedelta(seconds=5)
 
 

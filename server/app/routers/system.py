@@ -1,4 +1,4 @@
-"""Endpoint sistem dasar: health dan waktu server (arsitektur §7, §17.6)."""
+"""Endpoint publik: health, konfigurasi UI, dan waktu server."""
 
 import time
 from datetime import datetime, timezone
@@ -35,14 +35,11 @@ def ui_config() -> dict:
     return {
         "stations": settings.stations,
         "display_tz": settings.display_tz,
-        # Model shift (C5–C8): dipakai form & teks UI; tidak rahasia.
         "session_min": settings.session_min,
         "shift_max_hours": settings.shift_max_hours,
         "test_mode": settings.test_mode,
-        # KSS diarsipkan (30/11): dashboard menulis "SP-7" saja bila false.
         "questionnaire_kss": settings.questionnaire_kss,
-        # Target encoder kamera (redesign 4/12), dari /etc/atc/cameras.env: kartu kamera menampilkan
-        # bitrate & FPS aktual terhadap target ini.
+        # Pembanding bitrate dan FPS aktual di kartu kamera
         "camera_target": {"bitrate_kbps": settings.cam_bitrate_kbps, "fps": settings.cam_framerate},
         "fps_probe": settings.fps_probe,
     }

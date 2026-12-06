@@ -1,4 +1,4 @@
-"""Aturan data model shift (C3 → C5): UTC, format ID, batas shift merekam, integritas relasi."""
+"""Aturan data: UTC, format ID, satu shift merekam, dan integritas relasi."""
 
 import string
 from datetime import datetime, timedelta, timezone
@@ -58,7 +58,7 @@ def test_generated_ids_follow_questionnaire_format():
 def test_id_alphabet_same_in_generator_validator_and_database(db):
     """Generator, regex Python, dan CHECK GLOB SQLite menerima huruf yang sama persis.
 
-    Crockford base32 tanpa I, L, O, U (sama dengan branch kuesioner).
+    Crockford base32 tanpa I, L, O, U.
     """
     candidates = string.ascii_letters + string.digits
     regex_ok = {c for c in candidates if SUBJECT_ID_RE.fullmatch(f"SUB-{c * 6}")}
@@ -190,7 +190,7 @@ def test_invalid_status_rejected(db):
 
 def test_sessions_per_shift_unlimited_but_positive(db):
     s = _shift(db)
-    s.sessions_per_shift = 7  # sesi fleksibel (24/11): jumlah sesi tidak dibatasi
+    s.sessions_per_shift = 7  # jumlah sesi tidak dibatasi
     db.commit()
     s.sessions_per_shift = 0
     with pytest.raises(IntegrityError):

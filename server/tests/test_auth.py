@@ -1,4 +1,4 @@
-"""Login admin, perlindungan route admin, dan CLI (kriteria review C4)."""
+"""Login admin, perlindungan route admin, dan CLI."""
 
 from __future__ import annotations
 
@@ -219,7 +219,7 @@ def test_admin_system_requires_login(client, admin):
 
 
 def test_every_admin_route_requires_login(app_db, admin):
-    """Pengaman untuk C5–C8: route baru di /api/admin otomatis wajib login."""
+    """Route baru di /api/admin otomatis wajib login."""
     app = create_app()
     client = TestClient(app)
     # Diambil dari skema OpenAPI karena FastAPI menyimpan router yang di-include

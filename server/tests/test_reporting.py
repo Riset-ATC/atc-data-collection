@@ -1,8 +1,4 @@
-"""Status & ekspor kuesioner/PVT per shift untuk dashboard admin (K3).
-
-Port `src/services/reporting.js` (sessionStatus, ekspor JSON/CSV) dan `pvtStatusFor` branch
-`test-questionnaire`, dengan unit = shift (sesi 1..N, dua meja; sesi fleksibel 24/11).
-"""
+"""Status dan ekspor kuesioner/PVT per shift untuk dashboard admin."""
 
 from __future__ import annotations
 
@@ -179,7 +175,7 @@ def test_tablet_rows_include_occupant_questionnaire(admin_client, shift):
     assert qn["subject_id"] == shift["A"] and qn["baseline_status"] == "DUE" and qn["current"]["kind"] == "BASELINE"
 
 
-# ---- Ringkasan mudah dibaca (22/11) ---------------------------------------------------
+# ---- Ringkasan ------------------------------------------------------------------------
 
 
 def summary(shift_id: str, table: str) -> list[list[str]]:
@@ -188,7 +184,7 @@ def summary(shift_id: str, table: str) -> list[list[str]]:
 
     with Session(get_engine(), expire_on_commit=False) as db:
         text = reporting.export_summary_csv(db, get_settings(), shift_id, table)
-    assert text.splitlines()[0].count(";") >= 3 and "," not in text.splitlines()[0], "ringkasan pakai titik koma (23/11)"
+    assert text.splitlines()[0].count(";") >= 3 and "," not in text.splitlines()[0], "ringkasan pakai titik koma"
     return list(csv.reader(io.StringIO(text), delimiter=";"))
 
 
@@ -253,7 +249,7 @@ def test_summary_csv_quotes_semicolons_but_not_commas():
 
 
 def test_segment_summary_marks_session_change_inside_file(admin_client):
-    """Ganti sesi manual (24/11) jatuh di tengah file 15 menit: file ditandai detik pergantiannya (25/11)."""
+    """Ganti sesi di tengah file: file ditandai detik pergantiannya."""
     from sqlalchemy import select
 
     from app.models import RecordingSegment, SegmentStatus, Station
@@ -284,7 +280,7 @@ def test_segment_summary_marks_session_change_inside_file(admin_client):
 
 
 def test_questionnaire_summary_follows_kss_setting(admin_client, monkeypatch):
-    """KSS diarsipkan (30/11): kolom KSS hilang bila ATC_QUESTIONNAIRE_KSS=false, kecuali shift itu punya data KSS."""
+    """Kolom KSS hilang bila ATC_QUESTIONNAIRE_KSS=false, kecuali shift itu punya data KSS."""
     def new_shift(label: str) -> str:
         a = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
         b = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]

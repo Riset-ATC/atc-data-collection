@@ -1,4 +1,4 @@
-"""Skema dibuat dari migrasi kosong dan cocok dengan models.py (kriteria review C3, C5)."""
+"""Skema dibuat dari migrasi kosong dan cocok dengan models.py."""
 
 import pytest
 from alembic import command
@@ -33,12 +33,7 @@ def test_upgrade_from_empty_creates_schema_at_head(migrated_engine, db_path):
 
 
 def test_single_migration_head(db_path):
-    """Pengaman merge antar-branch (arsitektur §18.2).
-
-    Bila dua branch sama-sama menambah migrasi dari revisi yang sama, hasil merge
-    punya dua head dan `alembic upgrade head` gagal. Perbaiki dengan me-rebase
-    migrasi branch yang di-merge belakangan (set `down_revision` ke head `main`).
-    """
+    """Dua head membuat `alembic upgrade head` gagal; set `down_revision` ke head terakhir."""
     heads = ScriptDirectory.from_config(alembic_config(db_path)).get_heads()
     assert len(heads) == 1, f"Migrasi Alembic punya lebih dari satu head: {heads}"
 
@@ -156,7 +151,7 @@ def test_downgrade_0002_restores_0001_schema(migrated_engine, db_path):
     assert "WHERE status IN ('prepared', 'recording', 'stopping')" in sql["uq_sessions_participant_active"]
 
 
-# ---- 0005: sesi fleksibel (24/11) ----------------------------------------------------------
+# ---- 0005: sesi fleksibel --------------------------------------------------------------------
 
 
 def _shift_sql(shift_id: str, status: str) -> str:
@@ -248,7 +243,7 @@ def test_downgrade_0005_restores_session_2_and_refuses_more_than_two(db_path):
         engine.dispose()
 
 
-# ---- 0006: kamera atas (28/11) -------------------------------------------------------------
+# ---- 0006: kamera atas ---------------------------------------------------------------------
 
 
 def test_upgrade_0006_tags_old_segments_as_face_camera_and_downgrade_guards_top(db_path):

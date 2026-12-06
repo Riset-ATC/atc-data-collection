@@ -1,4 +1,4 @@
-"""API subjek & shift (kriteria review C5).
+"""API subjek dan shift.
 
 Validasi duplikasi/bentrok di backend, data bertahan setelah restart, aksi penting
 masuk event log, dan semua route wajib login.
@@ -48,7 +48,7 @@ def test_routes_require_login(client, admin):
 
 
 def test_stations_follow_configuration(admin_client):
-    # Status stream MediaMTX diuji di test_mediamtx_integration.py (C6).
+    # Status stream diuji di test_mediamtx_integration.py
     r = admin_client.get("/api/admin/stations")
     assert r.status_code == 200
     assert [(s["name"], s["label"]) for s in r.json()] == [("meja1", "Meja 1"), ("meja2", "Meja 2")]

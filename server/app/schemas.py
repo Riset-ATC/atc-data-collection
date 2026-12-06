@@ -1,4 +1,4 @@
-"""Bentuk respons API untuk subjek, shift, dan event (C5)."""
+"""Bentuk respons API untuk subjek, shift, dan event."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from app.models import RecordingSegment, SessionEvent, Shift, Subject
+from app.services.lifecycle import current_seq
 
 
 class SubjectOut(BaseModel):
@@ -36,7 +37,7 @@ class ShiftOut(BaseModel):
     status: str
     test_mode: bool
     session_duration_min: int
-    # Jumlah sesi yang sudah dibuat (1 saat dibuat, +1 tiap Ganti sesi).
+    # Jumlah sesi yang sudah dibuat
     sessions_per_shift: int
     max_duration_min: int | None
     created_at: datetime
@@ -57,8 +58,6 @@ class ShiftOut(BaseModel):
 
     @classmethod
     def of(cls, shift: Shift) -> ShiftOut:
-        from app.services.lifecycle import current_seq  # hindari impor melingkar
-
         seq = current_seq(shift.assignments)
         return cls(
             shift_id=shift.shift_id,

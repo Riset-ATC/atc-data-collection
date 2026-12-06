@@ -1,4 +1,4 @@
-"""Subjek anonim (`SUB-XXXXXX`). Dibuat dari dashboard admin (arsitektur §16)."""
+"""Subjek anonim (`SUB-XXXXXX`), dibuat dari dashboard admin."""
 
 from __future__ import annotations
 

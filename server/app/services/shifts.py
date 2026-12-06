@@ -1,10 +1,4 @@
-"""Shift & penugasan meja (C5; arsitektur §5, §8, §17.5; sesi fleksibel 24/11).
-
-1 shift = dua operator di dua meja. Saat shift dibuat, peneliti menentukan subjek untuk
-tiap meja di sesi 1. Sesi berikutnya dibuat saat peneliti menekan "Ganti sesi" (kedua
-operator bertukar meja, lihat `lifecycle.Lifecycle.change_session`); jumlah sesi tidak
-dibatasi. Shift berhenti lewat Stop manual atau batas pengaman `max_duration_min`.
-"""
+"""Shift dan penugasan meja. Sesi 1 ditentukan saat shift dibuat; sesi berikutnya lewat Ganti sesi."""
 
 from __future__ import annotations
 
@@ -29,6 +23,7 @@ from app.models import (
     new_shift_id,
 )
 from app.services.events import record_event
+from app.services.questionnaire import QError, create_protocol, resolve_intervals
 from app.services.stations import sync_stations
 
 # Durasi sesi acuan dan batas shift yang boleh dipakai di mode uji (menit).
@@ -36,8 +31,7 @@ TEST_DURATION_RANGE = (1, 240)
 TEST_MAX_DURATION_RANGE = (1, 24 * 60)
 _MAX_ID_ATTEMPTS = 5
 
-# Satu worker Uvicorn (arsitektur §17.1): kunci proses cukup untuk membuat cek
-# "subjek belum dipakai shift lain" + insert menjadi satu langkah atomik.
+# Satu worker Uvicorn: kunci proses cukup agar cek "subjek belum dipakai" + insert atomik
 _create_lock = Lock()
 
 
@@ -151,10 +145,8 @@ def create_shift(
     """Buat shift `prepared` beserta penugasan sesi 1.
 
     `assignments` = {nama meja: subject_id} untuk sesi 1. Sesi berikutnya dibuat saat Ganti sesi.
-    `session_duration_min` (durasi sesi acuan) dan `max_duration_min` (batas shift) selain
-    bawaan hanya di MODE UJI.
-    `questionnaire_intervals` (K1): interval kuesioner uji (period/reminder/grace/defer, detik);
-    hanya di MODE UJI, sama dengan aturan branch kuesioner.
+    `session_duration_min`, `max_duration_min`, dan `questionnaire_intervals` selain bawaan
+    hanya di mode uji.
     """
     stations = configured_stations(db, settings)
     if len(stations) != STATIONS_PER_SHIFT:
@@ -172,8 +164,6 @@ def create_shift(
     duration, test_mode = _resolve_duration(settings, session_duration_min)
     max_duration, max_test = _resolve_max_duration(settings, max_duration_min)
     test_mode = test_mode or max_test
-    from app.services.questionnaire import QError, create_protocol, resolve_intervals
-
     try:
         protocol = resolve_intervals(settings, questionnaire_intervals)
     except QError as exc:
@@ -204,7 +194,7 @@ def create_shift(
                 )
             except ValueError as exc:  # validasi label/catatan
                 raise ShiftInvalid(str(exc)) from exc
-            # Hanya sesi 1; sesi berikutnya dibuat saat Ganti sesi (operator bertukar meja).
+            # Sesi berikutnya dibuat saat Ganti sesi
             for station, subject_id in zip(stations, subject_ids, strict=True):
                 shift.assignments.append(ShiftAssignment(seq=1, station_id=station.id, subject_id=subject_id))
             db.add(shift)
@@ -255,7 +245,7 @@ def add_external_event(
     payload: dict | None = None,
     client_ts: datetime | None = None,
 ) -> SessionEvent:
-    """Event generik dari modul lain (mis. audio) dengan waktu server (arsitektur §13, §18)."""
+    """Event dari modul lain dengan waktu server."""
     shift = get_shift(db, shift_id)
     station_id = None
     if station is not None:

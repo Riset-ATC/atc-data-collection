@@ -1,15 +1,7 @@
-"""Status & ekspor kuesioner/PVT untuk dashboard admin (K3) — port `src/services/reporting.js`
-dan `pvtStatusFor` (`src/services/pvt.js`) branch `test-questionnaire`.
+"""Status dan ekspor kuesioner/PVT per shift untuk dashboard admin. Hanya membaca data.
 
-Hanya MEMBACA data (tidak membuat baris protokol/peserta seperti `questionnaire.load_ctx`).
-
-Penyesuaian sisi admin (docs/arsitektur_kuesioner.md §7):
-- unit monitoring & ekspor = **shift** (dua sesi, dua meja), bukan sesi kuesioner tunggal;
-- `session_id` = `<shift_id>-S<seq>` dan `session_participant_id` = `SP-<id penugasan>` (sama dengan yang
-  dilihat tablet); `slot_code` = nama meja;
-- tabel `recordings` dan `pvt_rejections` tidak ada: video terhubung lewat manifest shift, dan impor
-  file PVT tidak dipindah;
-- `events` = `session_events` shift itu (video, kuesioner, PVT dalam satu log).
+- Ekspor lengkap (UTC, semua kolom) untuk analisis.
+- Ringkasan (WIB, kolom berbahasa Indonesia, nama subjek) untuk dibaca langsung.
 """
 
 from __future__ import annotations
@@ -21,7 +13,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.models import RecordingSegment, SessionEvent, Shift, ShiftAssignment
 from app.models_pvt import PvtResult, PvtTrial
 from app.models_questionnaire import (
@@ -33,6 +25,7 @@ from app.models_questionnaire import (
 )
 from app.services import questionnaire as q
 from app.services.questionnaire import ONLINE_WINDOW, iso
+from app.services.organize import SESSION_BOUNDARY_TOLERANCE, session_boundaries, session_of
 from app.services.shifts import get_shift
 
 EXPORT_FORMAT = "atc-shift-questionnaire-export.v1"
@@ -45,7 +38,7 @@ PHASES = ("PRE", "POST")
 
 
 def _protocol(db: Session, shift_id: str) -> QuestionnaireProtocol:
-    """Protokol shift; shift lama (sebelum K1) memakai bawaan tanpa menulis ke DB."""
+    """Protokol shift, atau bawaan tanpa menulis ke DB."""
     return db.get(QuestionnaireProtocol, shift_id) or QuestionnaireProtocol(
         shift_id=shift_id, **q.PROTOCOL_DEFAULTS, test_mode=False
     )
@@ -66,7 +59,7 @@ def _schedule_state(ctx: q.Ctx) -> str:
 
 def participant_panel(db: Session, assignment: ShiftAssignment, now: datetime,
                       protocol: QuestionnaireProtocol | None = None) -> dict:
-    """Satu panel peserta (sessionStatus → participants[] branch kuesioner)."""
+    """Status kuesioner satu peserta sesi."""
     ctx = _ctx(db, assignment, protocol or _protocol(db, assignment.shift_id))
     assessments = list(db.scalars(
         select(Assessment).where(Assessment.assignment_id == assignment.id)
@@ -103,7 +96,7 @@ def participant_panel(db: Session, assignment: ShiftAssignment, now: datetime,
 
 
 def pvt_status_for(db: Session, shift_id: str, subject_id: str) -> dict:
-    """Status PVT PRE/POST satu subjek pada shift (pvtStatusFor branch kuesioner)."""
+    """Status PVT PRE/POST satu subjek pada shift."""
     rows = list(db.scalars(
         select(PvtResult).where(PvtResult.shift_id == shift_id, PvtResult.subject_id == subject_id)
         .order_by(PvtResult.received_at)
@@ -138,9 +131,7 @@ def _subjects(shift: Shift) -> list[tuple[str, str | None]]:
 
 
 def shift_questionnaire(db: Session, shift_id: str, now: datetime) -> dict:
-    """Kuesioner & PVT satu shift untuk halaman detail shift."""
-    from app.config import get_settings
-
+    """Kuesioner dan PVT satu shift untuk halaman detail shift."""
     shift = get_shift(db, shift_id)
     protocol = _protocol(db, shift_id)
     return {
@@ -265,13 +256,13 @@ def _reminders(db: Session, shift: Shift) -> list[dict]:
 
 
 def _pvt_device(r: PvtResult) -> dict:
-    """Info perangkat yang dikirim halaman PVT (tersimpan utuh di payload)."""
+    """Info perangkat dari halaman PVT."""
     device = r.payload.get("device") if isinstance(r.payload, dict) else None
     return device if isinstance(device, dict) else {}
 
 
 def _pvt_device_text(r: PvtResult) -> str:
-    """Ringkas untuk tabel: "HP · portrait · 360x640" (6/12). Hasil lama tanpa info → kosong."""
+    """Contoh: "HP · portrait · 360x640"."""
     d = _pvt_device(r)
     parts = [{"hp": "HP", "tablet": "Tablet"}.get(d.get("form"), ""), d.get("orientation") or "", d.get("viewport") or ""]
     return " · ".join(p for p in parts if p)
@@ -396,7 +387,7 @@ def _csv_cell(value: object, sep: str = ",") -> str:
         text = str(int(value))  # 450.0 → "450", sama dengan String(450) di JavaScript
     else:
         text = str(value)
-    # Cegah formula injection di spreadsheet (sama dengan reporting.js).
+    # Cegah formula injection di spreadsheet
     if isinstance(value, str) and text[:1] in ("=", "+", "@", "\t", "\r", "-") and not _starts_with_number(text):
         text = "'" + text
     if any(c in text for c in f'"{sep}\r\n'):
@@ -410,8 +401,7 @@ def _starts_with_number(text: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Ringkasan mudah dibaca (22/11): waktu WIB, kolom berbahasa Indonesia, nama subjek.
-# Ekspor lengkap di atas tetap untuk analisis (UTC, semua kolom).
+# Ringkasan (WIB, kolom berbahasa Indonesia)
 # ---------------------------------------------------------------------------
 
 STATUS_ID = {
@@ -434,13 +424,6 @@ def _minutes(later: datetime | None, earlier: datetime | None) -> float | None:
     return round((later - earlier).total_seconds() / 60, 1)
 
 
-def _segment_seq(shift: Shift, start: datetime) -> int:
-    """Sama persis dengan penataan folder (termasuk toleransi batas sesi)."""
-    from app.services.organize import session_of
-
-    return session_of(shift, start)
-
-
 def _summary_sessions(db: Session, shift: Shift, settings: Settings) -> list[dict]:
     rows = []
     for a in _assignments(shift):
@@ -449,16 +432,14 @@ def _summary_sessions(db: Session, shift: Shift, settings: Settings) -> list[dic
             "ID subjek": a.subject_id, "Mulai (WIB)": _wib(a.starts_at, settings),
             "Selesai (WIB)": _wib(a.ends_at, settings), "Durasi (menit)": _minutes(a.ends_at, a.starts_at),
         })
-    # Masa pergantian operator hanya ada pada shift model lama (sesi 2 mulai setelah sesi 1 berakhir).
-    # Pada Ganti sesi (24/11) akhir sesi k = awal sesi k+1, jadi tidak ada baris pergantian.
+    # Baris jeda antarsesi hanya muncul pada shift lama; Ganti sesi tidak menyisakan jeda
     seqs = sorted({a.seq for a in shift.assignments})
     for prev, nxt in reversed(list(zip(seqs, seqs[1:]))):
         prev_end = max((a.ends_at for a in shift.assignments if a.seq == prev and a.ends_at), default=None)
         nxt_start = min((a.starts_at for a in shift.assignments if a.seq == nxt and a.starts_at), default=None)
         if prev_end is None or (nxt_start is not None and nxt_start <= prev_end):
             continue
-        # Urutan terbalik: baris pergantian yang lebih awal belum disisipkan, jadi posisi = jumlah baris
-        # "Sesi k" dengan k <= prev.
+        # Disisipkan dari belakang agar posisi baris sesi sebelumnya belum bergeser
         rows.insert(sum(1 for r in rows if r["Sesi"].startswith("Sesi ") and int(r["Sesi"][5:]) <= prev), {
             "Sesi": "Pergantian operator", "Meja": "semua meja", "Nama subjek": "", "ID subjek": "",
             "Mulai (WIB)": _wib(prev_end, settings), "Selesai (WIB)": _wib(nxt_start, settings),
@@ -475,8 +456,7 @@ def _shift_has_kss(db: Session, shift: Shift) -> bool:
 
 
 def show_kss(db: Session, settings: Settings, shift: Shift) -> bool:
-    """Kolom KSS tampil bila KSS dipakai (ATC_QUESTIONNAIRE_KSS) ATAU shift ini memang punya nilai KSS
-    (shift lama tidak kehilangan datanya saat KSS dimatikan)."""
+    """Kolom KSS tampil bila KSS aktif atau shift ini punya nilai KSS."""
     return settings.questionnaire_kss or _shift_has_kss(db, shift)
 
 
@@ -521,14 +501,10 @@ def _summary_pvt(db: Session, shift: Shift, settings: Settings) -> list[dict]:
 
 def _changes_inside(boundaries: dict[int, datetime], start: datetime, end: datetime | None,
                     settings: Settings) -> tuple[str, str]:
-    """Ganti sesi yang terjadi DI DALAM satu file (25/11): (detik sejak awal file, keterangan).
+    """Ganti sesi di tengah file (bila rekaman tidak terpotong): (detik sejak awal file, keterangan).
 
-    File tidak dipotong saat Ganti sesi, jadi awal sesi baru bisa berada di file terakhir sesi
-    sebelumnya. Batas yang jatuh dalam toleransi awal file tidak dihitung: file itu sudah masuk
-    folder sesi baru (sama dengan aturan `organize.session_of`).
+    Batas dalam toleransi awal file diabaikan, sama dengan `organize.session_of`.
     """
-    from app.services.organize import SESSION_BOUNDARY_TOLERANCE
-
     seconds, notes = [], []
     for seq, at in sorted(boundaries.items()):
         offset = (at - start).total_seconds()
@@ -541,8 +517,6 @@ def _changes_inside(boundaries: dict[int, datetime], start: datetime, end: datet
 
 
 def _summary_segments(db: Session, shift: Shift, settings: Settings) -> list[dict]:
-    from app.services.organize import session_boundaries
-
     seat = {(a.seq, a.station_id): a for a in shift.assignments}
     boundaries = session_boundaries(shift)
     segments = list(db.scalars(
@@ -552,10 +526,10 @@ def _summary_segments(db: Session, shift: Shift, settings: Settings) -> list[dic
     rows = []
     for i, seg in enumerate(segments):
         start = seg.file_start_at or seg.created_at
-        seq = _segment_seq(shift, start)
+        seq = session_of(shift, start)
         a = seat.get((seq, seg.station_id))
         end = start + timedelta(seconds=seg.duration_s) if seg.duration_s is not None else None
-        if end is None:  # durasi belum diketahui: pakai awal file berikutnya di kamera yang sama
+        if end is None:  # pakai awal file berikutnya di kamera yang sama
             end = next(((s.file_start_at or s.created_at) for s in segments[i + 1:]
                         if s.station_id == seg.station_id and s.camera == seg.camera), None)
         change_s, change_note = _changes_inside(boundaries, start, end, settings)
@@ -581,7 +555,7 @@ SUMMARY_TABLES = {
     "ringkasan_pvt": _summary_pvt,
     "ringkasan_segmen": _summary_segments,
 }
-# Nama lain ringkasan kuesioner saat KSS tidak ditampilkan (30/11); isinya sama, tanpa kolom KSS.
+# Nama ringkasan kuesioner saat kolom KSS tidak tampil
 SUMMARY_ALIASES = {"ringkasan_sp7": "ringkasan_kss_sp7"}
 
 
@@ -595,6 +569,5 @@ def export_summary_csv(db: Session, settings: Settings, shift_id: str, table: st
     query = SUMMARY_TABLES.get(SUMMARY_ALIASES.get(table, table))
     if query is None:
         raise UnknownTable(f"ringkasan harus salah satu: {', '.join(summary_table_names(db, settings, shift))}")
-    # Titik koma (23/11): rapi di Excel berlokal Indonesia; Python: pd.read_csv(path, sep=";").
-    # Ekspor mentah (export_shift_csv) tetap koma, sama dengan branch kuesioner.
+    # Titik koma agar rapi di Excel berlokal Indonesia; ekspor mentah tetap koma
     return to_csv(query(db, shift, settings), SUMMARY_SEP)

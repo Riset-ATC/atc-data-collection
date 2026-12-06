@@ -1,14 +1,8 @@
-"""Koneksi database SQLite (arsitektur §8, §17.1).
+"""Koneksi database SQLite.
 
-Keputusan:
-- SQLAlchemy 2 **sinkron**. Dengan SQLite + 1 worker Uvicorn, endpoint `def`
-  dijalankan FastAPI di threadpool sehingga event loop tidak terblokir;
-  kode lebih sederhana dibanding aiosqlite.
-- Setiap koneksi: `journal_mode=WAL` (pembaca tidak memblokir penulis, hook
-  MediaMTX dan request API bisa berjalan bersamaan), `foreign_keys=ON`
-  (SQLite mematikannya secara default), `busy_timeout` agar tulis bersamaan
-  menunggu alih-alih langsung gagal, dan `synchronous=FULL` (durabilitas data
-  riset lebih penting daripada kecepatan tulis metadata yang kecil).
+SQLAlchemy sinkron: dengan satu worker, endpoint `def` berjalan di threadpool
+sehingga event loop tidak terblokir. Tiap koneksi memakai WAL, `foreign_keys=ON`,
+`busy_timeout`, dan `synchronous=FULL` (data riset lebih penting daripada kecepatan tulis).
 """
 
 from __future__ import annotations

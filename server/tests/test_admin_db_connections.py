@@ -1,8 +1,6 @@
-"""Regresi uji 27/11: dependency login admin tidak boleh menahan koneksi database selama endpoint berjalan.
+"""Login admin tidak boleh menahan koneksi database selama endpoint berjalan.
 
-Dulu `require_admin` memakai `get_db` (koneksi ditahan sampai respons selesai) sementara endpoint seperti
-/api/admin/events dan /api/admin/stations membuka sesi kedua. Saat ±15 request dashboard bersamaan, pool
-koneksi (5+10) habis dan API macet sampai di-restart.
+Bila ditahan, request dashboard yang bersamaan menghabiskan pool koneksi dan API macet.
 """
 
 from __future__ import annotations

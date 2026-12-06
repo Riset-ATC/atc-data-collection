@@ -1,10 +1,9 @@
-"""Kuesioner & PVT per shift di dashboard admin (K3): status dan ekspor JSON/CSV.
+"""Kuesioner dan PVT per shift: status dan ekspor.
 
-    GET /api/admin/shifts/{shift_id}/questionnaire        panel per peserta sesi + PVT PRE/POST per subjek
-    GET /api/admin/shifts/{shift_id}/export.json          ekspor lengkap (unduhan)
-    GET /api/admin/shifts/{shift_id}/export/{table}.csv   satu tabel (participants, assessments, reminders,
-                                                          pvt_results, pvt_trials, events)
-    GET /api/admin/shifts/{shift_id}/summary/{table}.csv  ringkasan mudah dibaca, waktu WIB (22/11)
+    GET /api/admin/shifts/{shift_id}/questionnaire        status per peserta + PVT PRE/POST
+    GET /api/admin/shifts/{shift_id}/export.json          ekspor lengkap
+    GET /api/admin/shifts/{shift_id}/export/{table}.csv   satu tabel mentah (UTC)
+    GET /api/admin/shifts/{shift_id}/summary/{table}.csv  ringkasan (WIB)
 """
 
 from __future__ import annotations
@@ -59,7 +58,7 @@ async def export_json(shift_id: str) -> Response:
 @router.get("/{shift_id}/export/{table}.csv")
 async def export_csv(shift_id: str, table: str) -> Response:
     csv = await run_in_threadpool(_with_db, lambda db: reporting.export_shift_csv(db, shift_id, table))
-    # BOM agar Excel membaca UTF-8 (sama dengan branch kuesioner).
+    # BOM agar Excel membaca UTF-8
     return _download("﻿" + csv, f"{shift_id}_{table}.csv", "text/csv; charset=utf-8")
 
 

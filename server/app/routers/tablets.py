@@ -1,8 +1,4 @@
-"""Kelola tablet per meja di dashboard admin (K1; tampilan lengkap di K3).
-
-Tablet tetap di meja (keputusan 19/11), jadi satu meja = satu tautan tablet `/p/#s=<token>`.
-Menukar subjek tidak perlu menyentuh tablet: penghuni tablet dihitung server dari penugasan shift.
-"""
+"""Tautan tablet per meja (`/p/#s=<token>`). Penghuni tablet dihitung server dari penugasan shift."""
 
 from __future__ import annotations
 
@@ -49,7 +45,6 @@ def _list(now) -> list[dict]:  # noqa: ANN001
                 "occupant": None if occ is None else {
                     "shift_id": occ.shift_id, "seq": occ.seq, "subject_id": occ.subject_id,
                 },
-                # Ringkasan KSS/SP-7 penghuni (K3, kartu meja di Monitor).
                 "questionnaire": None if occ is None else reporting.participant_panel(db, occ, now),
             })
         return out

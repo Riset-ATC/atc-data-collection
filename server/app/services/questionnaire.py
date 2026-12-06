@@ -1,18 +1,8 @@
-"""Kuesioner KSS/SP-7 (K1) — port dari branch `test-questionnaire` (Node) ke FastAPI.
+"""Kuesioner SP-7 (dan KSS opsional) di tablet meja.
 
-Sumber perilaku (dipindah apa adanya; lihat docs/arsitektur_kuesioner.md):
-- `src/services/assessments.js`  → participant_status, start/submit/defer/resume, ack reminder;
-- `src/services/scheduler.js`    → tick: slot periodik, reminder, pengingat penundaan, grace;
-- `src/services/sessions.js`     → baseline saat sesi mulai, penutupan sesi (DUE/DEFERRED → MISSED);
-- `src/services/tablets.js`      → token tablet, penghuni tablet, layar "menunggu sesi".
-
-Yang disesuaikan (sisi admin, §18.2):
-- peserta sesi = `shift_assignments`; sesi kuesioner = sesi shift (seq). Sesi MULAI saat
-  penugasan mulai (`starts_at`: segmen pertama / Ganti sesi) dan BERAKHIR saat penugasan
-  berakhir (`ends_at`: Ganti sesi berikutnya / stop). Tiap sesi mendapat baseline baru, lalu
-  jadwal 15 menit dari baseline itu (sesi fleksibel 24/11). Batas waktu sesi = auto-stop shift.
-- tautan tablet terikat ke meja; tidak ada tautan per orang (`#t=`) karena tablet tetap di meja.
-- audit → `session_events`.
+Sesi kuesioner = satu penugasan shift (`shift_assignments`), dari `starts_at` sampai `ends_at`.
+Tiap sesi dimulai dengan baseline, lalu kuesioner berkala tiap 15 menit sejak baseline diisi.
+Lihat docs/arsitektur_kuesioner.md.
 """
 
 from __future__ import annotations
@@ -26,15 +16,15 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.models import (
-    CROCKFORD,
     EventSource,
     Shift,
     ShiftAssignment,
     ShiftStatus,
     Station,
     clean_short_text,
+    new_random_id,
 )
 from app.models_questionnaire import (
     ACTIVE_ASSESSMENT_STATUSES,
@@ -47,12 +37,11 @@ from app.models_questionnaire import (
 from app.services.events import record_event
 
 MIN_MS = 60_000
-# Aturan protokol (config.js PROTOCOL_DEFAULTS di branch kuesioner).
 PROTOCOL_DEFAULTS = {
     "period_ms": 15 * MIN_MS,
     "reminder_interval_ms": 2 * MIN_MS,
     "close_grace_ms": 5 * MIN_MS,
-    "defer_reminder_ms": 5 * MIN_MS,  # DEC-22
+    "defer_reminder_ms": 5 * MIN_MS,
 }
 DEFER_REASONS = {"tugas_operasional", "lainnya"}
 IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
@@ -61,7 +50,7 @@ ONLINE_WINDOW = timedelta(seconds=30)
 
 
 class QError(Exception):
-    """Error API sisi tablet. Bentuk respons `{error: {code, message, detail}}` sama dengan branch kuesioner."""
+    """Error API tablet, dikirim sebagai `{error: {code, message, detail}}`."""
 
     def __init__(self, status: int, code: str, message: str, detail: dict | None = None) -> None:
         super().__init__(message)
@@ -83,16 +72,12 @@ def iso(value: datetime | None) -> str | None:
     return value.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def new_id(prefix: str, length: int) -> str:
-    return f"{prefix}-" + "".join(secrets.choice(CROCKFORD) for _ in range(length))
-
-
 def sha256(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def client_iso(value: object) -> str | None:
-    """Jam perangkat hanya disimpan bila ISO 8601 UTC; tidak pernah dipakai sebagai acuan."""
+    """Jam perangkat (ISO 8601 UTC) hanya disimpan, tidak dipakai sebagai acuan."""
     return value if isinstance(value, str) and ISO_UTC.fullmatch(value) else None
 
 
@@ -106,7 +91,7 @@ def ms(delta_ms: int) -> timedelta:
 
 
 def resolve_intervals(settings: Settings, intervals: dict | None) -> dict:
-    """Interval protokol 15/2/5/5 menit. Override hanya di MODE UJI (resolveIntervals di sessions.js)."""
+    """Interval protokol 15/2/5/5 menit; boleh diubah hanya di mode uji."""
     if not intervals:
         return {**PROTOCOL_DEFAULTS, "test_mode": False}
     if not settings.test_mode:
@@ -146,7 +131,7 @@ def create_protocol(db: Session, shift_id: str, resolved: dict) -> Questionnaire
 
 def protocol_of(db: Session, shift_id: str) -> QuestionnaireProtocol:
     protocol = db.get(QuestionnaireProtocol, shift_id)
-    if protocol is None:  # shift lama (sebelum K1): pakai bawaan
+    if protocol is None:  # shift tanpa protokol tersimpan
         protocol = create_protocol(db, shift_id, {**PROTOCOL_DEFAULTS, "test_mode": False})
         db.flush()
     return protocol
@@ -159,7 +144,7 @@ def protocol_of(db: Session, shift_id: str) -> QuestionnaireProtocol:
 
 @dataclass
 class Ctx:
-    """Konteks satu peserta sesi: penugasan, shift, meja, protokol, dan status kuesionernya."""
+    """Satu peserta sesi beserta shift, meja, protokol, dan status kuesionernya."""
 
     assignment: ShiftAssignment
     shift: Shift
@@ -169,7 +154,7 @@ class Ctx:
 
     @property
     def status(self) -> str:
-        """ACTIVE (penugasan berjalan) / CLOSED (sudah berakhir) / DRAFT (belum mulai)."""
+        """DRAFT (belum mulai), ACTIVE, atau CLOSED."""
         if self.assignment.ends_at is not None:
             return "CLOSED"
         if self.assignment.starts_at is not None:
@@ -178,7 +163,7 @@ class Ctx:
 
     @property
     def planned_end_at(self) -> datetime | None:
-        """Batas akhir terjadwal sesi = auto-stop shift. Akhir sebenarnya ditentukan Ganti sesi (tidak terjadwal)."""
+        """Batas akhir terjadwal = auto-stop shift; akhir sebenarnya ditentukan Ganti sesi."""
         return self.shift.auto_stop_at if self.assignment.starts_at is not None else None
 
     @property
@@ -225,10 +210,10 @@ def _active_assessment(db: Session, assignment_id: int) -> Assessment | None:
 
 
 def _open_session(db: Session, ctx: Ctx, now: datetime) -> None:
-    """Sesi dimulai → baseline DUE (createBaseline di sessions.js)."""
+    """Sesi dimulai → baseline DUE."""
     ctx.state.session_started_at = now
     assessment = Assessment(
-        assessment_id=new_id("A", 10),
+        assessment_id=new_random_id("A", 10),
         assignment_id=ctx.assignment.id,
         kind="BASELINE",
         slot_index=0,
@@ -242,7 +227,7 @@ def _open_session(db: Session, ctx: Ctx, now: datetime) -> None:
 
 
 def _close_session(db: Session, ctx: Ctx, now: datetime) -> None:
-    """Sesi berakhir (closeSession di sessions.js): DUE/DEFERRED → MISSED; IN_PROGRESS dibiarkan untuk grace."""
+    """Sesi berakhir: DUE/DEFERRED → MISSED; IN_PROGRESS diberi masa tenggang."""
     ctx.state.session_closed_at = now
     pending = db.scalars(
         select(Assessment).where(
@@ -268,14 +253,14 @@ def _close_session(db: Session, ctx: Ctx, now: datetime) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Scheduler (scheduler.js)
+# Scheduler
 # ---------------------------------------------------------------------------
 
 
 def _insert_slot(db: Session, ctx: Ctx, slot: int, scheduled: datetime, status: str, reason: str | None,
                  now: datetime) -> Assessment:
     a = Assessment(
-        assessment_id=new_id("A", 10),
+        assessment_id=new_random_id("A", 10),
         assignment_id=ctx.assignment.id,
         kind="PERIODIC",
         slot_index=slot,
@@ -296,7 +281,7 @@ def _advance_slots(db: Session, ctx: Ctx, now: datetime) -> None:
     if k < 1:
         return
     planned_end = ctx.planned_end_at
-    # Slot yang jatuh pada/setelah akhir sesi tidak pernah ditawarkan (DEC-23).
+    # Slot pada/setelah akhir sesi tidak ditawarkan
     while k >= 1 and planned_end is not None and anchor + k * period >= planned_end:
         k -= 1
     if k < 1:
@@ -353,9 +338,9 @@ def _issue_reminders(db: Session, ctx: Ctx, now: datetime) -> None:
     n = int((now - due.scheduled_at) / interval)
     if n < 1 or n <= due.last_reminder_no:
         return
-    # Hanya reminder terbaru yang dibuat; yang terlewat (backend mati) tidak ditembakkan beruntun.
+    # Hanya reminder terbaru yang dibuat; yang terlewat saat server mati tidak dikirim beruntun
     due_at = due.scheduled_at + n * interval
-    reminder = Reminder(reminder_id=new_id("R", 10), assessment_id=due.assessment_id, kind="LATE_START",
+    reminder = Reminder(reminder_id=new_random_id("R", 10), assessment_id=due.assessment_id, kind="LATE_START",
                         reminder_no=n, reminder_due_at=due_at, created_at=now)
     db.add(reminder)
     skipped = n - due.last_reminder_no - 1
@@ -368,7 +353,7 @@ def _issue_reminders(db: Session, ctx: Ctx, now: datetime) -> None:
 
 
 def _issue_defer_reminders(db: Session, ctx: Ctx, now: datetime) -> None:
-    """DEC-22: satu pengingat per penundaan pada deferred_at + defer_reminder_ms; status tetap DEFERRED."""
+    """Satu pengingat per penundaan, setelah defer_reminder_ms; status tetap DEFERRED."""
     row = db.scalars(
         select(Assessment).where(Assessment.assignment_id == ctx.assignment.id, Assessment.status == "DEFERRED")
     ).first()
@@ -384,7 +369,7 @@ def _issue_defer_reminders(db: Session, ctx: Ctx, now: datetime) -> None:
     ).first()
     if exists is not None:
         return
-    reminder = Reminder(reminder_id=new_id("R", 10), assessment_id=row.assessment_id, kind="DEFER",
+    reminder = Reminder(reminder_id=new_random_id("R", 10), assessment_id=row.assessment_id, kind="DEFER",
                         reminder_no=row.defer_count, reminder_due_at=remind_at, created_at=now)
     db.add(reminder)
     _event(db, ctx, "defer_reminder_issued", EventSource.SYSTEM, {
@@ -405,13 +390,8 @@ def _mark_incomplete(db: Session, ctx: Ctx, a: Assessment, now: datetime) -> Non
 
 
 def tick(db: Session, now: datetime) -> None:
-    """Satu langkah scheduler kuesioner. Idempoten; dihitung dari waktu absolut di DB sehingga pulih setelah restart.
-
-    Dipanggil loop server setiap detik, SETELAH lifecycle shift (yang menetapkan mulai/akhir sesi).
-    """
-    # Hanya sesi yang masih perlu diproses: sudah mulai, belum selesai diproses, dan (bila belum
-    # dibuka) shift-nya sedang merekam — shift lama yang selesai sebelum kuesioner aktif tidak
-    # dibuatkan baseline susulan. Query ini tetap kecil walau riwayat shift bertambah.
+    """Satu langkah scheduler, tiap detik setelah tick lifecycle. Idempoten dan pulih setelah restart."""
+    # Sesi yang sudah mulai dan belum ditutup; sesi baru hanya dibuka bila shift masih merekam
     pending = db.scalars(
         select(ShiftAssignment)
         .join(Shift, Shift.shift_id == ShiftAssignment.shift_id)
@@ -451,7 +431,7 @@ def tick(db: Session, now: datetime) -> None:
 
 
 def next_due_at(ctx: Ctx, now: datetime) -> datetime | None:
-    """Jadwal berikutnya (untuk countdown tampilan saja)."""
+    """Jadwal berikutnya, untuk countdown di tablet."""
     anchor = ctx.state.schedule_anchor_at
     if ctx.status != "ACTIVE" or anchor is None:
         return None
@@ -465,7 +445,7 @@ def next_due_at(ctx: Ctx, now: datetime) -> datetime | None:
 
 
 # ---------------------------------------------------------------------------
-# Tablet (tablets.js): tautan per meja, penghuni, layar menunggu
+# Tablet: tautan per meja, penghuni, layar menunggu
 # ---------------------------------------------------------------------------
 
 
@@ -483,7 +463,7 @@ def issue_tablet_link(db: Session, settings: Settings, station: Station, now: da
 
 
 def resolve_tablet_token(db: Session, token: str | None, now: datetime) -> Station | None:
-    """Token → meja; None bila tidak dikenal/dicabut/kedaluwarsa. Sekaligus heartbeat tablet."""
+    """Token → meja, sekaligus heartbeat tablet."""
     if not isinstance(token, str) or not 20 <= len(token) <= 100:
         return None
     link = db.get(TabletLink, sha256(token))
@@ -495,10 +475,7 @@ def resolve_tablet_token(db: Session, token: str | None, now: datetime) -> Stati
 
 
 def occupant(db: Session, station: Station, now: datetime) -> ShiftAssignment | None:
-    """Penghuni tablet meja ini sekarang (occupantOf):
-    1. penugasan yang sedang berjalan di meja ini;
-    2. bila tidak ada: penugasan yang sudah berakhir tetapi masih dalam grace dan punya form IN_PROGRESS.
-    """
+    """Penugasan yang sedang berjalan di meja ini, atau yang baru berakhir dengan form masih diisi."""
     active = db.scalars(
         select(ShiftAssignment)
         .join(Shift, Shift.shift_id == ShiftAssignment.shift_id)
@@ -530,13 +507,12 @@ def occupant(db: Session, station: Station, now: datetime) -> ShiftAssignment | 
 
 
 def _upcoming(db: Session, station: Station) -> tuple[str | None, dict | None]:
-    """Peserta berikutnya di meja ini + sesi yang sudah disiapkan (untuk layar menunggu)."""
+    """Peserta berikutnya di meja ini dan sesinya, untuk layar menunggu."""
     recording = db.scalars(
         select(Shift).where(Shift.status.in_((ShiftStatus.RECORDING.value, ShiftStatus.STOPPING.value)))
     ).first()
     if recording is not None:
-        # Penugasan yang sudah dibuat tetapi belum mulai (tidak terjadi pada model sesi fleksibel,
-        # dipertahankan untuk shift model lama).
+        # Shift sudah merekam tetapi segmen pertama belum masuk
         nxt = next((a for a in recording.assignments
                     if a.station_id == station.id and a.starts_at is None and recording.status == "recording"), None)
         if nxt is not None:
@@ -554,7 +530,7 @@ def _upcoming(db: Session, station: Station) -> tuple[str | None, dict | None]:
 
 
 def idle_status(db: Session, station: Station, now: datetime) -> dict:
-    """Tampilan tablet tanpa sesi aktif ("Menunggu sesi berikutnya")."""
+    """Status tablet tanpa sesi aktif."""
     subject_id, upcoming = _upcoming(db, station)
     return {
         "server_time_utc": iso(now),
@@ -571,7 +547,7 @@ def idle_status(db: Session, station: Station, now: datetime) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# API peserta (assessments.js)
+# API peserta
 # ---------------------------------------------------------------------------
 
 
@@ -598,7 +574,7 @@ def public_assessment(a: Assessment | None) -> dict | None:
 
 
 def participant_status(db: Session, ctx: Ctx, now: datetime) -> dict:
-    """Status dari sisi server untuk website peserta; sekaligus heartbeat."""
+    """Status untuk tablet peserta, sekaligus heartbeat."""
     ctx.state.last_seen_at = now
     db.commit()
     current = _active_assessment(db, ctx.assignment.id)
@@ -630,7 +606,6 @@ def participant_status(db: Session, ctx: Ctx, now: datetime) -> dict:
             "started_at_utc": iso(ctx.assignment.starts_at),
             "ended_at_utc": iso(ended),
             "test_mode": bool(p.test_mode or ctx.shift.test_mode),
-            # Instrumen yang ditampilkan tablet (30/11): KSS hanya bila ATC_QUESTIONNAIRE_KSS=true.
             "kss_enabled": kss_enabled(),
             "period_ms": p.period_ms,
             "reminder_interval_ms": p.reminder_interval_ms,
@@ -654,14 +629,13 @@ def participant_status(db: Session, ctx: Ctx, now: datetime) -> dict:
             "reminder_due_at_utc": iso(reminder.reminder_due_at),
         },
         "next_due_at_utc": iso(nxt),
-        # Nomor kuesioner berkala berikutnya, untuk judul layar menunggu (6/12).
         "next_slot_index": None if nxt is None else round((nxt - ctx.state.schedule_anchor_at) / ms(p.period_ms)),
         "last_submitted_at_utc": iso(last_submitted.submitted_at) if last_submitted else None,
     }
 
 
 def _own_assessment(db: Session, ctx: Ctx, assessment_id: str) -> Assessment:
-    """Milik peserta lain → 404 (tidak membocorkan keberadaannya)."""
+    """Milik peserta lain → 404."""
     a = db.get(Assessment, assessment_id) if isinstance(assessment_id, str) else None
     if a is None or a.assignment_id != ctx.assignment.id:
         raise QError(404, "assessment_not_found", "Kuesioner tidak ditemukan")
@@ -697,9 +671,6 @@ def _validate_score(value: object, maximum: int, field: str) -> int:
 
 
 def kss_enabled() -> bool:
-    """KSS dipakai lagi? (ATC_QUESTIONNAIRE_KSS; bawaan false sejak 30/11)."""
-    from app.config import get_settings  # impor lambat: modul ini dipakai juga oleh test tanpa settings
-
     return get_settings().questionnaire_kss
 
 
@@ -714,7 +685,6 @@ def submit_assessment(db: Session, ctx: Ctx, assessment_id: str, body: dict, ide
         if a.submit_idempotency_key == idempotency_key and a.kss_score == kss and a.sp7_score == sp7:
             return {"assessment": public_assessment(a), "replayed": True}
         raise QError(409, "already_submitted", "Kuesioner ini sudah tersimpan sebelumnya")
-    # KSS diarsipkan (30/11): bila ATC_QUESTIONNAIRE_KSS=false hanya SP-7 yang diterima.
     if kss_enabled():
         _validate_score(kss, 9, "kss_score")
     elif kss is not None:
@@ -727,7 +697,7 @@ def submit_assessment(db: Session, ctx: Ctx, assessment_id: str, body: dict, ide
         grace_until = ctx.assignment.ends_at + ms(ctx.protocol.close_grace_ms)
         if now > grace_until:
             _mark_incomplete(db, ctx, a, now)
-            db.commit()  # status INCOMPLETE tetap tersimpan walau submit ditolak
+            db.commit()  # INCOMPLETE tetap tersimpan walau submit ditolak
             raise QError(409, "grace_expired", "Batas waktu pengisian setelah sesi berakhir sudah lewat")
         after_end = True
     a.status = "SUBMITTED"
@@ -756,7 +726,7 @@ def submit_assessment(db: Session, ctx: Ctx, assessment_id: str, body: dict, ide
 
 
 def defer_assessment(db: Session, ctx: Ctx, assessment_id: str, body: dict, now: datetime) -> dict:
-    """DUE → DEFERRED. Reminder terlambat-mulai berhenti; satu pengingat penundaan setelah defer_reminder_ms."""
+    """DUE → DEFERRED. Reminder terlambat berhenti, diganti satu pengingat penundaan."""
     reason = body.get("reason")
     if reason not in DEFER_REASONS:
         raise QError(400, "invalid_input", 'reason harus "tugas_operasional" atau "lainnya"')
@@ -781,7 +751,7 @@ def defer_assessment(db: Session, ctx: Ctx, assessment_id: str, body: dict, now:
 
 
 def resume_assessment(db: Session, ctx: Ctx, assessment_id: str, now: datetime) -> dict:
-    """DEFERRED → DUE. Reminder berlanjut pada kelipatan interval BERIKUTNYA; yang jatuh selama ditunda tidak ditembakkan."""
+    """DEFERRED → DUE. Reminder berlanjut di kelipatan interval berikutnya."""
     a = _own_assessment(db, ctx, assessment_id)
     if ctx.status != "ACTIVE":
         raise QError(409, "session_not_active", "Sesi tidak aktif")
@@ -797,7 +767,7 @@ def resume_assessment(db: Session, ctx: Ctx, assessment_id: str, now: datetime) 
 
 
 def ack_reminder(db: Session, ctx: Ctx, reminder_id: str, now: datetime) -> dict:
-    """Banner reminder benar-benar dirender di tablet. Bukan bukti peserta membacanya."""
+    """Banner reminder sudah tampil di tablet (bukan bukti sudah dibaca)."""
     r = db.get(Reminder, reminder_id) if isinstance(reminder_id, str) else None
     owner = db.get(Assessment, r.assessment_id) if r is not None else None
     if r is None or owner is None or owner.assignment_id != ctx.assignment.id:

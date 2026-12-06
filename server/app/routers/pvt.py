@@ -1,21 +1,17 @@
-"""API PVT (K2): path, bentuk respons, dan format error SAMA dengan branch kuesioner (DEC-27/28).
+"""API PVT, dengan `Authorization: Bearer <token perangkat PVT>`.
 
-Halaman `web/pvt` (milik branch kuesioner, tidak diubah) memanggil:
-    POST /api/pvt/session                              (publik: kode → token perangkat)
+    POST /api/pvt/session                     kode akses → token perangkat
     GET  /api/pvt/config
     GET  /api/pvt/shifts
     GET  /api/pvt/shifts/{shift_id}/subjects
     GET  /api/pvt/shifts/{shift_id}/subjects/{subject_id}
     POST /api/pvt/results
-dengan `Authorization: Bearer <token perangkat PVT>`. Token perangkat PVT hanya berlaku di
-rute ini; token tablet dan login admin tidak berlaku di sini, dan sebaliknya.
 
-Admin (wajib login; tampilan di dashboard pada K3):
-    GET  /api/admin/pvt-access          kode yang berlaku + jumlah perangkat
-    POST /api/admin/pvt-access/code     buat/ganti kode (mencabut semua perangkat)
+Admin:
+    GET  /api/admin/pvt-access                kode yang berlaku dan jumlah perangkat
+    POST /api/admin/pvt-access/code           ganti kode (mencabut semua perangkat)
 
-Tebakan kode dibatasi per IP seperti branch kuesioner: setelah 30 kegagalan per menit
-(kode salah atau token perangkat tidak berlaku), semua permintaan PVT dari IP itu ditolak 429.
+Setelah 30 kegagalan per menit dari satu IP, semua permintaan PVT dari IP itu ditolak 429.
 """
 
 from __future__ import annotations
@@ -38,8 +34,8 @@ from app.timeutil import utc_now
 router = APIRouter(prefix="/api/pvt", tags=["pvt"])
 admin_router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
-RESULT_LIMIT = 5 * 1024 * 1024  # IMPORT_LIMIT branch kuesioner (hasil PVT bisa ratusan trial)
-PATH_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # pola parameter rute branch kuesioner
+RESULT_LIMIT = 5 * 1024 * 1024  # hasil PVT bisa ratusan trial
+PATH_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def make_limiter() -> LoginRateLimiter:

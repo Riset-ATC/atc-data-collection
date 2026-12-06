@@ -1,10 +1,6 @@
-"""Endpoint internal untuk MediaMTX: autentikasi HTTP dan hook (C6; arsitektur §6, §17.6).
+"""Endpoint internal untuk MediaMTX dan Caddy: autentikasi, hook segmen, dan izin sertifikat.
 
-Hanya untuk proses di server yang sama:
-- path `/internal/...` tidak di-proxy Caddy maupun Vite (keduanya hanya `/api` dan `/live`);
-- setiap request wajib berasal dari loopback dan tidak membawa header proxy
-  (`X-Forwarded-For`/`Forwarded`), sehingga request yang lewat Caddy ditolak walau
-  Caddy sendiri berjalan di 127.0.0.1.
+Hanya menerima request loopback tanpa header proxy, jadi request yang lewat Caddy ditolak.
 """
 
 from __future__ import annotations
@@ -51,7 +47,7 @@ router = APIRouter(prefix="/internal/mediamtx", tags=["internal"], dependencies=
 
 
 class MediaMTXAuthRequest(BaseModel):
-    """Payload `authMethod: http` MediaMTX (mediamtx.org, Authentication)."""
+    """Payload `authMethod: http` dari MediaMTX."""
 
     user: str | None = None
     password: str | None = None
@@ -65,22 +61,22 @@ class MediaMTXAuthRequest(BaseModel):
 
 
 def authorize(db: Session, payload: MediaMTXAuthRequest) -> tuple[bool, str]:
-    """Aturan akses MediaMTX (§6). Kembalikan (diizinkan, alasan)."""
+    """Aturan akses MediaMTX → (diizinkan, alasan)."""
     settings = get_settings()
     from_loopback = _is_loopback(payload.ip)
     if payload.path not in settings.camera_paths:
         return False, f"path {payload.path!r} bukan kamera meja"
     if payload.action == "publish":
-        # Hanya FFmpeg lokal (runOnInit) yang boleh mengirim stream kamera.
+        # Hanya FFmpeg lokal yang boleh mengirim stream
         return (True, "publish lokal") if from_loopback else (False, "publish hanya dari localhost")
     if payload.action == "read":
         if payload.protocol == "webrtc":
-            # Live view admin lewat WHEP: wajib token berumur pendek dari /api/admin/live-token.
+            # Live view admin wajib token dari /api/admin/live-token
             if live_token_valid(db, settings, payload.token):
                 return True, "token live view sah"
             return False, "token live view tidak sah atau kedaluwarsa"
         if payload.protocol == "rtsp" and from_loopback:
-            # Alat pemeriksa lokal (mis. ffprobe) di server.
+            # Alat lokal di server, mis. ffprobe
             return True, "baca RTSP lokal"
         return False, f"read lewat {payload.protocol} tidak diizinkan"
     return False, f"aksi {payload.action!r} tidak diizinkan"
@@ -137,10 +133,8 @@ def hook_segment_complete(
     return _run(hooks.handle_segment_complete, db, get_settings(), path, segment, duration)
 
 
-# ---- Izin sertifikat on-demand Caddy (C9) --------------------------------------
-# Caddy menerbitkan sertifikat `tls internal` untuk IP/nama apa pun yang dipakai mengakses server
-# (IP nuc-riset berbeda di tiap WiFi). Sebelum menerbitkan, Caddy bertanya ke sini (loopback).
-# CA-nya lokal (bukan CA publik), jadi cukup dipastikan nama itu IP atau hostname yang wajar.
+# ---- Izin sertifikat on-demand Caddy ------------------------------------------
+# IP server berubah tiap jaringan; Caddy bertanya ke sini sebelum menerbitkan sertifikat lokal.
 
 caddy_router = APIRouter(prefix="/internal/caddy", tags=["internal"], dependencies=[Depends(require_local)])
 

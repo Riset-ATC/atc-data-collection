@@ -1,9 +1,8 @@
-"""Kuesioner KSS/SP-7 (K1).
+"""Kuesioner KSS/SP-7.
 
-Bagian A memindahkan skenario `tests/scheduler.test.js` dan `tests/assessment.test.js` branch
-`test-questionnaire` (nomor [3]..[10] sama dengan aslinya) — perilaku sisi tablet harus SAMA.
-Bagian B menguji sambungan ke sisi admin (sesi = sesi shift, tablet per meja).
-Bagian C menguji kontrak HTTP halaman tablet (path, format error, file statis).
+A. Scheduler dan alur assessment di tablet.
+B. Sesi kuesioner = sesi shift, tablet per meja.
+C. Kontrak HTTP halaman tablet: path, format error, dan file statis.
 """
 
 from __future__ import annotations
@@ -41,8 +40,7 @@ class Clock:
 
 @pytest.fixture(autouse=True)
 def kss_on(monkeypatch):
-    """Test protokol lama memakai KSS + SP-7. Sejak 30/11 KSS diarsipkan (bawaan mati), jadi dinyalakan di sini;
-    perilaku tanpa KSS diuji terpisah dengan `kss_off`."""
+    """Tes ini memakai KSS + SP-7; perilaku tanpa KSS diuji dengan `kss_off`."""
     monkeypatch.setenv("ATC_QUESTIONNAIRE_KSS", "true")
     get_settings.cache_clear()
     yield
@@ -61,17 +59,13 @@ def kss_off(monkeypatch):
 def shift(admin_client) -> dict:
     a = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
     b = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
-    r = admin_client.post("/api/admin/shifts", json={"label": "Shift K1", "assignments": {"meja1": a, "meja2": b}})
+    r = admin_client.post("/api/admin/shifts", json={"label": "Shift Uji", "assignments": {"meja1": a, "meja2": b}})
     assert r.status_code == 201, r.text
     return {"shift_id": r.json()["shift_id"], "A": a, "B": b}
 
 
 def begin(shift_id: str, start: datetime, session_minutes: int = 60) -> None:
-    """Simulasikan lifecycle C7: shift merekam, sesi 1 mulai pada `start` (segmen pertama).
-
-    `session_minutes` = batas akhir terjadwal sesi = auto-stop shift (sesi fleksibel 24/11: tidak ada
-    akhir sesi terjadwal selain batas shift; tes ini memakai batas pendek supaya cepat).
-    """
+    """Shift merekam dan sesi 1 mulai pada `start`; `session_minutes` = auto-stop shift."""
     with Session(get_engine()) as db:
         s = db.get(Shift, shift_id)
         s.status = ShiftStatus.RECORDING.value
@@ -183,7 +177,7 @@ def started(shift):
 
 
 # =====================================================================================
-# A. Perilaku dari branch kuesioner (harus sama)
+# A. Scheduler dan assessment
 # =====================================================================================
 
 
@@ -512,7 +506,7 @@ def test_10_refresh_restores_in_progress(started):
 
 
 def test_session_1_ends_at_minute_60_and_no_slot_at_or_after_end(started):
-    """Slot yang jatuh tepat di batas akhir terjadwal (auto-stop shift) tidak ditawarkan (DEC-23)."""
+    """Slot yang jatuh tepat di auto-stop shift tidak ditawarkan."""
     clock, A = started["clock"], started["a1"]
     complete_current(clock, A, fill=0 * SEC)  # anchor = T0 (submit seketika)
     assert anchor(A) == T0
@@ -525,7 +519,7 @@ def test_session_1_ends_at_minute_60_and_no_slot_at_or_after_end(started):
 
 
 def test_session_2_new_occupant_gets_baseline(started):
-    """Ganti sesi (24/11) sebelum menit 60: sesi baru langsung mendapat baseline baru di tiap meja."""
+    """Ganti sesi: sesi baru langsung mendapat baseline baru di tiap meja."""
     clock, A = started["clock"], started["a1"]
     sid = started["shift_id"]
     complete_current(clock, A)
@@ -660,7 +654,7 @@ def test_tablet_requires_valid_token(client, admin):
     for headers in ({}, {"Authorization": "Bearer salah-token-yang-cukup-panjang"}):
         r = client.get("/api/participant/me/status", headers=headers)
         assert r.status_code == 401
-        assert r.json()["error"]["code"] == "unauthorized"  # format error branch kuesioner
+        assert r.json()["error"]["code"] == "unauthorized"
 
 
 def test_tablet_link_admin_only_and_reissue_revokes_old(admin_client):
@@ -692,7 +686,7 @@ def test_tablet_flow_over_http(tablet, admin_client, shift):
     st = tablet.get("/api/participant/me/status").json()
     assert "idle" not in st
     assert st["participant"]["subject_id"] == shift["A"] and st["participant"]["slot_code"] == "Meja 1"
-    assert st["session"]["status"] == "ACTIVE" and st["session"]["label"] == "Shift K1 - Sesi 1"
+    assert st["session"]["status"] == "ACTIVE" and st["session"]["label"] == "Shift Uji - Sesi 1"
     assert st["session"]["defer_reminder_ms"] == 300_000
     assessment_id = st["current"]["assessment_id"]
     assert st["current"]["kind"] == "BASELINE" and st["current"]["status"] == "DUE"
@@ -761,7 +755,7 @@ def test_admin_tablets_list(admin_client, tablet, shift):
     assert rows_["meja2"]["has_link"] is False and rows_["meja2"]["online"] is False
 
 
-# ---- KSS diarsipkan (30/11): hanya SP-7 ------------------------------------------------------
+# ---- Tanpa KSS: hanya SP-7 ----------------------------------------------------------------
 
 
 def test_kss_archived_only_sp7_is_accepted(shift, kss_off):

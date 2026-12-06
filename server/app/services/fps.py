@@ -1,12 +1,7 @@
-"""FPS nyata per kamera (redesign 4/12).
+"""FPS nyata per kamera.
 
-MediaMTX v1.21.3 tidak punya penghitung frame di Control API. Layanan ini membaca stream RTSP
-lokal dengan ffprobe selama beberapa detik, hanya mencatat timestamp paket video (tanpa decode),
-lalu menghitung fps = (jumlah paket - 1) / rentang waktu. Kamera diukur bergiliran, sehingga paling
-banyak satu ffprobe berjalan pada satu waktu. Izin baca RTSP dari loopback sudah diberikan oleh
-`routers/internal.py` (alat pemeriksa lokal).
-
-Hasil disimpan di cache memori; `/api/admin/stations` dan sampler metrik membacanya.
+ffprobe membaca RTSP lokal beberapa detik tanpa decode, lalu fps = (paket - 1) / rentang waktu.
+Kamera diukur bergiliran; hasilnya disimpan di memori.
 """
 
 from __future__ import annotations

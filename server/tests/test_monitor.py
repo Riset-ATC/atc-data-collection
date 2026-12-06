@@ -1,4 +1,4 @@
-"""Data untuk dashboard Monitor (C8): event terbaru, statistik meja, konfigurasi UI."""
+"""Data dashboard: event terbaru, statistik meja, dan konfigurasi UI."""
 
 from __future__ import annotations
 

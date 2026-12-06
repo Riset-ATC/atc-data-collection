@@ -1,15 +1,6 @@
-"""Tabel kuesioner KSS/SP-7 (K1) — dipindah dari branch `test-questionnaire` (Node) ke FastAPI.
+"""Tabel kuesioner: protokol per shift, status peserta, assessment, reminder, dan tautan tablet.
 
-Aturan (arsitektur §18, keputusan 19/11):
-- Perilaku sisi tablet SAMA PERSIS dengan branch kuesioner; struktur tabel mengikuti
-  `migrations/001..005*.sql` di branch itu.
-- Yang disesuaikan hanya sambungan ke sisi admin:
-  * "peserta sesi" (`session_participants`) = baris `shift_assignments` (shift, sesi, meja, subjek);
-  * "sesi" kuesioner = satu sesi shift (seq 1/2); mulai/berakhirnya mengikuti penugasan
-    (segmen pertama, masa pergantian, stop) — bukan tombol terpisah;
-  * tautan tablet terikat ke **meja** (`stations`), bukan ke kode TABLET-N;
-  * audit ditulis ke `session_events` (bukan tabel `audit_events` sendiri).
-Semua waktu UTC (UTCDateTime). Skor tidak punya nilai bawaan.
+Peserta sesi = satu baris `shift_assignments`. Tautan tablet terikat ke meja. Semua waktu UTC.
 """
 
 from __future__ import annotations
@@ -76,7 +67,7 @@ class Assessment(Base):
         CheckConstraint("kss_score IS NULL OR kss_score BETWEEN 1 AND 9", name="ck_assessments_kss"),
         CheckConstraint("sp7_score IS NULL OR sp7_score BETWEEN 1 AND 7", name="ck_assessments_sp7"),
         UniqueConstraint("assignment_id", "kind", "slot_index", name="uq_assessments_slot"),
-        # Maksimal satu assessment aktif per peserta (sama dengan branch kuesioner).
+        # Maksimal satu assessment aktif per peserta
         Index(
             "uq_assessments_one_active",
             "assignment_id",

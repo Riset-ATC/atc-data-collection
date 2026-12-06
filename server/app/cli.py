@@ -63,7 +63,7 @@ def cmd_set_admin_password(args: argparse.Namespace) -> int:
 
 
 def cmd_recording_status(args: argparse.Namespace) -> int:
-    """Pengaman update/restart: jangan sentuh layanan saat shift merekam (C9)."""
+    """Pengaman update/restart: jangan sentuh layanan saat shift merekam."""
     status = schema_status()
     if status["status"] == "error":
         print(f"Database tidak bisa dibuka: {status.get('detail')}", file=sys.stderr)
@@ -92,10 +92,9 @@ RESET_KEEP_TABLES = frozenset({"admin_account", "stations", "alembic_version"})
 
 
 def cmd_reset_data(args: argparse.Namespace) -> int:
-    """Kosongkan semua data uji coba di database (23/11): shift, subjek, rekaman (baris), kuesioner, PVT, tautan tablet.
+    """Kosongkan semua data di database, kecuali akun admin. File video tidak disentuh.
 
-    Tabel dibaca langsung dari database (bukan dari model), jadi tabel baru dari migrasi berikutnya ikut
-    terhapus tanpa perlu mengubah kode ini. File video TIDAK disentuh di sini; itu urusan deploy/reset-data.sh.
+    Daftar tabel dibaca dari database, jadi tabel dari migrasi baru ikut terhapus.
     """
     status = schema_status()
     if status["status"] != "ok":

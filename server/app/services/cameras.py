@@ -1,19 +1,9 @@
-"""Pilih kamera per meja dari dashboard (C9; kamera atas 28/11).
+"""Pilihan kamera per meja dari dashboard.
 
-Tiap meja punya dua pilihan: kamera wajah (path `meja1`) dan kamera atas (path `meja1_atas`).
-
-Kamera tercolok di SERVER, sedangkan dashboard dibuka dari laptop lain, jadi daftar kamera dibaca
-server (bukan `navigator.mediaDevices` di browser seperti multimodal):
-- perangkat = symlink stabil di `/dev/v4l/by-path` (berdasarkan port USB fisik) yang berakhiran
-  `-video-index0` (node capture; index lain biasanya metadata);
-- nama dari `/sys/class/video4linux/videoN/name`.
-
-Pilihan disimpan di `<ATC_DATA_DIR>/camera-devices.env` (ditulis user layanan `atc`) dan dibaca
-`deploy/atc-camera.sh`, mengalahkan `/etc/atc/cameras.env`. Format/resolusi/FPS/bitrate tidak
-dipilih dari dashboard (keputusan 21/11): tetap di `/etc/atc/cameras.env`.
-
-Setelah disimpan, FFmpeg meja itu dihentikan; MediaMTX menyalakannya ulang (`runOnInitRestart`)
-dengan perangkat baru. Perubahan ditolak selama shift merekam/menghentikan.
+Daftar kamera dibaca dari `/dev/v4l/by-path` (node `-video-index0`) dan namanya dari sysfs.
+Pilihan disimpan di `<ATC_DATA_DIR>/camera-devices.env`, dibaca `deploy/atc-camera.sh`.
+Setelah disimpan, FFmpeg meja itu dihentikan dan MediaMTX menyalakannya ulang dengan perangkat baru.
+Perubahan ditolak selama shift merekam.
 """
 
 from __future__ import annotations

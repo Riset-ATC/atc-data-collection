@@ -1,7 +1,7 @@
 """Lapisan autentikasi FastAPI: cookie sesi, dependency `require_admin`, rate limit login.
 
 Cookie:
-- nama cookie `atc_<role>` (saat ini hanya `atc_admin`; tablet tidak login, arsitektur §9);
+- nama cookie `atc_<role>` (saat ini hanya `atc_admin`; tablet tidak login);
 - `HttpOnly` (tidak terbaca JavaScript), `SameSite=Lax` (tidak terkirim pada POST
   lintas situs), `Secure` di luar mode development (produksi lewat HTTPS Caddy);
 - token tanpa state di server: logout menghapus cookie di browser. Untuk mencabut
@@ -88,10 +88,8 @@ _UNAUTHORIZED = HTTPException(
 def require_admin(request: Request) -> AdminAccount:
     """Dependency untuk semua endpoint admin.
 
-    Akun dibaca dengan sesi database PENDEK yang ditutup sebelum endpoint berjalan (uji 27/11).
-    Dulu dependency ini memakai `get_db`, yang menahan satu koneksi sampai respons selesai; endpoint
-    yang membuka sesi sendiri lalu butuh koneksi KEDUA. Saat ±15 request dashboard datang bersamaan,
-    semua memegang koneksi pertama dan menunggu koneksi kedua: pool (5+10) habis dan API macet.
+    Sesi database ditutup sebelum endpoint berjalan. Bila koneksi ditahan sampai respons selesai,
+    request dashboard yang bersamaan menghabiskan pool koneksi dan API macet.
     """
     settings = get_settings()
     ensure_auth_configured(settings)
@@ -165,7 +163,7 @@ def client_key(request: Request) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Token live view (WHEP) — C6, arsitektur §6
+# Token live view (WHEP)
 # ---------------------------------------------------------------------------
 
 LIVE_ROLE = "live"

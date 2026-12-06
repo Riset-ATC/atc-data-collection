@@ -1,7 +1,7 @@
-"""Kamera per meja (C9): daftar kamera yang terdeteksi server dan pilihan per meja.
+"""Kamera per meja.
 
-    GET /api/admin/cameras                 perangkat terdeteksi + pilihan per meja + kunci shift
-    PUT /api/admin/cameras/{station}       {"device": "/dev/v4l/by-path/...-video-index0" | null}
+    GET /api/admin/cameras             perangkat terdeteksi, pilihan per meja, dan status kunci shift
+    PUT /api/admin/cameras/{station}   {"device": "/dev/v4l/by-path/...-video-index0" | null}
 """
 
 from __future__ import annotations

@@ -1,11 +1,7 @@
-"""Klien async Control API MediaMTX v1.21.3 (C6; arsitektur §5, §6).
+"""Klien async Control API MediaMTX (127.0.0.1:9997).
 
-- Async (`httpx2`), sehingga panggilan ke MediaMTX tidak memblokir event loop FastAPI
-  (kebalikan masalah P9 PLTU).
-- Control API hanya terikat ke `127.0.0.1:9997` (konfigurasi MediaMTX).
-- Satu klien HTTP dibuat per pemanggilan. Biayanya kecil (loopback, beberapa panggilan
-  per detik) dan menghindari pool koneksi yang terikat ke event loop tertentu.
-- Semua kegagalan diubah menjadi `MediaMTXError` dengan pesan yang bisa ditampilkan.
+Klien HTTP dibuat per panggilan agar tidak terikat ke event loop tertentu.
+Semua kegagalan diubah menjadi `MediaMTXError`.
 """
 
 from __future__ import annotations
@@ -81,28 +77,21 @@ class MediaMTXClient:
         return response.json()
 
     async def get_path_config(self, name: str) -> dict[str, Any]:
-        """Konfigurasi path yang sedang berlaku (mis. `record`, `recordPath`).
-
-        PATCH tidak ditulis ke file konfigurasi (spike C2): setelah MediaMTX restart,
-        `record` kembali `false`. Nilai ini dipakai untuk mendeteksi hal itu.
-        """
+        """Konfigurasi path yang berlaku. Setelah MediaMTX restart, `record` kembali `false`."""
         response = await self._request("GET", f"/v3/config/paths/get/{quote(name, safe='')}")
         if response.status_code != 200:
             raise MediaMTXError(f"Gagal membaca konfigurasi path {name}: {self._error_detail(response)}")
         return response.json()
 
     async def patch_path_config(self, name: str, changes: dict[str, Any]) -> None:
-        """Ubah konfigurasi path yang sedang berjalan (mis. record/recordPath; dipakai C7).
-
-        Hasil spike C2: PATCH hanya me-reload konfigurasi; path dan FFmpeg tidak restart.
-        """
+        """Ubah konfigurasi path tanpa me-restart path atau FFmpeg."""
         response = await self._request("PATCH", f"/v3/config/paths/patch/{quote(name, safe='')}", json=changes)
         if response.status_code != 200:
             raise MediaMTXError(f"Gagal mengubah konfigurasi path {name}: {self._error_detail(response)}")
 
 
 def summarize_path(item: dict[str, Any] | None) -> dict[str, Any]:
-    """Ringkas objek Path MediaMTX untuk panel status admin (arsitektur §5, §16)."""
+    """Ringkas objek Path MediaMTX untuk panel status admin."""
     if item is None:
         return {"known": False, "available": False}
     tracks = []

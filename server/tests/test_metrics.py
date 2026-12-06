@@ -1,4 +1,4 @@
-"""FPS nyata, riwayat metrik, dan konfigurasi kamera untuk dashboard (redesign 4/12)."""
+"""FPS nyata, riwayat metrik, dan target kamera untuk dashboard."""
 
 from __future__ import annotations
 

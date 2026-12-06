@@ -1,4 +1,4 @@
-"""Kamera per meja dari dashboard (C9).
+"""Kamera per meja dari dashboard.
 
 Folder `/dev/v4l/by-path` dan `/sys/class/video4linux` ditiru di folder sementara, sehingga tes
 berjalan di Windows maupun Linux tanpa kamera sungguhan.
@@ -71,7 +71,7 @@ def test_assign_via_api_writes_file_and_validates(admin_client, fake_v4l):
     assert r.status_code == 200
     body = r.json()
     assert body["supported"] is True and len(body["devices"]) == 2 and body["locked_by_shift"] is None
-    # Satu baris per kamera (28/11): wajah + atas per meja.
+    # Satu baris per kamera: wajah + atas per meja
     assert [s["station"] for s in body["stations"]] == ["meja1", "meja1_atas", "meja2", "meja2_atas"]
     assert [s["label"] for s in body["stations"]][:2] == ["Meja 1 · Wajah", "Meja 1 · Atas"]
     assert [s["device"] for s in body["stations"]] == [None] * 4

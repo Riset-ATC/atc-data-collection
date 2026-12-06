@@ -1,4 +1,4 @@
-"""`python -m app.cli reset-data`: mengosongkan data uji coba sebelum pengambilan data sungguhan (23/11)."""
+"""`python -m app.cli reset-data`: mengosongkan data uji coba."""
 
 from __future__ import annotations
 

@@ -1,16 +1,6 @@
-"""Primitif keamanan generik: hash sandi dan token sesi login (C4).
+"""Hash sandi (Argon2id) dan token sesi login bertanda tangan (itsdangerous).
 
-Modul ini sengaja tidak bergantung pada FastAPI maupun tabel tertentu. Saat ini hanya
-dipakai login admin. Tablet dan perangkat PVT tidak login: mereka memakai tautan/kode
-bertoken acak yang hanya disimpan hash-nya (arsitektur §9, §18.3; dibuat di K1–K2).
-
-Keputusan:
-- **Argon2id** (`argon2-cffi`, parameter default pustaka) untuk hash sandi,
-  sesuai arsitektur §8 ("Argon2/bcrypt"). Sandi tidak pernah disimpan plaintext.
-- **Token sesi bertanda tangan** (`itsdangerous`, HMAC-SHA256 + timestamp, tanpa
-  state di server).
-  Token berisi `role`, `subject`, dan *fingerprint* kredensial. Mengganti sandi
-  mengubah fingerprint sehingga semua sesi login lama otomatis tidak berlaku.
+Token memuat fingerprint kredensial, jadi mengganti sandi membatalkan semua sesi lama.
 """
 
 from __future__ import annotations

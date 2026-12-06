@@ -1,4 +1,4 @@
-"""Subjek & shift di dashboard admin (C5; arsitektur §17.6). Semua route wajib login."""
+"""Subjek dan shift di dashboard admin. Semua route wajib login."""
 
 from __future__ import annotations
 
@@ -23,9 +23,7 @@ from app.services.shifts import ShiftError
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
-# Endpoint event generik untuk modul lain (arsitektur §13, §18). Untuk sementara
-# wajib login admin; otorisasi khusus modul (mis. token audio) ditambahkan oleh
-# modul pemakainya.
+# Event dari modul lain (mis. audio)
 events_router = APIRouter(prefix="/api/shifts", tags=["events"], dependencies=[Depends(require_admin)])
 
 
@@ -60,14 +58,13 @@ def create_subject(payload: SubjectCreate, db: Session = Depends(get_db)):
 class ShiftCreate(BaseModel):
     label: str = Field(min_length=1, max_length=SHIFT_LABEL_MAX)
     note: str | None = Field(default=None, max_length=SHIFT_NOTE_MAX)
-    # {nama meja: subject_id} untuk sesi 1; sesi berikutnya dibuat saat Ganti sesi (operator bertukar meja).
+    # {nama meja: subject_id} untuk sesi 1
     assignments: dict[str, str]
-    # Durasi sesi acuan (tanda di Monitor). Hanya boleh berbeda dari ATC_SESSION_MIN di mode uji.
+    # Selain ATC_SESSION_MIN hanya di mode uji
     session_duration_min: int | None = Field(default=None, gt=0)
-    # Batas pengaman shift (menit). Hanya boleh berbeda dari ATC_SHIFT_MAX_HOURS × 60 di mode uji.
+    # Selain ATC_SHIFT_MAX_HOURS × 60 hanya di mode uji
     max_duration_min: int | None = Field(default=None, gt=0)
-    # K1: interval kuesioner uji, mis. {"period_seconds": 20, "reminder_interval_seconds": 5,
-    # "close_grace_seconds": 10}. Hanya di mode uji; tanpa ini dipakai protokol 15/2/5/5 menit.
+    # Mode uji, mis. {"period_seconds": 20, "reminder_interval_seconds": 5, "close_grace_seconds": 10}
     questionnaire_intervals: dict | None = None
 
 
@@ -118,7 +115,7 @@ def cancel_shift(shift_id: str, db: Session = Depends(get_db)):
         raise _http_error(exc) from exc
 
 
-# ---- Lifecycle rekaman (C7) ---------------------------------------------------------
+# ---- Lifecycle rekaman ------------------------------------------------------------
 
 
 def _lifecycle(request: Request) -> Lifecycle:
@@ -132,7 +129,7 @@ def _reload(shift_id: str) -> ShiftOut:
 
 @router.post("/shifts/{shift_id}/start", response_model=ShiftOut)
 async def start_shift(shift_id: str, lifecycle: Lifecycle = Depends(_lifecycle)):
-    """Start shift: kedua meja mulai merekam. Sesi 1 dan auto-stop dipasang saat segmen pertama tiba."""
+    """Mulai merekam; sesi 1 dan auto-stop dipasang saat segmen pertama tiba."""
     try:
         await lifecycle.start(shift_id)
     except ShiftError as exc:
@@ -142,7 +139,7 @@ async def start_shift(shift_id: str, lifecycle: Lifecycle = Depends(_lifecycle))
 
 @router.post("/shifts/{shift_id}/stop", response_model=ShiftOut)
 async def stop_shift(shift_id: str, lifecycle: Lifecycle = Depends(_lifecycle)):
-    """Stop manual (idempoten). Finalisasi & manifest diselesaikan loop server setelah segmen akhir tiba."""
+    """Stop manual; finalisasi diselesaikan loop server setelah segmen terakhir tiba."""
     try:
         await lifecycle.stop(shift_id, StopReason.MANUAL)
     except ShiftError as exc:
@@ -151,16 +148,13 @@ async def stop_shift(shift_id: str, lifecycle: Lifecycle = Depends(_lifecycle)):
 
 
 class NextSession(BaseModel):
-    # Sesi yang sedang dilihat peneliti saat menekan tombol (pengaman klik ganda).
+    # Sesi yang dilihat peneliti saat menekan tombol (pengaman klik ganda)
     expected_seq: int = Field(ge=1)
 
 
 @router.post("/shifts/{shift_id}/next-session", response_model=ShiftOut)
 async def next_session(shift_id: str, payload: NextSession, lifecycle: Lifecycle = Depends(_lifecycle)):
-    """Ganti sesi: kedua operator bertukar meja, sesi berikutnya dimulai sekarang (rekaman jalan terus).
-
-    Idempoten terhadap klik ganda: bila sesi sudah berganti ke `expected_seq + 1`, tidak ada perubahan.
-    """
+    """Kedua ATC bertukar meja dan sesi berikutnya dimulai; rekaman jalan terus."""
     try:
         await lifecycle.change_session(shift_id, payload.expected_seq)
     except ShiftError as exc:
@@ -179,7 +173,7 @@ def list_segments(shift_id: str, db: Session = Depends(get_db)):
 
 @router.get("/shifts/{shift_id}/manifest")
 def shift_manifest(shift_id: str, db: Session = Depends(get_db)):
-    """Manifest JSON (sama dengan manifest.json di folder rekaman setelah finalisasi)."""
+    """Sama dengan manifest.json di folder rekaman."""
     try:
         manifest = build_manifest(db, shift_id)
     except ShiftError as exc:
@@ -189,14 +183,14 @@ def shift_manifest(shift_id: str, db: Session = Depends(get_db)):
     )
 
 
-# ---- Event modul lain -----------------------------------------------------------
+# ---- Event modul lain ------------------------------------------------------------
 
 
 class ExternalEventCreate(BaseModel):
     type: str = Field(pattern=r"^[a-z][a-z0-9_]{1,63}$")
     station: str | None = None
     payload: dict | None = None
-    # Jam perangkat pengirim (informasi tambahan); acuan waktu tetap server_ts.
+    # Hanya informasi; acuan waktu tetap server_ts
     client_ts: AwareDatetime | None = None
 
 

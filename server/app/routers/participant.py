@@ -1,14 +1,11 @@
-"""API halaman tablet (K1): path, bentuk respons, dan format error SAMA dengan branch kuesioner.
+"""API tablet peserta, dengan `Authorization: Bearer <token tablet>`.
 
-Halaman `web/participant` (milik branch kuesioner, tidak diubah) memanggil:
     GET  /api/participant/me/status
     POST /api/participant/assessments/{id}/start | submit | defer | resume
     POST /api/participant/reminders/{id}/ack
-dengan `Authorization: Bearer <token tablet>`. Identitas peserta TIDAK pernah dikirim dari
-tablet: server mencari penghuni meja pada setiap request.
 
-Error: `{"error": {"code", "message", "detail"}}` (bukan `{"detail"}` FastAPI), karena
-halaman tablet membaca `json.error.message` dan status 401 untuk "tautan tidak berlaku".
+Tablet tidak mengirim identitas; server mencari penghuni meja di setiap request.
+Error dikirim sebagai `{"error": {"code", "message", "detail"}}`.
 """
 
 from __future__ import annotations
@@ -28,7 +25,7 @@ from app.timeutil import utc_now
 
 router = APIRouter(prefix="/api/participant", tags=["tablet"])
 
-JSON_LIMIT = 64 * 1024  # sama dengan branch kuesioner
+JSON_LIMIT = 64 * 1024
 
 
 def error_response(exc: QError) -> JSONResponse:

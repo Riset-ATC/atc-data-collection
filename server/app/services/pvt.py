@@ -1,23 +1,9 @@
-"""PVT-B (K2) — port `src/services/pvtWeb.js` branch `test-questionnaire` (DEC-27..30) ke FastAPI.
+"""PVT-B di halaman `/pvt/`: kode akses perangkat, daftar shift dan ATC, serta penyimpanan hasil.
 
-PVT adalah sistem tersendiri di server yang sama: halaman `/pvt/`, rute `/api/pvt/*`, token
-perangkat sendiri (dari kode akses 6 karakter). PVT TIDAK ikut start shift dan tidak
-memengaruhi rekaman; ia hanya MEMBACA shift dan subjek.
-
-Dipindah apa adanya (lihat docs/arsitektur_kuesioner.md §6):
-- protokol PVT-B (Basner, Mollicone & Dinges 2011), klasifikasi ulang trial dan ringkasan di server;
-- kode akses: perangkat bebas, banyak perangkat bersamaan; ganti kode mencabut semua perangkat;
-- PRE hanya selama shift belum dimulai (dengan toleransi bila tes sudah berjalan saat shift dimulai),
-  POST hanya setelah shift diakhiri; satu COMPLETED per shift + subjek + fase; idempoten per `pvt_run_id`.
-
-Yang disesuaikan (sisi admin, keputusan 21/11):
-- status shift video → status PVT: prepared = PLANNED; recording/stopping = ACTIVE;
-  finalized/error = CLOSED (error = shift sudah berjalan tetapi finalisasi rekaman bermasalah, jadi
-  POST tetap boleh); cancelled TIDAK ditampilkan (shift tidak pernah berjalan).
-- ATC terdaftar = subjek pada penugasan shift itu (bukan "isi tablet saat ini"), karena tablet
-  terikat meja dan beberapa shift `prepared` boleh ada sekaligus.
-- waktu mulai shift = `start_requested_at` (saat status meninggalkan prepared); tidak ada jadwal.
-- impor file `pvt-result.v1` (DEC-21) tidak dipindah.
+PVT hanya membaca shift dan subjek; tidak memengaruhi rekaman.
+- PRE dikerjakan sebelum shift dimulai, POST setelah shift diakhiri; masing-masing sekali per ATC.
+- Klasifikasi trial dan ringkasan dihitung ulang di server.
+- Ganti kode akses mencabut semua perangkat yang masuk dengan kode lama.
 """
 
 from __future__ import annotations
@@ -34,10 +20,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import EventSource, Shift, ShiftAssignment, ShiftStatus, Station, Subject
+from app.models import EventSource, Shift, ShiftAssignment, ShiftStatus, Station, Subject, new_random_id
 from app.models_pvt import PvtAccessCode, PvtDeviceToken, PvtResult, PvtTrial
 from app.services.events import record_event
-from app.services.questionnaire import ISO_UTC, ONLINE_WINDOW, QError, iso, new_id, sha256
+from app.services.questionnaire import ISO_UTC, ONLINE_WINDOW, QError, iso, sha256
 
 RUN_ID = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 OUTCOMES = ("VALID", "LAPSE", "FALSE_START", "TIMEOUT")
@@ -45,11 +31,11 @@ MAX_TRIALS = 1000
 DURATION_TOLERANCE_S = 5
 MAX_CLOSED_SHIFTS = 20
 
-# Tanpa huruf yang mudah tertukar (I, L, O, U); masukan dinormalkan (O→0, I/L→1).
+# Tanpa I, L, O, U; masukan dinormalkan (O→0, I/L→1)
 CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 CODE_LENGTH = 6
 
-# Status shift video → tiga status yang dikenal halaman PVT. `cancelled` sengaja tidak ada.
+# Status shift → status PVT; shift `cancelled` tidak ditampilkan
 PVT_STATUS = {
     ShiftStatus.PREPARED.value: "PLANNED",
     ShiftStatus.RECORDING.value: "ACTIVE",
@@ -61,14 +47,12 @@ SHIFT_STATUS_TEXT = {"PLANNED": "belum dimulai", "ACTIVE": "sedang berjalan", "C
 
 
 # ---------------------------------------------------------------------------
-# Protokol PVT-B (DEC-29)
+# Protokol PVT-B
 # ---------------------------------------------------------------------------
 
 
 def protocol(settings: Settings) -> dict:
-    """Basner, Mollicone & Dinges (2011): 3 menit; ISI acak 1–4 dtk TERMASUK 1 dtk umpan balik RT;
-    valid bila RT ≥ 100 ms; lapse bila RT ≥ 355 ms; tidak merespons 30 dtk = lapse dengan RT 30 dtk.
-    Durasi lain hanya di MODE UJI (protokol diberi label -TEST)."""
+    """Basner, Mollicone & Dinges (2011): 3 menit, ISI 1–4 dtk, valid ≥ 100 ms, lapse ≥ 355 ms, timeout 30 dtk."""
     test_duration = settings.pvt_test_duration_s if settings.test_mode else None
     return {
         "name": "pvt-b-web-TEST" if test_duration else "pvt-b-web",
@@ -87,7 +71,7 @@ def protocol(settings: Settings) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Kode akses & token perangkat (DEC-28)
+# Kode akses dan token perangkat
 # ---------------------------------------------------------------------------
 
 
@@ -109,7 +93,7 @@ def _active_code(db: Session, now: datetime) -> PvtAccessCode | None:
 
 
 def access_status(db: Session, now: datetime) -> dict:
-    """Untuk dashboard admin: kode yang berlaku dan jumlah perangkat yang masuk dengannya."""
+    """Kode yang berlaku dan perangkat yang masuk dengannya."""
     code = _active_code(db, now)
     devices = []
     if code is not None:
@@ -132,12 +116,12 @@ def access_status(db: Session, now: datetime) -> dict:
 
 
 def rotate_access_code(db: Session, settings: Settings, now: datetime) -> dict:
-    """Buat kode baru. Kode lama dan SEMUA perangkat yang masuk dengannya dicabut."""
+    """Buat kode baru; kode lama dan semua perangkatnya dicabut."""
     db.execute(update(PvtAccessCode).where(PvtAccessCode.revoked_at.is_(None)).values(revoked_at=now))
     revoked = db.execute(
         update(PvtDeviceToken).where(PvtDeviceToken.revoked_at.is_(None)).values(revoked_at=now)
     ).rowcount
-    code_id = new_id("PC", 8)
+    code_id = new_random_id("PC", 8)
     expires = now + timedelta(hours=settings.tablet_link_ttl_hours)
     db.add(PvtAccessCode(code_id=code_id, code=_new_access_code(), created_at=now, expires_at=expires))
     record_event(db, type="pvt_access_code_rotated", source=EventSource.ADMIN,
@@ -147,7 +131,7 @@ def rotate_access_code(db: Session, settings: Settings, now: datetime) -> dict:
 
 
 def open_device_session(db: Session, code_input: object, now: datetime) -> dict:
-    """Perangkat memasukkan kode → token perangkat sendiri (berlaku sampai kode diganti/kedaluwarsa)."""
+    """Kode → token perangkat, berlaku sampai kode diganti atau kedaluwarsa."""
     code = _active_code(db, now)
     if code is None or not hmac.compare_digest(normalize_code(code_input), code.code):
         raise QError(401, "invalid_code",
@@ -161,7 +145,7 @@ def open_device_session(db: Session, code_input: object, now: datetime) -> dict:
 
 
 def resolve_device_token(db: Session, token: object, now: datetime) -> bool:
-    """True bila token perangkat PVT berlaku (sekaligus heartbeat perangkat)."""
+    """Cek token perangkat, sekaligus heartbeat."""
     if not isinstance(token, str) or not 20 <= len(token) <= 100:
         return False
     row = db.get(PvtDeviceToken, sha256(token))
@@ -176,7 +160,7 @@ def resolve_device_token(db: Session, token: object, now: datetime) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Shift dan ATC terdaftar (DEC-30)
+# Shift dan ATC terdaftar
 # ---------------------------------------------------------------------------
 
 
@@ -189,7 +173,6 @@ def shift_view(shift: Shift) -> dict:
         "shift_id": shift.shift_id,
         "label": shift.label,
         "status": PVT_STATUS[shift.status],
-        "scheduled_start_at_utc": None,  # shift video tidak punya jadwal; dimulai dari dashboard
         "started_at_utc": iso(shift.start_requested_at),
         "ended_at_utc": iso(_ended_at(shift)),
         "test_mode": bool(shift.test_mode),
@@ -197,7 +180,7 @@ def shift_view(shift: Shift) -> dict:
 
 
 def list_shifts(db: Session) -> list[dict]:
-    """Halaman awal PVT: shift berjalan, lalu yang belum dimulai (terlama dibuat dulu), lalu yang selesai (terbaru)."""
+    """Urutan: berjalan, belum dimulai (terlama dulu), lalu selesai (terbaru dulu)."""
     open_ = list(db.scalars(
         select(Shift).where(Shift.status.in_([s for s, v in PVT_STATUS.items() if v != "CLOSED"]))
     ))
@@ -219,7 +202,7 @@ def _require_shift(db: Session, shift_id: object) -> Shift:
 
 
 def _registered_subjects(db: Session, shift: Shift) -> list[dict]:
-    """ATC terdaftar = subjek pada penugasan shift. `tablet_code` = meja sesi 1 selama shift belum dimulai."""
+    """Subjek pada penugasan shift; `tablet_code` = meja sesi 1 selama shift belum dimulai."""
     rows = db.execute(
         select(ShiftAssignment.seq, Subject.subject_id, Subject.note, Station.name)
         .join(Subject, Subject.subject_id == ShiftAssignment.subject_id)
@@ -260,7 +243,7 @@ def _require_registered(db: Session, shift: Shift, subject_id: object) -> dict:
 
 
 def _phase_info(shift: Shift, subject: dict, phase: str) -> dict:
-    """PRE hanya selama shift BELUM dimulai; POST hanya setelah shift DIAKHIRI; masing-masing sekali."""
+    """PRE sebelum shift dimulai, POST setelah shift diakhiri; masing-masing sekali."""
     status = PVT_STATUS[shift.status]
     done = subject["pre_done"] if phase == "PRE" else subject["post_done"]
     is_open = status == "PLANNED" if phase == "PRE" else status == "CLOSED"
@@ -294,7 +277,7 @@ def subject_overview(db: Session, settings: Settings, shift_id: str, subject_id:
 
 
 def _js_round(value: float) -> float:
-    """Math.round JavaScript (setengah dibulatkan ke atas), bukan pembulatan bankir Python."""
+    """Sama dengan Math.round JavaScript (bukan pembulatan bankir)."""
     return math.floor(value + 0.5)
 
 
@@ -319,7 +302,7 @@ def classify(trial: dict, proto: dict) -> str:
 
 
 def summarize(trials: list[dict], proto: dict) -> dict:
-    """Ringkasan PVT-B: TIMEOUT dihitung lapse dengan RT = timeout; 1/RT dalam 1/detik;
+    """TIMEOUT dihitung lapse dengan RT = timeout; 1/RT per detik;
     performance score = 100% × (1 − (lapses + false starts) / (stimulus valid + false starts))."""
     rts = sorted(
         proto["timeout_ms"] if t["outcome"] == "TIMEOUT" else t["rt_ms"]
@@ -442,7 +425,7 @@ def _existing_run(db: Session, run_id: str, payload_hash: str) -> dict | None:
     if existing is None:
         return None
     if existing.payload_sha256 == payload_hash:
-        return {"outcome": "duplicate", "result": public_result(existing)}  # kirim ulang identik (retry jaringan)
+        return {"outcome": "duplicate", "result": public_result(existing)}  # retry identik
     raise QError(409, "pvt_run_id_conflict", "pvt_run_id sudah dipakai dengan isi berbeda")
 
 
@@ -459,8 +442,7 @@ def record_result(db: Session, settings: Settings, body: object, now: datetime) 
     target = _require_shift(db, body["shift_id"])
     _require_registered(db, target, body["subject_id"])
     status = PVT_STATUS[target.status]
-    # PRE hanya sebelum shift dimulai. Tes yang dimulai sebelum shift lalu disimpan sesaat setelah
-    # shift dimulai tetap diterima (dengan flag) agar data tidak hilang. POST hanya setelah shift diakhiri.
+    # PRE yang selesai sesaat setelah shift dimulai tetap diterima dengan flag
     grace = timedelta(seconds=proto["duration_s"] + proto["timeout_ms"] / 1000 + 120)
     pre_late = (
         body["phase"] == "PRE" and status == "ACTIVE"
@@ -484,7 +466,7 @@ def record_result(db: Session, settings: Settings, body: object, now: datetime) 
     flags: list[str] = []
     if pre_late:
         flags.append("pre_after_shift_start")
-    # Tes berhenti pada durasi; stimulus terakhir boleh menunggu respons sampai timeout (30 dtk).
+    # Stimulus terakhir boleh menunggu sampai timeout setelah durasi habis
     if body["status"] == "COMPLETED" and (
         duration_s < proto["duration_s"] - DURATION_TOLERANCE_S
         or duration_s > proto["duration_s"] + proto["timeout_ms"] / 1000 + DURATION_TOLERANCE_S
@@ -494,7 +476,7 @@ def record_result(db: Session, settings: Settings, body: object, now: datetime) 
         flags.append("outcome_recomputed")
 
     result = PvtResult(
-        pvt_result_id=new_id("PV", 10),
+        pvt_result_id=new_random_id("PV", 10),
         pvt_run_id=body["pvt_run_id"],
         source_system=f"{proto['name']}@{proto['version']}",
         shift_id=target.shift_id,
@@ -536,7 +518,7 @@ def record_result(db: Session, settings: Settings, body: object, now: datetime) 
     try:
         db.commit()
     except IntegrityError:
-        # Dua perangkat mengirim bersamaan: periksa ulang dengan data yang sudah tersimpan.
+        # Dua perangkat mengirim bersamaan
         db.rollback()
         dup = _existing_run(db, body["pvt_run_id"], payload_hash)
         if dup is not None:

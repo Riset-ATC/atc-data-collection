@@ -1,4 +1,4 @@
-"""Login/logout akun admin bersama (C4, arsitektur §17.6)."""
+"""Login dan logout akun admin bersama."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field

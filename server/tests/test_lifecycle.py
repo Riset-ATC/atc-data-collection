@@ -1,10 +1,6 @@
-"""Lifecycle shift (kriteria review C7).
+"""Lifecycle shift: start, Ganti sesi, auto-stop, stop, finalisasi, dan pemulihan setelah restart.
 
-Start ditolak bila prasyarat gagal; kegagalan satu meja membatalkan start; sesi 1 & timer dari
-segmen pertama; Ganti sesi manual (sesi fleksibel 24/11: operator bertukar meja tanpa PATCH,
-jumlah sesi tidak dibatasi, tanpa pergantian otomatis); auto-stop pada batas shift (8 jam) dengan
-waktu efektif = jadwal; stop manual idempoten; stopping bertahan sampai segmen akhir & manifest;
-restart FastAPI/MediaMTX memulihkan status. Waktu disuntikkan (tanpa menunggu sungguhan).
+Waktu disuntikkan, jadi tes tidak menunggu sungguhan.
 """
 
 from __future__ import annotations
@@ -22,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_engine
-from app.models import RecordingSegment, SessionEvent, Shift, ShiftAssignment, ShiftStatus
+from app.models import RecordingSegment, SessionEvent, Shift, ShiftAssignment
 from app.services.lifecycle import FINALIZE_TIMEOUT_S, FIRST_SEGMENT_TIMEOUT_S, STOP_GRACE_S, Lifecycle, record_path
 from app.services.mediamtx import MediaMTXClient
 
@@ -36,7 +32,7 @@ class FakeMediaMTX:
     """Control API MediaMTX tiruan yang menyimpan state record/recordPath per path."""
 
     def __init__(self) -> None:
-        # Kamera atas (28/11) ada di konfigurasi MediaMTX, tapi streamnya opsional (bawaan: belum ada).
+        # Kamera atas ada di konfigurasi, tetapi streamnya belum ada
         paths = ("meja1", "meja1_atas", "meja2", "meja2_atas")
         self.conf = {n: {"record": False, "recordPath": "./var/recordings/_unassigned/x"} for n in paths}
         self.available = {"meja1": True, "meja2": True}
@@ -88,7 +84,7 @@ def hooks_client(admin_client) -> TestClient:
 def shift_ab(admin_client) -> tuple[str, str, str]:
     a = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
     b = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
-    r = admin_client.post("/api/admin/shifts", json={"label": "Uji C7", "assignments": {"meja1": a, "meja2": b}})
+    r = admin_client.post("/api/admin/shifts", json={"label": "Uji", "assignments": {"meja1": a, "meja2": b}})
     return r.json()["shift_id"], a, b
 
 
@@ -165,7 +161,7 @@ def test_start_patches_both_stations(admin_client, fake, shift_ab):
     assert expected.endswith(f"/{shift_id}/%path_%Y-%m-%d_%H-%M-%S-%f_%z")
     assert fake.conf["meja1"] == {"record": True, "recordPath": expected}
     assert fake.conf["meja2"] == {"record": True, "recordPath": expected}
-    # Kamera atas (28/11) ikut dinyalakan walau streamnya belum ada: opsional.
+    # Kamera atas ikut dinyalakan walau streamnya belum ada
     assert fake.conf["meja1_atas"] == fake.conf["meja2_atas"] == {"record": True, "recordPath": expected}
     assert event_types(shift_id)[-1] == "shift_start_requested"
 
@@ -274,7 +270,7 @@ def test_first_segment_fallback_when_hook_missing(admin_client, fake, lifecycle,
     assert event(shift_id, "recording_started").payload["source"] == "fallback_waktu_start"
 
 
-# ---- Ganti sesi (sesi fleksibel 24/11) ----------------------------------------------------
+# ---- Ganti sesi ---------------------------------------------------------------------------
 
 
 def test_no_automatic_session_change(admin_client, fake, lifecycle, hooks_client, shift_ab):
@@ -310,7 +306,7 @@ def test_change_session_swaps_desks_at_click_time(admin_client, fake, lifecycle,
     body = admin_client.get(f"/api/admin/shifts/{shift_id}").json()
     assert body["current_seq"] == 2 and body["sessions_per_shift"] == 2
     assert body["current_session_started_at"].startswith(click.isoformat()[:19])
-    # Rekaman SEMUA kamera dipotong (28/11): record off lalu on, recordPath sama; auto-stop tetap.
+    # Semua kamera dipotong: record off lalu on, recordPath sama; auto-stop tetap
     expected = record_path(get_settings(), shift_id)
     assert fake.patches[patches_before:] == [
         p for name in ("meja1", "meja1_atas", "meja2", "meja2_atas")
@@ -452,22 +448,22 @@ def test_auto_stop_and_finalize_with_manifest(admin_client, fake, lifecycle, hoo
 
     final = load(shift_id)
     assert final.status == "finalized" and final.finalized_at is not None
-    # Dirapikan (22/11): <tanggal WIB>_<label>/Sesi1/Meja1/Wajah/meja1_<tanggal>_segmen1.mp4; folder ID shift hilang.
+    # Dirapikan ke <tanggal WIB>_<label>/Sesi1/Meja1/Wajah/meja1_<tanggal>_segmen1.mp4
     root = get_settings().resolved_recordings_dir
-    assert final.recording_dir == "2026-11-20_Uji_C7"
+    assert final.recording_dir == "2026-11-20_Uji"
     assert not (root / shift_id).exists()
     for station in ("meja1", "meja2"):
-        moved = root / "2026-11-20_Uji_C7" / "Sesi1" / station.capitalize() / "Wajah" / f"{station}_2026-11-20_segmen1.mp4"
+        moved = root / "2026-11-20_Uji" / "Sesi1" / station.capitalize() / "Wajah" / f"{station}_2026-11-20_segmen1.mp4"
         assert moved.is_file() and moved.stat().st_size == 100  # isi tidak berubah
     organized = event(shift_id, "recording_organized").payload
     assert organized["problems"] == [] and len(organized["moves"]) == 2
     assert organized["moves"][0]["from"].startswith(f"{shift_id}/")
-    manifest_file = root / "2026-11-20_Uji_C7" / "manifest.json"
+    manifest_file = root / "2026-11-20_Uji" / "manifest.json"
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    assert manifest["shift"]["recording_dir"] == "2026-11-20_Uji_C7"
+    assert manifest["shift"]["recording_dir"] == "2026-11-20_Uji"
     assert {s["file_path"] for s in manifest["segments"]} == {
-        "2026-11-20_Uji_C7/Sesi1/Meja1/Wajah/meja1_2026-11-20_segmen1.mp4",
-        "2026-11-20_Uji_C7/Sesi1/Meja2/Wajah/meja2_2026-11-20_segmen1.mp4",
+        "2026-11-20_Uji/Sesi1/Meja1/Wajah/meja1_2026-11-20_segmen1.mp4",
+        "2026-11-20_Uji/Sesi1/Meja2/Wajah/meja2_2026-11-20_segmen1.mp4",
     }
     assert manifest["shift"]["status"] == "finalized" and manifest["shift"]["stop_reason"] == "auto_duration"
     assert {(x["seq"], x["station"]): x["subject_id"] for x in manifest["assignments"]} == {
@@ -601,11 +597,7 @@ def test_shift_detail_endpoints_require_login(client, admin):
 
 
 def test_first_segment_schedule_set_once_under_race(admin_client, fake, shift_ab):
-    """Regresi uji E2E C7: hook segmen pertama meja1 & meja2 tiba hampir bersamaan.
-
-    Dua sesi DB sama-sama sudah membaca shift (first_segment_at kosong) sebelum salah satu
-    menulis. Hanya satu yang boleh memasang jadwal; yang lain harus kalah tanpa menimpa.
-    """
+    """Hook segmen pertama kedua meja tiba bersamaan: hanya satu yang memasang jadwal."""
     from app.services.lifecycle import mark_first_segment
 
     shift_id = shift_ab[0]

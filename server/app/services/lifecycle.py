@@ -1,29 +1,11 @@
-"""Lifecycle shift: start, ganti sesi, auto-stop, finalisasi, rekonsiliasi (C7; arsitektur §5, §17.5).
+"""Lifecycle shift: start, ganti sesi, auto-stop, finalisasi, dan rekonsiliasi.
 
-Aturan wajib (rencana C7):
-- Sesi 1 dan timer auto-stop mulai dari rekaman yang **terbukti aktif** (segmen pertama), bukan klik.
-- Timer berjalan di server (loop latar `tick()` tiap detik), dipulihkan dari database
-  setelah restart. Bila restart melewati jadwal, aksi dijalankan dengan waktu efektif =
-  waktu terjadwal, dan keterlambatannya dicatat.
-- Stop manual dan otomatis memakai prosedur yang sama. `stopping` bertahan sampai segmen
-  akhir kedua meja selesai dan manifest tertulis. Finalisasi gagal tidak dilaporkan sukses.
-- Request berulang aman (idempoten).
-
-Keputusan 19/11: bila PATCH salah satu meja gagal saat Start, shift tidak berjalan dengan
-satu meja (meja yang sempat merekam dihentikan, shift kembali `prepared`, alasan ditampilkan).
-
-Sesi fleksibel (24/11, menggantikan pergantian otomatis di menit N dari keputusan 19/11):
-- sesi berganti HANYA saat peneliti menekan "Ganti sesi": penugasan sesi k ditutup dan sesi k+1
-  (kedua operator bertukar meja) dimulai pada waktu server yang sama; rekaman tidak berhenti;
-- jumlah sesi tidak dibatasi; tidak ada masa pergantian otomatis;
-- auto-stop = segmen pertama + `max_duration_min` (batas pengaman, bawaan ATC_SHIFT_MAX_HOURS).
-
-Kamera atas + potong saat Ganti sesi (28/11):
-- tiap meja punya kamera wajah (path `<meja>`, WAJIB saat start) dan kamera atas (path `<meja>_atas`,
-  OPSIONAL: ikut direkam bila menyala; gagal/putus tidak membatalkan shift);
-- saat Ganti sesi, rekaman SEMUA kamera dipotong (record:false lalu record:true, recordPath sama;
-  uji server 28/11: jeda ±0,27 dtk) sehingga file sesi baru mulai tepat di pergantian dan timer
-  segmen 15 menit MediaMTX mulai lagi dari situ. Gagal memotong tidak membatalkan Ganti sesi.
+- Sesi 1 dan auto-stop dihitung dari segmen pertama, bukan dari klik Start.
+- Timer berjalan di loop server dan dipulihkan dari database setelah restart.
+- Kamera wajah wajib saat start; bila satu gagal, semua dihentikan dan shift kembali `prepared`.
+- Kamera atas opsional: gagal merekam tidak membatalkan shift.
+- Ganti sesi menukar subjek antarmeja dan memotong rekaman semua kamera.
+- Stop manual dan otomatis memakai prosedur yang sama; semua aksi idempoten.
 """
 
 from __future__ import annotations
@@ -53,6 +35,7 @@ from app.models import (
     ShiftStatus,
     StopReason,
 )
+from app.services import questionnaire
 from app.services.events import record_event
 from app.services.hooks import SEGMENT_NAME_RE, recording_shift, resolve_segment
 from app.services.mediamtx import MediaMTXClient, MediaMTXError
@@ -63,14 +46,13 @@ from app.timeutil import utc_now
 
 logger = logging.getLogger(__name__)
 
-# Bila hook segmen pertama tidak datang (mis. curl gagal), timer tetap dipasang setelah
-# batas ini supaya rekaman tidak pernah berjalan tanpa auto-stop.
+# Bila hook segmen pertama tidak datang, auto-stop tetap dipasang setelah batas ini
 FIRST_SEGMENT_TIMEOUT_S = 30
-# Setelah record:false, tunggu sebentar agar hook segmen terakhir sempat masuk.
+# Jeda setelah record:false agar hook segmen terakhir sempat masuk
 STOP_GRACE_S = 3
-# Batas menunggu segmen terakhir tuntas sebelum diselesaikan dari disk / dinyatakan error.
+# Batas menunggu segmen terakhir sebelum diselesaikan dari disk
 FINALIZE_TIMEOUT_S = 60
-# Selang pengecekan bahwa MediaMTX masih merekam (PATCH tidak persisten saat restart).
+# Selang cek bahwa MediaMTX masih merekam (PATCH hilang saat MediaMTX restart)
 VERIFY_INTERVAL_S = 5
 MANIFEST_NAME = "manifest.json"
 
@@ -82,7 +64,7 @@ class ShiftUnavailable(ShiftError):
 
 
 def record_path(settings: Settings, shift_id: str) -> str:
-    """`recordPath` per shift. `%z` wajib: nama file memakai jam lokal (hasil uji C6)."""
+    """`recordPath` per shift; `%z` wajib karena nama file memakai jam lokal."""
     root = settings.resolved_recordings_dir.as_posix().rstrip("/")
     return f"{root}/{shift_id}/%path_%Y-%m-%d_%H-%M-%S-%f_%z"
 
@@ -113,31 +95,29 @@ def _plan(assignments: list[ShiftAssignment], seq: int) -> dict[str, str]:
 
 
 def current_seq(assignments: list[ShiftAssignment]) -> int | None:
-    """Nomor sesi yang sedang berjalan (penugasan sudah mulai, belum berakhir); None bila tidak ada."""
+    """Nomor sesi yang sedang berjalan."""
     running = [a.seq for a in assignments if a.starts_at is not None and a.ends_at is None]
     return max(running) if running else None
 
 
 def max_duration(shift: Shift) -> timedelta:
-    """Batas pengaman shift; shift model lama (kolom kosong) memakai ATC_SHIFT_MAX_HOURS."""
+    """Batas durasi shift; bila kolom kosong memakai ATC_SHIFT_MAX_HOURS."""
     minutes = shift.max_duration_min or get_settings().shift_max_hours * 60
     return timedelta(minutes=minutes)
 
 
 # ---------------------------------------------------------------------------
-# Segmen pertama → jadwal (dipanggil hook segment-create, satu transaksi dengan segmennya)
+# Segmen pertama → jadwal
 # ---------------------------------------------------------------------------
 
 
 def mark_first_segment(db: Session, shift: Shift, at: datetime, source: str) -> bool:
-    """Mulai sesi 1 dan pasang auto-stop dari waktu rekaman benar-benar mulai. Tidak commit.
+    """Mulai sesi 1 dan pasang auto-stop. Tidak commit.
 
-    Hook segmen pertama kedua meja datang hampir bersamaan (uji E2E C7: selisih 7 ms) dari
-    thread berbeda. Jadwal dipasang dengan satu UPDATE bersyarat `first_segment_at IS NULL`
-    sebagai pernyataan pertama transaksi, sehingga hanya satu pemanggil yang menang.
+    Hook kedua meja datang hampir bersamaan; UPDATE bersyarat memastikan hanya satu yang menang.
     """
     auto_stop_at = at + max_duration(shift)
-    result = db.execute(
+    claimed = db.execute(
         update(Shift)
         .where(
             Shift.shift_id == shift.shift_id,
@@ -147,8 +127,8 @@ def mark_first_segment(db: Session, shift: Shift, at: datetime, source: str) -> 
         .values(first_segment_at=at, auto_stop_at=auto_stop_at)
         .execution_options(synchronize_session=False)
     )
-    if result.rowcount != 1:
-        db.expire(shift)  # pemanggil lain sudah memasang jadwal; baca ulang nilainya
+    if claimed.rowcount != 1:
+        db.expire(shift)  # pemanggil lain sudah memasang jadwal
         return False
     db.expire(shift, ["first_segment_at", "auto_stop_at"])
     for a in _assignments(db, shift.shift_id):
@@ -170,7 +150,7 @@ def mark_first_segment(db: Session, shift: Shift, at: datetime, source: str) -> 
 
 
 # ---------------------------------------------------------------------------
-# Manifest (arsitektur §15.4): folder dataset bisa dipahami tanpa database
+# Manifest: folder dataset bisa dibaca tanpa database
 # ---------------------------------------------------------------------------
 
 
@@ -250,14 +230,12 @@ def build_manifest(db: Session, shift_id: str) -> dict:
 
 
 def _write_manifest(settings: Settings, folder_name: str, manifest: dict) -> Path:
-    """Tulis manifest ke folder rekaman shift (`shift.recording_dir`: ID shift selama merekam,
-    `<tanggal>_<label>` setelah dirapikan)."""
     folder = settings.resolved_recordings_dir / folder_name
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / MANIFEST_NAME
     tmp = folder / f".{MANIFEST_NAME}.tmp"
     tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, target)  # atomik: manifest lama tidak pernah setengah tertulis
+    os.replace(tmp, target)  # atomik
     return target
 
 
@@ -300,10 +278,7 @@ class Lifecycle:
             self._last_verify = now or utc_now()
 
     async def _start_optional_cameras(self, shift_id: str, required: list[str]) -> None:
-        """Kamera atas: record:true walau stream belum ada (MediaMTX merekam begitu stream muncul).
-
-        Gagal tidak membatalkan start; dicatat, dan `_ensure_recording` mencobanya lagi tiap 5 dtk.
-        """
+        """Kamera atas direkam begitu stream muncul; gagal dicoba lagi oleh `_ensure_recording`."""
         settings = get_settings()
         errors = {}
         for name in settings.camera_paths:
@@ -335,7 +310,7 @@ class Lifecycle:
             other = recording_shift(db)
             if other is not None:
                 raise ShiftConflict(f"Shift {other.shift_id} ({other.label}) masih {other.status}")
-            free_gb = _free_disk_gb(settings)
+            free_gb, _ = disk_gb(settings)
             if free_gb < settings.min_free_disk_gb:
                 raise ShiftConflict(
                     f"Sisa disk {free_gb:.1f} GB di bawah ambang {settings.min_free_disk_gb:g} GB (ATC_MIN_FREE_DISK_GB)"
@@ -343,7 +318,7 @@ class Lifecycle:
             return [s.name for s in sync_stations(db, settings.stations)]
 
     async def _check_streams(self, stations: list[str]) -> None:
-        """Hanya kamera wajah (`stations`) yang wajib tersedia; kamera atas opsional (28/11)."""
+        """Hanya kamera wajah yang wajib tersedia."""
         try:
             paths = await self.mediamtx.list_paths()
         except MediaMTXError as exc:
@@ -413,7 +388,7 @@ class Lifecycle:
                 return False
             if shift.status != ShiftStatus.RECORDING.value:
                 raise ShiftConflict(f"Shift berstatus {shift.status}; tidak sedang merekam")
-            # Auto-stop memakai waktu terjadwal sebagai waktu efektif (keputusan 19/11).
+            # Auto-stop memakai waktu terjadwal sebagai waktu efektif
             effective = shift.auto_stop_at if reason == StopReason.AUTO_DURATION and shift.auto_stop_at else now
             shift.status = ShiftStatus.STOPPING.value
             shift.stop_requested_at = now
@@ -469,7 +444,7 @@ class Lifecycle:
                 await run_in_threadpool(self._try_finalize, shift_id, now, confirmed)
 
     def _advance(self, now: datetime) -> tuple[str, str, bool] | None:
-        """Bagian database tick: timer segmen pertama dan auto-stop (sesi hanya berganti lewat Ganti sesi)."""
+        """Bagian database tick: fallback segmen pertama dan cek auto-stop."""
         with _session() as db:
             shift = recording_shift(db)
             if shift is None:
@@ -495,14 +470,12 @@ class Lifecycle:
         logger.warning("Shift %s: hook segmen pertama tidak datang; jadwal dipasang dari %s", shift.shift_id, at)
         mark_first_segment(db, shift, at, source="fallback_segmen_di_db" if earliest else "fallback_waktu_start")
 
-    # ---- Ganti sesi (24/11) ------------------------------------------------------
+    # ---- Ganti sesi ---------------------------------------------------------------
 
     async def change_session(self, shift_id: str, expected_seq: int, now: datetime | None = None) -> None:
-        """Peneliti menekan "Ganti sesi": kedua operator bertukar meja, sesi berikutnya dimulai sekarang.
+        """Kedua ATC bertukar meja dan sesi berikutnya dimulai sekarang.
 
-        `expected_seq` = sesi yang dilihat peneliti saat menekan tombol. Klik ganda/retry aman: bila
-        sesi sudah berganti ke `expected_seq + 1`, permintaan dianggap sudah terlaksana (idempoten);
-        selain itu ditolak (409) agar dua klik tidak melompati satu sesi.
+        `expected_seq` mencegah klik ganda melompati satu sesi.
         """
         async with self._lock:
             now = now or utc_now()
@@ -511,11 +484,9 @@ class Lifecycle:
                 await self._cut_recording(shift_id, "session_changed", now)
 
     async def _cut_recording(self, shift_id: str, reason: str, now: datetime) -> None:
-        """Potong rekaman semua kamera yang merekam: segmen lama ditutup, segmen baru dibuka (28/11).
+        """Tutup segmen lama dan buka segmen baru di semua kamera yang merekam.
 
-        record:false lalu record:true dengan recordPath yang sama (path tidak di-restart; kamera
-        tetap jalan). Gagal tidak membatalkan Ganti sesi: dicatat, dan `_ensure_recording`
-        menyalakan lagi kamera yang terlanjur berhenti.
+        Gagal tidak membatalkan Ganti sesi; `_ensure_recording` menyalakan lagi kamera yang berhenti.
         """
         settings = get_settings()
         expected = record_path(settings, shift_id)
@@ -542,7 +513,7 @@ class Lifecycle:
         await run_in_threadpool(log)
 
     def _change_session(self, shift_id: str, expected_seq: int, now: datetime) -> bool:
-        """True bila sesi benar-benar berganti sekarang (False = klik ulang yang sudah terlaksana)."""
+        """False bila sesi sudah diganti oleh klik sebelumnya."""
         with _session() as db:
             shift = _require(db, shift_id)
             if shift.status != ShiftStatus.RECORDING.value:
@@ -561,7 +532,7 @@ class Lifecycle:
             if len(running) != 2 or running[0].station_id == running[1].station_id:
                 raise ShiftConflict(f"Penugasan sesi {current} tidak lengkap; ganti sesi butuh dua meja terisi")
             nxt = current + 1
-            # Kedua operator bertukar meja: subjek meja A pindah ke meja B dan sebaliknya.
+            # Subjek meja A pindah ke meja B dan sebaliknya
             swapped = [running[1].subject_id, running[0].subject_id]
             for a in running:
                 a.ends_at = now
@@ -589,7 +560,7 @@ class Lifecycle:
             return True
 
     async def _ensure_recording(self, shift_id: str) -> None:
-        """MediaMTX yang restart kembali ke record:false (spike C2) → nyalakan lagi."""
+        """Nyalakan lagi rekaman yang hilang setelah MediaMTX restart."""
         settings = get_settings()
         for name in settings.camera_paths:
             try:
@@ -658,15 +629,14 @@ class Lifecycle:
                 record_event(db, type="shift_finalized", source=EventSource.SYSTEM, shift_id=shift_id)
             db.commit()
             if shift.status == ShiftStatus.FINALIZED.value:
-                # Rapikan ke <tanggal>_<label>/SesiN/MejaN/ (keputusan 22/11). Gagal merapikan tidak
-                # menggagalkan shift: file tetap utuh di lokasi yang tercatat di database.
+                # Gagal merapikan tidak menggagalkan shift; file tetap di lokasi yang tercatat
                 try:
-                    result = organize_shift(db, settings, shift)
+                    problems = organize_shift(db, settings, shift)["problems"]
                 except OSError as exc:
                     db.rollback()
-                    result = {"problems": [str(exc)]}
-                if result["problems"]:
-                    logger.error("Penataan rekaman shift %s bermasalah: %s", shift_id, result["problems"])
+                    problems = [str(exc)]
+                if problems:
+                    logger.error("Penataan rekaman shift %s bermasalah: %s", shift_id, problems)
             try:
                 _write_manifest(settings, shift.recording_dir or shift_id, build_manifest(db, shift_id))
             except OSError as exc:
@@ -680,7 +650,7 @@ class Lifecycle:
 
     @staticmethod
     def _complete_from_disk(db: Session, settings: Settings, seg: RecordingSegment, now: datetime) -> list[str]:
-        """Hook complete tidak datang: tutup segmen dari data disk (ukuran), durasi tidak diketahui."""
+        """Tutup segmen dari ukuran file di disk bila hook complete tidak datang."""
         path = settings.resolved_recordings_dir / seg.file_path
         try:
             size = path.stat().st_size
@@ -696,7 +666,7 @@ class Lifecycle:
     # ---- Rekonsiliasi saat startup ------------------------------------------------
 
     async def reconcile(self, now: datetime | None = None) -> None:
-        """Cocokkan shift recording/stopping dengan file di disk dan MediaMTX (§17.5)."""
+        """Cocokkan shift recording/stopping dengan file di disk dan MediaMTX."""
         now = now or utc_now()
         shift_id = await run_in_threadpool(self._scan_disk, now)
         if shift_id is not None:
@@ -716,7 +686,7 @@ class Lifecycle:
             }
             files = sorted(p for p in folder.glob("*.mp4") if SEGMENT_NAME_RE.fullmatch(p.name)) if folder.is_dir() else []
             newest = {}
-            for p in files:  # nama file berurutan waktu per kamera
+            for p in files:  # urut nama = urut waktu
                 newest[SEGMENT_NAME_RE.fullmatch(p.name).group("path")] = p.name
             found = []
             for p in files:
@@ -759,16 +729,16 @@ class Lifecycle:
             return shift.shift_id
 
 
-def _free_disk_gb(settings: Settings) -> float:
+def disk_gb(settings: Settings) -> tuple[float, float]:
+    """(sisa, total) GB disk folder rekaman, atau induk terdekat bila folder belum ada."""
     path = settings.resolved_recordings_dir
-    for candidate in (path, *path.parents):
-        if candidate.exists():
-            return shutil.disk_usage(candidate).free / 1024**3
-    return shutil.disk_usage(Path.cwd()).free / 1024**3
+    existing = next((p for p in (path, *path.parents) if p.exists()), Path.cwd())
+    usage = shutil.disk_usage(existing)
+    return usage.free / 1024**3, usage.total / 1024**3
 
 
 async def run_loop(lifecycle: Lifecycle, interval_s: float = 1.0) -> None:
-    """Loop latar aplikasi: rekonsiliasi sekali, lalu tick tiap detik. Error dicatat, loop jalan terus."""
+    """Rekonsiliasi sekali, lalu tick tiap detik. Error dicatat tanpa menghentikan loop."""
     try:
         await lifecycle.reconcile()
     except Exception:  # noqa: BLE001
@@ -780,15 +750,13 @@ async def run_loop(lifecycle: Lifecycle, interval_s: float = 1.0) -> None:
         except Exception:  # noqa: BLE001
             logger.exception("Tick lifecycle gagal")
         try:
-            # Kuesioner (K1) SETELAH lifecycle: mulai/akhir sesi sudah ditetapkan di tick ini.
+            # Setelah lifecycle, karena kuesioner memakai mulai/akhir sesi dari tick ini
             await run_in_threadpool(_questionnaire_tick)
         except Exception:  # noqa: BLE001
             logger.exception("Tick kuesioner gagal")
 
 
 def _questionnaire_tick() -> None:
-    from app.services import questionnaire  # impor lambat: modul kuesioner opsional bagi lifecycle
-
     with _session() as db:
         questionnaire.tick(db, utc_now())
 

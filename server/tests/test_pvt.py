@@ -1,9 +1,8 @@
-"""PVT-B (K2).
+"""PVT-B.
 
-Bagian A memindahkan skenario `tests/pvt-web.test.js` branch `test-questionnaire`: protokol,
-klasifikasi & ringkasan, aturan PRE/POST, idempotensi, validasi, kode akses — hasilnya harus SAMA.
-Bagian B menguji sambungan ke sisi admin (status shift video → status PVT, ATC = penugasan shift).
-Bagian C menguji kontrak HTTP halaman PVT (path, format error, pemisahan token, file statis).
+A. Protokol, klasifikasi, ringkasan, aturan PRE/POST, idempotensi, validasi, dan kode akses.
+B. Status shift → status PVT dan daftar ATC dari penugasan shift.
+C. Kontrak HTTP halaman PVT: path, format error, pemisahan token, dan file statis.
 """
 
 from __future__ import annotations
@@ -57,7 +56,7 @@ def set_status(shift_id: str, status: ShiftStatus, at: datetime) -> None:
 
 def body(subject_id: str, shift_id: str, phase: str, now: datetime, *, run_id: str | None = None,
          status: str = "COMPLETED", elapsed_ms: int = 180_000) -> dict:
-    """Hasil tes buatan (sama dengan branch kuesioner): RT 250, 600 (lapse), 50 (false start < 100),
+    """Hasil tes buatan: RT 250, 600 (lapse), 50 (false start < 100),
     satu tekan sebelum stimulus, satu timeout, RT 300."""
     import secrets
 
@@ -99,7 +98,7 @@ def raises(code: str, fn, *args) -> QError:  # noqa: ANN001
 
 
 # =====================================================================================
-# A. Perilaku yang dipindah dari branch kuesioner (pvt-web.test.js)
+# A. Protokol dan aturan PVT
 # =====================================================================================
 
 
@@ -278,7 +277,7 @@ def test_list_order_active_then_planned_then_closed(admin_client):
     assert [(s["label"], s["status"]) for s in listed] == [
         ("Berjalan", "ACTIVE"), ("Lama", "PLANNED"), ("Baru", "PLANNED"), ("Selesai", "CLOSED"),
     ]
-    assert listed[0]["started_at_utc"] == iso(T0 + 130 * MIN) and listed[0]["scheduled_start_at_utc"] is None
+    assert listed[0]["started_at_utc"] == iso(T0 + 130 * MIN)
     assert listed[3]["ended_at_utc"] == iso(T0 + 125 * MIN)
 
 
@@ -383,7 +382,7 @@ def test_pvt_page_served_separately_with_security_headers(client):
 
 
 def test_device_info_in_exports(admin_client, shift):
-    """Perangkat & orientasi (6/12) ikut di ekspor: CSV mentah sebagai JSON, ringkasan sebagai teks pendek."""
+    """Info perangkat ikut di ekspor: CSV mentah sebagai JSON, ringkasan sebagai teks pendek."""
     sid, a, b = shift["shift_id"], shift["A"], shift["B"]
     hp = body(a, sid, "PRE", T0)
     hp["device"] = {"user_agent": "test", "form": "hp", "orientation": "portrait", "viewport": "360x640", "fullscreen": True}

@@ -1,11 +1,9 @@
 """Endpoint admin. Semua route di router ini wajib login (dependency tingkat router).
 
-Endpoint subjek dan shift ada di `routers/shifts.py` (C5).
+Endpoint subjek dan shift ada di `routers/shifts.py`.
 """
 
-import shutil
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -21,30 +19,20 @@ from app.models import AdminAccount, Camera, RecordingSegment, SegmentStatus, Se
 from app.schemas import EventOut
 from app.services.fps import FpsProbe
 from app.services.hooks import recording_shift
+from app.services.lifecycle import disk_gb
 from app.services.mediamtx import MediaMTXClient, MediaMTXError, summarize_path
 from app.services.stations import sync_stations
 from app.timeutil import utc_now
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
-_GB = 1024**3
-
-
-def _nearest_existing(path: Path) -> Path:
-    """Folder rekaman mungkin belum dibuat; ukur disk dari induk terdekat yang ada."""
-    for candidate in (path, *path.parents):
-        if candidate.exists():
-            return candidate
-    return Path.cwd()
-
 
 @router.get("/system")
 def system_status() -> dict:
-    """Sisa disk penyimpanan rekaman, versi, dan jam server (arsitektur §16 layar Sistem)."""
+    """Disk rekaman, versi, database, dan jam server untuk halaman Sistem."""
     settings = get_settings()
     recordings_dir = settings.resolved_recordings_dir
-    usage = shutil.disk_usage(_nearest_existing(recordings_dir))
-    free_gb = usage.free / _GB
+    free_gb, total_gb = disk_gb(settings)
     return {
         "version": __version__,
         "server_time_utc": utc_now().isoformat(),
@@ -52,7 +40,7 @@ def system_status() -> dict:
         "test_mode": settings.test_mode,
         "disk": {
             "recordings_dir": str(recordings_dir),
-            "total_gb": round(usage.total / _GB, 2),
+            "total_gb": round(total_gb, 2),
             "free_gb": round(free_gb, 2),
             "min_free_gb": settings.min_free_disk_gb,
             "enough": free_gb >= settings.min_free_disk_gb,
@@ -60,11 +48,11 @@ def system_status() -> dict:
     }
 
 
-# ---- Meja + status stream (C6) ----------------------------------------------------
+# ---- Meja dan status stream ----------------------------------------------------
 
 
 def _stations_snapshot() -> list[dict]:
-    """Bagian database: meja dan subjek yang sedang duduk (diisi lifecycle C7)."""
+    """Bagian database: meja dan subjek yang sedang duduk."""
     settings = get_settings()
     with Session(get_engine()) as db:
         stations = sync_stations(db, settings.stations)
@@ -85,12 +73,11 @@ def _stations_snapshot() -> list[dict]:
                     "shift_status": shift.status,
                     "seq": a.seq,
                     "subject_id": a.subject_id,
-                    # Catatan subjek (nama/alias) ditampilkan di Monitor agar peneliti tidak bingung (22/11).
                     "subject_note": a.subject.note,
                 }
         recording: dict[int, dict] = {}
         if shift is not None:
-            # Statistik segmen per meja untuk shift yang sedang merekam (kartu meja di Monitor).
+            # Statistik segmen shift yang sedang merekam
             rows = db.execute(
                 select(
                     RecordingSegment.station_id,
@@ -110,8 +97,8 @@ def _stations_snapshot() -> list[dict]:
                     "writing": int(writing or 0),
                     "last_segment_at": last.replace(tzinfo=timezone.utc).isoformat() if last else None,
                 }
-        # Event stream terakhir per kamera: dipakai untuk menampilkan "terputus sejak ...".
-        # Event lama (sebelum 28/11) tidak punya payload.path: dianggap kamera wajah.
+        # Event stream terakhir per kamera, untuk "terputus sejak ...".
+        # Event tanpa payload.path dianggap kamera wajah.
         last_stream: dict[str, dict] = {}
         for station in stations:
             events = db.scalars(
@@ -142,7 +129,7 @@ def _stations_snapshot() -> list[dict]:
                 "current": current.get(s.id),
                 "recording": rec(s, Camera.WAJAH.value),
                 "last_stream_event": last_stream.get(s.name),
-                # Kamera atas (28/11, opsional); null bila ATC_TOP_CAMERAS=false.
+                # null bila ATC_TOP_CAMERAS=false
                 "top": (
                     {
                         "path": s.name + TOP_SUFFIX,
@@ -167,11 +154,7 @@ def get_mediamtx(request: Request) -> MediaMTXClient:
 
 @router.get("/stations")
 async def stations_status(request: Request, mediamtx: MediaMTXClient = Depends(get_mediamtx)) -> list[dict]:
-    """Per meja: label, subjek saat ini, dan status stream MediaMTX (arsitektur §17.6).
-
-    Bila MediaMTX tidak bisa dihubungi, `stream` = null dan `stream_error` berisi alasannya;
-    data meja dari database tetap dikembalikan.
-    """
+    """Per meja: label, subjek saat ini, dan status stream. Bila MediaMTX mati, `stream` = null."""
     stations = await run_in_threadpool(_stations_snapshot)
     try:
         paths = await mediamtx.list_paths()
@@ -201,18 +184,18 @@ async def stations_status(request: Request, mediamtx: MediaMTXClient = Depends(g
 
 @router.get("/metrics")
 def metrics_history(request: Request) -> dict:
-    """Riwayat CPU%, RAM%, dan FPS per kamera (1 jam, di memori) untuk grafik halaman Sistem."""
+    """Riwayat CPU, RAM, dan FPS per kamera untuk grafik halaman Sistem."""
     return request.app.state.metrics.snapshot()
 
 
-# ---- Event terbaru (panel Monitor, C8) ------------------------------------------------
+# ---- Event terbaru ---------------------------------------------------------------
 
 
 def _recent_events(after_id: int | None, limit: int) -> list[EventOut]:
     with Session(get_engine()) as db:
         query = select(SessionEvent).options(selectinload(SessionEvent.station))
         if after_id is not None:
-            # Polling: hanya event baru, urut naik agar tidak ada yang terlewat.
+            # Polling: hanya event baru, urut naik
             query = query.where(SessionEvent.id > after_id).order_by(SessionEvent.id).limit(limit)
             events = list(db.scalars(query))
         else:
@@ -225,11 +208,11 @@ async def recent_events(
     after_id: int | None = Query(default=None, ge=0),
     limit: int = Query(default=50, ge=1, le=500),
 ) -> list[EventOut]:
-    """Event semua shift & meja, urut naik menurut id. Tanpa `after_id`: `limit` event terakhir."""
+    """Event semua shift, urut naik. Tanpa `after_id`: `limit` event terakhir."""
     return await run_in_threadpool(_recent_events, after_id, limit)
 
 
-# ---- Token live view (C6) -----------------------------------------------------------
+# ---- Token live view ---------------------------------------------------------------
 
 
 class LiveToken(BaseModel):
@@ -239,7 +222,7 @@ class LiveToken(BaseModel):
 
 @router.post("/live-token", response_model=LiveToken)
 def live_token(account: AdminAccount = Depends(require_admin)) -> LiveToken:
-    """Token berumur pendek untuk membuka live view WHEP (dicek MediaMTX lewat /internal/mediamtx/auth)."""
+    """Token berumur pendek untuk live view WHEP."""
     settings = get_settings()
     ensure_auth_configured(settings)
     expires = utc_now() + timedelta(seconds=LIVE_TOKEN_TTL_S)

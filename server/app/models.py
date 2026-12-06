@@ -1,22 +1,10 @@
-"""Model database (arsitektur §8, §17.5) — model shift, rev. 2026-11-19 (C5).
+"""Model database. Video tidak disimpan di sini; hanya metadata dan path relatif terhadap `ATC_RECORDINGS_DIR`.
 
-Prinsip:
-- **Video tidak disimpan di database.** Tabel hanya menyimpan metadata dan path
-  file relatif terhadap `ATC_RECORDINGS_DIR`.
-- Semua waktu = jam server, UTC, presisi mikrodetik (`UTCDateTime`).
-- 1 shift = 2 sesi × N menit. Penugasan subjek ke meja per sesi ada di
-  `shift_assignments`. Sesi 2 = kebalikan sesi 1 (operator bertukar meja).
-- Aturan penting ditegakkan di database, bukan hanya di kode:
-  * `subject_id` berformat `SUB-` + 6 karakter Crockford base32 (sama dengan
-    branch kuesioner);
-  * status shift terbatas pada nilai yang sah;
-  * maksimal satu shift `recording`/`stopping` pada satu waktu (kolom
-    `recording_lock` unik, terikat ke status lewat CHECK);
-  * satu meja dan satu subjek hanya muncul sekali per sesi dalam satu shift;
-  * hanya ada satu akun admin bersama (id = 1).
-- Aturan "satu subjek tidak boleh berada di dua shift yang belum selesai"
-  ditegakkan di service (`app.services.shifts`), karena melibatkan dua tabel.
-- Tabel tablet/kuesioner/PVT ditambahkan di K1–K2 (file model terpisah, §18.4).
+Semua waktu adalah jam server dalam UTC. Aturan penting ditegakkan di database:
+- format ID subjek dan shift;
+- maksimal satu shift `recording`/`stopping` (kolom `recording_lock` unik);
+- satu meja dan satu subjek hanya sekali per sesi;
+- satu akun admin bersama.
 """
 
 from __future__ import annotations
@@ -45,7 +33,7 @@ from app.timeutil import ensure_utc, utc_now
 
 STATION_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 
-# Crockford base32 (tanpa I, L, O, U), sama dengan `newId` di branch kuesioner.
+# Crockford base32 (tanpa I, L, O, U)
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _CROCKFORD_CLASS = "[0-9A-HJKMNP-TV-Z]"
 SUBJECT_ID_RE = re.compile(rf"^SUB-{_CROCKFORD_CLASS}{{6}}$")
@@ -54,18 +42,11 @@ SHIFT_ID_RE = re.compile(rf"^SH-{_CROCKFORD_CLASS}{{8}}$")
 SUBJECT_NOTE_MAX = 80
 SHIFT_LABEL_MAX = 48
 SHIFT_NOTE_MAX = 200
-# Model shift (sesi fleksibel 24/11): tepat dua meja, dua operator yang bertukar meja tiap
-# "Ganti sesi". Jumlah sesi per shift tidak dibatasi.
 STATIONS_PER_SHIFT = 2
 
 
 class UTCDateTime(TypeDecorator):
-    """Menyimpan datetime sebagai UTC.
-
-    SQLite tidak punya tipe ber-zona waktu: nilai disimpan sebagai UTC naif dan
-    dikembalikan sebagai datetime UTC yang timezone-aware. Datetime naif ditolak
-    saat ditulis agar tidak ada waktu lokal yang tersimpan tanpa sengaja.
-    """
+    """Datetime UTC di SQLite. Datetime tanpa zona ditolak saat ditulis."""
 
     impl = DateTime
     cache_ok = True
@@ -105,7 +86,7 @@ class EventSource(StrEnum):
     MEDIAMTX = "mediamtx"
     SYSTEM = "system"
     TABLET = "tablet"
-    EXTERNAL = "external"  # modul lain, mis. audio (arsitektur §13)
+    EXTERNAL = "external"  # modul lain, mis. PVT
 
 
 class SegmentStatus(StrEnum):
@@ -114,13 +95,13 @@ class SegmentStatus(StrEnum):
 
 
 class Camera(StrEnum):
-    """Kamera di satu meja (28/11): wajah = path `<meja>` (dengan mic), atas = `<meja>_atas`."""
+    """Wajah = path `<meja>` (dengan mic), atas = `<meja>_atas`."""
 
     WAJAH = "wajah"
     ATAS = "atas"
 
 
-# Shift yang belum selesai: subjeknya tidak boleh dipakai shift lain.
+# Subjek shift yang belum selesai tidak boleh dipakai shift lain
 OPEN_STATUSES = (ShiftStatus.PREPARED, ShiftStatus.RECORDING, ShiftStatus.STOPPING)
 RECORDING_STATUSES = (ShiftStatus.RECORDING, ShiftStatus.STOPPING)
 
@@ -134,7 +115,7 @@ def _glob_id(column: str, prefix: str, length: int) -> str:
 
 
 def new_random_id(prefix: str, length: int) -> str:
-    """ID acak tanpa makna, mis. `SUB-7KQ2M9`. Format sama dengan branch kuesioner."""
+    """ID acak, mis. `SUB-7KQ2M9`."""
     return f"{prefix}-" + "".join(secrets.choice(CROCKFORD) for _ in range(length))
 
 
@@ -147,11 +128,7 @@ def new_shift_id() -> str:
 
 
 def clean_short_text(value: str | None, *, field: str, max_len: int, required: bool = False) -> str | None:
-    """Teks pendek non-PII: huruf, angka, spasi, dan tanda baca sederhana.
-
-    Aturannya sama dengan `cleanShortText` di branch kuesioner, agar catatan
-    subjek yang tampil di halaman PVT tetap valid.
-    """
+    """Teks pendek: huruf, angka, spasi, dan tanda baca sederhana."""
     text_value = (value or "").strip()
     if not text_value:
         if required:
@@ -165,7 +142,7 @@ def clean_short_text(value: str | None, *, field: str, max_len: int, required: b
 
 
 class AdminAccount(Base):
-    """Satu akun bersama untuk seluruh tim peneliti (keputusan §1)."""
+    """Satu akun bersama untuk seluruh tim peneliti."""
 
     __tablename__ = "admin_account"
     __table_args__ = (CheckConstraint("id = 1", name="ck_admin_account_single_row"),)
@@ -180,7 +157,7 @@ class AdminAccount(Base):
 
 
 class Subject(Base):
-    """Subjek anonim (operator ATC). Pemetaan nama ↔ `subject_id` disimpan di luar sistem."""
+    """Subjek (ATC) dengan ID acak."""
 
     __tablename__ = "subjects"
     __table_args__ = (
@@ -188,7 +165,7 @@ class Subject(Base):
     )
 
     subject_id: Mapped[str] = mapped_column(String(10), primary_key=True, default=new_subject_id)
-    # Catatan non-PII (mis. alias/inisial); tampil di halaman PVT sebagai "nama".
+    # Nama atau alias; tampil sebagai nama di dashboard dan PVT
     note: Mapped[str | None] = mapped_column(String(SUBJECT_NOTE_MAX))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
 
@@ -204,7 +181,7 @@ class Subject(Base):
 
 
 class Station(Base):
-    """Meja = kamera wajah (path `meja1`) + kamera atas opsional (path `meja1_atas`, 28/11)."""
+    """Meja dengan kamera wajah (`meja1`) dan kamera atas opsional (`meja1_atas`)."""
 
     __tablename__ = "stations"
 
@@ -221,12 +198,10 @@ class Station(Base):
 
 
 class Shift(Base):
-    """Satu shift = dua operator di dua meja, sesi 1..N (arsitektur §5, §17.5; sesi fleksibel 24/11).
+    """Dua ATC di dua meja, sesi 1..N; sesi berganti lewat "Ganti sesi".
 
-    Sesi berganti hanya saat peneliti menekan "Ganti sesi" (kedua operator bertukar meja).
-    `session_duration_min` = durasi sesi acuan (tanda di Monitor, tanpa pergantian otomatis);
-    `max_duration_min` = batas pengaman shift (auto-stop sejak segmen pertama).
-    `swap_at` hanya terisi pada shift model lama (pergantian otomatis di menit N).
+    `session_duration_min` = durasi sesi acuan; `max_duration_min` = batas auto-stop.
+    `swap_at` hanya terisi pada shift lama.
     """
 
     __tablename__ = "shifts"
@@ -238,12 +213,11 @@ class Shift(Base):
             name="ck_shifts_stop_reason",
         ),
         CheckConstraint("session_duration_min > 0", name="ck_shifts_duration_positive"),
-        # `sessions_per_shift` = jumlah sesi yang sudah dibuat (1 saat shift dibuat, +1 tiap Ganti sesi).
+        # Jumlah sesi yang sudah dibuat
         CheckConstraint("sessions_per_shift >= 1", name="ck_shifts_sessions_positive"),
         CheckConstraint("max_duration_min IS NULL OR max_duration_min > 0", name="ck_shifts_max_duration_positive"),
-        # Maksimal satu shift merekam/menghentikan: `recording_lock` bernilai 1 tepat
-        # saat status recording/stopping (selain itu NULL), dan kolomnya unik.
-        # `IS NOT NULL` wajib: CHECK yang bernilai NULL dianggap lolos oleh SQL.
+        # `recording_lock` = 1 saat recording/stopping, unik → maksimal satu shift merekam.
+        # `IS NOT NULL` wajib karena CHECK bernilai NULL dianggap lolos.
         CheckConstraint(
             f"(status IN {_sql_in(RECORDING_STATUSES)} AND recording_lock IS NOT NULL AND recording_lock = 1) "
             f"OR (status NOT IN {_sql_in(RECORDING_STATUSES)} AND recording_lock IS NULL)",
@@ -261,14 +235,13 @@ class Shift(Base):
 
     session_duration_min: Mapped[int] = mapped_column(Integer, nullable=False)
     sessions_per_shift: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    # Batas pengaman shift (menit). NULL hanya pada shift model lama (sebelum migrasi 0005).
+    # Batas auto-stop (menit); NULL pada shift lama
     max_duration_min: Mapped[int | None] = mapped_column(Integer)
-    # Shift uji (durasi dipercepat) diberi label agar tidak tercampur data riset.
     test_mode: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
     start_requested_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
-    # Jangkar waktu: segmen pertama (rekaman terbukti aktif), bukan klik Start.
+    # Segmen pertama, bukan klik Start
     first_segment_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     swap_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     auto_stop_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
@@ -277,7 +250,7 @@ class Shift(Base):
     stop_reason: Mapped[str | None] = mapped_column(String(16))
     error_message: Mapped[str | None] = mapped_column(Text)
 
-    # Folder rekaman relatif terhadap ATC_RECORDINGS_DIR, mis. "SH-7KQ2M9XA".
+    # Relatif terhadap ATC_RECORDINGS_DIR
     recording_dir: Mapped[str | None] = mapped_column(String(255))
 
     assignments: Mapped[list[ShiftAssignment]] = relationship(
@@ -300,17 +273,12 @@ class Shift(Base):
 
     @validates("status")
     def _sync_recording_lock(self, _key: str, value: str) -> str:
-        # Kolom kunci mengikuti status, sehingga kode tidak perlu mengaturnya sendiri.
         self.recording_lock = 1 if value in {s.value for s in RECORDING_STATUSES} else None
         return value
 
 
 class ShiftAssignment(Base):
-    """Subjek yang duduk di satu meja selama satu sesi shift.
-
-    `starts_at`/`ends_at` diisi dengan waktu server saat sesi benar-benar
-    berjalan (C7): mulai = segmen pertama / tukar, selesai = tukar / stop.
-    """
+    """Subjek di satu meja selama satu sesi; `starts_at`/`ends_at` = waktu sesi benar-benar berjalan."""
 
     __tablename__ = "shift_assignments"
     __table_args__ = (
@@ -334,12 +302,7 @@ class ShiftAssignment(Base):
 
 
 class SessionEvent(Base):
-    """Event log bertimestamp server (arsitektur §7).
-
-    `shift_id` boleh kosong untuk event tanpa shift (mis. subjek dibuat, atau
-    kamera meja terputus saat tidak ada shift). `client_ts` hanya informasi
-    tambahan; acuan waktu tetap `server_ts`.
-    """
+    """Event log. Acuan waktu `server_ts`; `client_ts` hanya informasi."""
 
     __tablename__ = "session_events"
     __table_args__ = (
@@ -362,7 +325,7 @@ class SessionEvent(Base):
 
 
 class RecordingSegment(Base):
-    """Satu file segmen fMP4 yang ditulis MediaMTX untuk satu kamera meja. File-nya sendiri ada di disk."""
+    """Satu file segmen fMP4 dari MediaMTX untuk satu kamera."""
 
     __tablename__ = "recording_segments"
     __table_args__ = (
@@ -377,10 +340,10 @@ class RecordingSegment(Base):
     camera: Mapped[str] = mapped_column(
         String(16), nullable=False, default=Camera.WAJAH.value, server_default=Camera.WAJAH.value
     )
-    # Path relatif terhadap ATC_RECORDINGS_DIR; unik agar hook berulang idempoten.
+    # Relatif terhadap ATC_RECORDINGS_DIR; unik agar hook berulang idempoten
     file_path: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=SegmentStatus.WRITING.value)
-    # Waktu mulai dari nama file MediaMTX (timeline stream) vs waktu hook diterima.
+    # Dari nama file MediaMTX, bukan waktu hook diterima
     file_start_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
     completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
@@ -391,7 +354,6 @@ class RecordingSegment(Base):
     station: Mapped[Station] = relationship()
 
 
-# Tabel kuesioner (K1) di file terpisah (arsitektur §18.4); diimpor di sini agar selalu
-# terdaftar di Base.metadata (migrasi Alembic, test kecocokan model).
+# Daftarkan tabel kuesioner dan PVT ke Base.metadata
 from app import models_questionnaire as _models_questionnaire  # noqa: E402,F401
-from app import models_pvt as _models_pvt  # noqa: E402,F401  (PVT, K2)
+from app import models_pvt as _models_pvt  # noqa: E402,F401

@@ -1,4 +1,4 @@
-"""Penataan folder rekaman setelah shift selesai (22/11): <tanggal>_<label>/SesiN/MejaN/mejaN_<tanggal>_segmenK.mp4."""
+"""Penataan folder rekaman setelah shift selesai."""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def finalize_with_segments(shift_id: str, starts: dict[str, list[datetime]], *, 
                 if name not in missing:
                     (root / shift_id).mkdir(parents=True, exist_ok=True)
                     (root / rel).write_text(name)
-                station_name, camera = get_settings().path_info(station)  # meja1 / meja1_atas (28/11)
+                station_name, camera = get_settings().path_info(station)  # meja1 / meja1_atas
                 db.add(RecordingSegment(shift_id=shift_id, station_id=stations[station_name].id, camera=camera,
                                         file_path=rel, status=SegmentStatus.COMPLETE.value, file_start_at=at))
         db.commit()
@@ -152,10 +152,7 @@ def test_safe_label(label, expected):
 
 
 def test_many_sessions_and_segment_spanning_a_change(admin_client):
-    """Sesi fleksibel 24/11: Ganti sesi di detik 3440 dan 6562 (data rekaman asli) → Sesi1..Sesi3.
-
-    Segmen 15 menit tidak dipotong saat Ganti sesi: segmen masuk sesi tempat ia MULAI.
-    """
+    """Ganti sesi di detik 3440 dan 6562 → Sesi1..Sesi3; segmen yang tidak terpotong masuk sesi tempat ia mulai."""
     sid = make_shift(admin_client)
     changes = [T0 + timedelta(seconds=3440), T0 + timedelta(seconds=6562)]
     starts = [T0 + k * 15 * MIN for k in range(9)]  # 0,15,…,120 menit
@@ -180,7 +177,7 @@ def test_legacy_handover_period_belongs_to_session_2(admin_client):
 
 
 def test_boundary_segment_a_hair_before_swap_is_session_2(admin_client):
-    """Uji lapangan 22/11: segmen meja2 mulai 0,16 ms sebelum batas sesi, isinya sesi 2."""
+    """Segmen yang mulai 0,16 ms sebelum batas sesi tetap masuk sesi 2."""
     sid = make_shift(admin_client)
     swap = T0 + 60 * MIN
     early = swap - timedelta(microseconds=157)
@@ -227,8 +224,7 @@ def test_case_insensitive_folder_names(admin_client):
 
 
 def test_top_camera_goes_to_its_own_subfolder_and_cut_at_session_change(admin_client):
-    """28/11: kamera atas di subfolder Atas; rekaman dipotong saat Ganti sesi (menit 50), jadi sesi 2
-    mulai dari segmen1 di kedua kamera, tanpa segmen yang melintasi pergantian."""
+    """Kamera atas di subfolder Atas; setelah rekaman dipotong, sesi 2 mulai dari segmen1 di kedua kamera."""
     sid = make_shift(admin_client)
     change = T0 + 50 * MIN
     cut = change + timedelta(milliseconds=270)  # jeda potong terukur di server

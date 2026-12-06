@@ -1,4 +1,4 @@
-"""Penulisan event log (arsitektur §7). Waktu = jam server (`server_ts`)."""
+"""Penulisan event log. Waktu = jam server (`server_ts`)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""`python -m app.cli recording-status`: pengaman deploy/update.sh (C9).
+"""`python -m app.cli recording-status`: pengaman deploy/update.sh.
 
 Exit 0 bila aman di-update/restart; exit 3 bila ada shift merekam atau sedang dihentikan.
 """

@@ -1,4 +1,4 @@
-"""Integrasi MediaMTX (kriteria review C6).
+"""Integrasi MediaMTX.
 
 - Klien Control API async, error jelas bila MediaMTX mati.
 - Auth HTTP MediaMTX: publish hanya lokal, live view hanya dengan token sah.
@@ -146,7 +146,7 @@ def test_stations_status_includes_stream(admin_client):
     assert [s["name"] for s in body] == ["meja1", "meja2"]
     assert body[0]["stream"]["available"] is True and body[0]["stream_error"] is None
     assert body[1]["stream"] == {"known": False, "available": False, "fps": None, "fps_measured_at": None}
-    assert body[0]["current"] is None  # diisi lifecycle C7
+    assert body[0]["current"] is None
 
 
 def test_stations_status_when_mediamtx_down(admin_client):
@@ -352,7 +352,7 @@ def test_file_start_requires_timezone_in_name(app_db):
 
 
 def test_caddy_on_demand_ask(local_client, app_db):
-    """Izin sertifikat on-demand Caddy (C9): IP/hostname wajar diizinkan, hanya dari loopback langsung."""
+    """Izin sertifikat Caddy: IP/hostname wajar diizinkan, hanya dari loopback langsung."""
     for domain in ("192.168.1.2", "100.94.202.60", "fd7a:115c:a1e0::ef4c:ca3d", "nuc-riset", "nuc-riset.local"):
         assert local_client.get("/internal/caddy/ask", params={"domain": domain}).status_code == 200, domain
     for domain in ("bad host", "a..b", "-x", "x" * 300):

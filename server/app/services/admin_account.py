@@ -1,4 +1,4 @@
-"""Akun admin bersama (keputusan §1): satu baris `admin_account` (id = 1)."""
+"""Akun admin bersama: satu baris `admin_account` (id = 1)."""
 
 from __future__ import annotations
 
