@@ -10,8 +10,7 @@ Type=simple
 User=atc
 Group=atc
 WorkingDirectory=/opt/atc-data-collection/server
-# cameras.env dibaca juga (opsional, "-") agar dashboard tahu target bitrate/FPS kamera (redesign 4/12);
-# atc.env dibaca terakhir sehingga nilainya menang bila ada nama yang sama.
+# cameras.env untuk target bitrate/FPS di dashboard; atc.env terakhir agar nilainya menang
 EnvironmentFile=-/etc/atc/cameras.env
 EnvironmentFile=/etc/atc/atc.env
 # Satu worker: timer shift & scheduler kuesioner berjalan di proses ini (jangan pakai --workers).

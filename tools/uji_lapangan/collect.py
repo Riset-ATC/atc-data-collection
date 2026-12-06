@@ -1,4 +1,4 @@
-"""Analisis file rekaman satu shift untuk uji lapangan (28/11). File rekaman TIDAK diubah.
+"""Analisis file rekaman satu shift untuk uji lapangan. File rekaman tidak diubah.
 
     python3 collect.py <folder shift yang sudah dirapikan> <folder hasil>
 

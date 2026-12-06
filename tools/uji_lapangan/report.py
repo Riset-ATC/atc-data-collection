@@ -1,4 +1,4 @@
-"""Laporan uji lapangan (28/11): grafik + penilaian "aman untuk rekaman 8 jam?".
+"""Laporan uji lapangan: grafik dan penilaian "aman untuk rekaman 8 jam?".
 
     python tools/uji_lapangan/report.py <folder hasil uji.sh stop> [jam_target=8]
 

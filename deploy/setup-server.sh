@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Persiapan server Fedora SEKALI SAJA (C9). Jalankan sebagai admin (bukan root), dari clone mana pun:
+# Persiapan server Fedora, sekali saja. Jalankan sebagai admin (bukan root), dari clone mana pun:
 #   bash deploy/setup-server.sh
 # Alamat server tidak perlu didaftarkan: Caddy melayani IP/nama apa pun (deploy/Caddyfile).
 #
@@ -31,7 +31,7 @@ if ! id atc >/dev/null 2>&1; then
   sudo useradd --system --home-dir /var/lib/atc --shell /usr/sbin/nologin atc
 fi
 sudo usermod -aG video atc
-# Mic bawaan kamera (28/11): /dev/snd/* milik grup audio.
+# Mic bawaan kamera: /dev/snd/* milik grup audio
 sudo usermod -aG audio atc
 
 step "Direktori data & konfigurasi"

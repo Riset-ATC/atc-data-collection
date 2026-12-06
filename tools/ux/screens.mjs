@@ -1,15 +1,11 @@
-// Screenshot semua layar aplikasi (dev lokal) untuk audit/verifikasi redesign UI (versi 4/12).
+// Screenshot semua layar aplikasi di dev lokal.
 //
-//   node tools/ux/screens.mjs <folder keluaran>
+//   ATC_ADMIN_TOKEN=<cookie admin> node tools/ux/screens.mjs <folder keluaran>
 //
-// Butuh: dev server berjalan (Vite :5173, FastAPI :8000 dengan ATC_TEST_MODE=true, MediaMTX dev) dan
-// env ATC_ADMIN_TOKEN = token cookie admin (dibuat dari ATC_SECRET_KEY lokal). Membuat data contoh di
-// database DEV (partisipan "Budi Santoso"/"Citra Lestari", shift "Contoh UI"), bukan di server.
-//
-// Viewport:
-//   - Admin: laptop 1440×900 dan 1024×768.
-//   - Tablet SP-7 & PVT (landscape): tablet 1280×800, HP landscape 915×340, HP kecil 740×300; plus mode gelap.
-// Cek otomatis di tablet/PVT: halaman tidak boleh scroll, target sentuh ≥ 44 px, dan tidak ada error konsol.
+// Butuh Vite :5173, FastAPI :8000 dengan ATC_TEST_MODE=true, dan MediaMTX dev.
+// Membuat data contoh di database dev (shift "Contoh UI").
+// Viewport admin 1440×900 dan 1024×768; tablet/PVT 1280×800, 915×340, 740×300, plus mode gelap.
+// Tablet/PVT dicek: tanpa scroll, target sentuh ≥ 44 px, tanpa error konsol.
 import { chromium } from '../../web/node_modules/playwright/index.mjs';
 import { mkdirSync } from 'node:fs';
 
@@ -20,7 +16,7 @@ if (!TOKEN) throw new Error('ATC_ADMIN_TOKEN belum diisi');
 mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch();
-// Pengaman: bila ada langkah yang macet (mis. browser kehabisan memori), hentikan dengan pesan, jangan menggantung.
+// Hentikan dengan pesan bila ada langkah yang macet.
 const watchdog = setTimeout(() => { console.error('Macet > 8 menit, dihentikan'); process.exit(2); }, 8 * 60 * 1000);
 const errors = [];
 const problems = [];

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kosongkan SEMUA data uji coba di server, sebelum pengambilan data sungguhan (23/11).
+# Kosongkan semua data uji coba di server sebelum pengambilan data sungguhan.
 # Jalankan sebagai admin (bukan root):
 #   /opt/atc-data-collection/deploy/reset-data.sh
 #
@@ -15,8 +15,7 @@
 set -euo pipefail
 
 main() {
-# Uji 25/11: `sudo -u atc find` gagal "restore initial working directory" bila dijalankan dari
-# /home/admin (user atc tidak boleh masuk ke sana), lalu skrip berhenti sebelum layanan dinyalakan.
+# User atc tidak boleh masuk /home/admin; tanpa cd, `sudo -u atc find` gagal
 cd /
 APP=/opt/atc-data-collection
 ENV_FILE=/etc/atc/atc.env

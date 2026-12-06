@@ -1,27 +1,20 @@
 #!/usr/bin/env bash
-# Kamera USB satu meja -> H.264 -> RTSP lokal MediaMTX (arsitektur §6).
-# Dipanggil MediaMTX (runOnInit) dengan: atc-camera.sh <path kamera> <port RTSP>
-# Path kamera (28/11): `meja1` = kamera wajah (dengan mic), `meja1_atas` = kamera atas
-# (mouse/keyboard, selalu TANPA audio).
-# MediaMTX menyalakannya ulang bila berhenti (runOnInitRestart), mis. kamera dicabut.
+# Kamera USB satu meja -> H.264 (+ Opus) -> RTSP lokal MediaMTX.
+# Dipanggil MediaMTX (runOnInit): atc-camera.sh <path kamera> <port RTSP>
+# `meja1` = kamera wajah (dengan mic), `meja1_atas` = kamera atas (tanpa audio).
 #
-# Perangkat per meja dipilih di dashboard (disimpan di /var/lib/atc/camera-devices.env), atau
-# diisi manual di /etc/atc/cameras.env. Pengaturan lain di /etc/atc/cameras.env (contoh: deploy/cameras.env.example):
+# Perangkat dipilih di dashboard (/var/lib/atc/camera-devices.env) atau diisi di /etc/atc/cameras.env:
 #   ATC_CAM_<PATH>          perangkat stabil, mis. ATC_CAM_MEJA1 / ATC_CAM_MEJA1_ATAS=/dev/v4l/by-path/...-video-index0
 #   ATC_CAM_INPUT_FORMAT    format dari kamera (default mjpeg)
-#   ATC_CAM_CAPTURE_SIZE    mode yang diminta dari kamera (default 1280x720; keputusan 28/11)
+#   ATC_CAM_CAPTURE_SIZE    mode yang diminta dari kamera (default 1280x720)
 #   ATC_CAM_OUTPUT_SIZE     ukuran akhir; bila beda dari capture, di-scale (default = capture)
 #   ATC_CAM_FRAMERATE       default 30
-#   ATC_CAM_BITRATE         default 4000k (720p30; benchmark 27/11: 2 kamera 30 fps penuh, CPU ±7% server)
+#   ATC_CAM_BITRATE         default 4000k
 #   ATC_CAM_AUDIO           auto (default) = mic bawaan kamera ikut terekam bila ada; off = video saja
 #   ATC_CAM_AUDIO_BITRATE   default 64k (Opus mono 48 kHz)
 #
-# Audio (28/11): mic dicari dari perangkat USB yang SAMA dengan kamera terpilih (sysfs), jadi
-# pilihan kamera di dashboard otomatis membawa mic-nya dan nomor card ALSA boleh berubah
-# setelah reboot. Opus dipilih karena WebRTC (live view) hanya menerima Opus; MediaMTX merekam
-# semua track ke fMP4 yang sama. Bila mic tidak ada/tidak bisa dibuka (mis. user atc belum di
-# grup audio), kamera tetap merekam VIDEO SAJA: audio tidak boleh menggagalkan video.
-# Nilai final ditentukan setelah verifikasi kamera di server (arsitektur §6, "Verifikasi wajib").
+# Mic dicari dari perangkat USB yang sama dengan kamera. Opus karena WebRTC hanya menerima Opus.
+# Bila mic tidak bisa dibuka, kamera tetap merekam video saja.
 set -euo pipefail
 
 MEJA="${1:?path kamera (meja1/meja1_atas/...) wajib}"
@@ -32,7 +25,7 @@ if [[ -r "$CONF" ]]; then
   # shellcheck disable=SC1090
   source "$CONF"
 fi
-# Pilihan kamera dari dashboard (Sistem → Kamera per meja) mengalahkan /etc/atc/cameras.env.
+# Pilihan kamera dari dashboard mengalahkan /etc/atc/cameras.env
 CHOICE="${ATC_CAMERA_DEVICES_FILE:-/var/lib/atc/camera-devices.env}"
 if [[ -r "$CHOICE" ]]; then
   # shellcheck disable=SC1090
@@ -81,8 +74,7 @@ camera_mic_card() {
   done
 }
 
-# Saat kamera di-restart, FFmpeg lama bisa masih memegang mic beberapa saat (uji 28/11: mic
-# gagal dibuka -> satu meja terekam tanpa suara). Jadi dicoba beberapa kali sebelum menyerah.
+# FFmpeg lama bisa masih memegang mic sesaat setelah restart, jadi dicoba beberapa kali
 mic_opens() {
   local attempt
   for attempt in 1 2 3 4 5; do

@@ -1,15 +1,8 @@
-# Caddy — satu server untuk admin (HTTPS) dan tablet/PVT (HTTP) (arsitektur §11, §17.1).
-# Dipasang oleh deploy/update.sh sebagai /etc/caddy/Caddyfile (menggantikan bawaan paket Fedora;
-# aslinya disimpan sebagai /etc/caddy/Caddyfile.fedora-orig).
+# Caddy: admin lewat HTTPS, tablet dan PVT lewat HTTP (tanpa perlu memasang root CA).
+# Dipasang deploy/update.sh sebagai /etc/caddy/Caddyfile.
 #
-# Tidak bergantung pada IP (keputusan 21/11): IP nuc-riset berbeda di tiap WiFi (rumah, ATC).
-# Caddy melayani alamat apa pun yang dipakai untuk mengakses server, dan sertifikat `tls internal`
-# dibuat saat pertama kali diakses (on-demand) setelah FastAPI mengizinkan namanya.
-# Root CA lokal Caddy cukup dipasang di laptop admin (opsional).
-#
-# Keputusan 21/11 (opsi A): halaman tablet & PVT juga lewat HTTP biasa, agar tablet/HP tidak perlu
-# memasang root CA. Yang lewat HTTP hanya halaman tablet/PVT + API-nya (skor dengan ID pseudonim);
-# dashboard admin, login, dan live view tetap HTTPS saja.
+# Melayani IP/nama apa pun; sertifikat `tls internal` dibuat saat pertama diakses
+# setelah FastAPI mengizinkan namanya.
 
 {
 	on_demand_tls {
@@ -46,7 +39,7 @@ https:// {
 		reverse_proxy 127.0.0.1:8000
 	}
 
-	# Halaman tablet & PVT milik branch kuesioner: disajikan FastAPI (header keamanan dari sana).
+	# Halaman tablet dan PVT disajikan FastAPI (beserta header keamanannya)
 	@pages path /p /p/* /pvt /pvt/* /shared/*
 	handle @pages {
 		reverse_proxy 127.0.0.1:8000
@@ -62,8 +55,7 @@ https:// {
 	}
 
 	# Dashboard admin (build React di web/dist): rute SPA jatuh ke index.html.
-	# Cache (23/11): file di /assets bernama hash (berubah tiap build) → boleh disimpan lama; selain itu
-	# (index.html dan rute SPA) wajib dicek ulang agar dashboard langsung versi baru setelah update.
+	# /assets bernama hash → cache lama; index.html dicek ulang agar versi baru langsung dipakai
 	handle {
 		@hashed path /assets/*
 		header @hashed Cache-Control "public, max-age=31536000, immutable"

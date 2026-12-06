@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Uji lapangan (28/11): rekam seperti pengambilan data sungguhan, lalu nilai apakah aman untuk 8 jam.
+# Uji lapangan: rekam seperti pengambilan data sungguhan, lalu nilai apakah aman untuk 8 jam.
 # Dijalankan di SERVER sebagai admin. Hanya membaca sistem; rekaman tidak diubah.
 #
 #   uji.sh start              mulai pencatat beban (latar), SEBELUM shift dimulai dari dashboard

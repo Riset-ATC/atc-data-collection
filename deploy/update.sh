@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Update aplikasi di server dari repo (C9). Jalankan sebagai admin (bukan root):
+# Update aplikasi di server dari repo. Jalankan sebagai admin (bukan root):
 #   /opt/atc-data-collection/deploy/update.sh            # tarik branch deploy terbaru lalu pasang
 #   /opt/atc-data-collection/deploy/update.sh --no-pull  # pasang ulang commit yang sedang ada
 #
@@ -74,7 +74,7 @@ sudo install -m 644 deploy/systemd/atc-api.service deploy/systemd/atc-mediamtx.s
 # Caddyfile utama (menggantikan bawaan Fedora; aslinya dicadangkan sekali).
 sudo test -e /etc/caddy/Caddyfile.fedora-orig || sudo cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.fedora-orig
 sudo install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
-# Sisa konfigurasi lama (daftar IP per situs, sebelum 21/11): tidak dipakai lagi.
+# Hapus sisa konfigurasi Caddy lama (daftar IP per situs)
 sudo rm -f /etc/caddy/Caddyfile.d/atc.caddyfile /etc/systemd/system/caddy.service.d/atc.conf /etc/atc/caddy.env
 sudo rmdir --ignore-fail-on-non-empty /etc/systemd/system/caddy.service.d 2>/dev/null || true
 sudo systemctl daemon-reload

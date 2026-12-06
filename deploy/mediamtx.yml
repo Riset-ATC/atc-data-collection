@@ -7,7 +7,6 @@
 # Sama dengan deploy/mediamtx.dev.yml, KECUALI:
 #   - sumber video = kamera USB lewat deploy/atc-camera.sh (bukan testsrc2);
 #   - recordPath absolut di /var/lib/atc/recordings (data persisten, bukan ./var).
-# Rujukan: docs/arsitektur_video_collection.md §6, §11; docs/deploy_fedora.md.
 ###############################################################################
 
 logLevel: info
@@ -78,7 +77,7 @@ paths:
   meja2:
     runOnInit: /opt/atc-data-collection/deploy/atc-camera.sh $MTX_PATH $RTSP_PORT
     runOnInitRestart: yes
-  # Kamera atas (28/11): menyorot mouse/keyboard, tanpa audio, opsional saat start shift.
+  # Kamera atas: tanpa audio, tidak wajib saat shift mulai
   meja1_atas:
     runOnInit: /opt/atc-data-collection/deploy/atc-camera.sh $MTX_PATH $RTSP_PORT
     runOnInitRestart: yes

@@ -1,4 +1,4 @@
-"""Pencatat beban server selama uji lapangan (28/11). Hanya MEMBACA; tidak mengubah sistem.
+"""Pencatat beban server selama uji lapangan. Hanya membaca; tidak mengubah sistem.
 
 Tiap INTERVAL detik satu baris CSV:
 - CPU total server, suhu CPU (k10temp), frekuensi rata-rata;

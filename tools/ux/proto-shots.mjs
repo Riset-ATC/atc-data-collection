@@ -1,4 +1,4 @@
-// Screenshot prototipe redesign: setiap layar × setiap arah.
+// Screenshot prototipe UI lokal (docs/ux-redesign/prototipe): setiap layar × setiap arah.
 //   node tools/ux/proto-shots.mjs
 import { chromium } from '../../web/node_modules/playwright/index.mjs';
 import { mkdirSync } from 'node:fs';

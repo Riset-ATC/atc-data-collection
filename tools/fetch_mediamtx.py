@@ -22,7 +22,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "v1.21.3"  # arsitektur §6: versi yang dipakai proyek
+VERSION = "v1.21.3"
 BASE_URL = f"https://github.com/bluenviron/mediamtx/releases/download/{VERSION}"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEST_DIR = REPO_ROOT / "bin" / "mediamtx" / VERSION

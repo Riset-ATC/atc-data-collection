@@ -4,8 +4,7 @@
 # Jalankan dari AKAR REPO (recordPath relatif terhadap direktori kerja):
 #   bin/mediamtx/v1.21.3/mediamtx.exe deploy/mediamtx.dev.yml
 #
-# Rujukan: docs/arsitektur_video_collection.md §6 (konfigurasi), §17.4 (mode dev).
-# Mulai C6: autentikasi lewat FastAPI + hook. Jalankan FastAPI di 127.0.0.1:8000.
+# Autentikasi dan hook lewat FastAPI di 127.0.0.1:8000.
 # Kunci yang tidak ditulis di sini memakai default bawaan v1.21.3.
 ###############################################################################
 
@@ -27,7 +26,7 @@ rtsp: yes
 rtspAddress: 127.0.0.1:8554
 rtspTransports: [tcp]
 
-# ---- Control API: hanya loopback (dipakai FastAPI mulai C6) -----------------
+# ---- Control API: hanya loopback (dipakai FastAPI) --------------------------
 api: yes
 apiAddress: 127.0.0.1:9997
 
@@ -36,22 +35,16 @@ apiAddress: 127.0.0.1:9997
 webrtc: yes
 webrtcAddress: 127.0.0.1:8889
 webrtcTrustedProxies: [127.0.0.1]
-# Listener UDP/ICE untuk media WebRTC. TIDAK bisa dibatasi ke 127.0.0.1:
-# browser (dan klien WebRTC lain) tidak menawarkan kandidat loopback, jadi
-# pasangan ICE hanya terbentuk lewat IP interface (terbukti saat uji C2).
-# Aman karena media hanya mengalir setelah signaling WHEP yang sah, dan
-# signaling itu sendiri hanya loopback (webrtcAddress di atas).
-# Windows dapat menampilkan prompt firewall untuk mediamtx.exe pada run pertama.
+# Media WebRTC tidak bisa dibatasi ke 127.0.0.1 karena browser tidak menawarkan kandidat
+# loopback. Aman karena media hanya mengalir setelah signaling WHEP yang sah.
 webrtcLocalUDPAddress: :8189
 webrtcIPsFromInterfaces: yes
 
-# ---- Autentikasi (C6) ---------------------------------------------------------
-# Setiap publish/read ditanyakan ke FastAPI (arsitektur §6):
+# ---- Autentikasi lewat FastAPI ----------------------------------------------
 #   - publish: hanya FFmpeg lokal ke meja1/meja2 (+ meja1_atas/meja2_atas);
 #   - read WHEP (live view): wajib token dari /api/admin/live-token;
 #   - read RTSP: hanya dari localhost (alat pemeriksa).
-# FastAPI harus berjalan di 127.0.0.1:8000. Bila belum menyala, publish FFmpeg
-# ditolak dan dicoba ulang otomatis (runOnInitRestart) sampai FastAPI siap.
+# Bila FastAPI belum menyala, publish ditolak dan dicoba ulang otomatis.
 authMethod: http
 authHTTPAddress: http://127.0.0.1:8000/internal/mediamtx/auth
 # Control API hanya loopback; metrics/pprof/playback dimatikan di atas.
@@ -62,10 +55,9 @@ authHTTPExclude:
 
 # ---- Default semua path ------------------------------------------------------
 pathDefaults:
-  # Rekaman dimatikan; FastAPI menyalakannya per shift lewat Control API (C7).
+  # Rekaman dimatikan; FastAPI menyalakannya per shift lewat Control API.
   record: no
-  # recordPath default; per shift akan di-PATCH ke <ATC_RECORDINGS_DIR>/<shift_id>/ (C7).
-  # Segmen di _unassigned tercatat sebagai event segment_unmapped (file tetap ada).
+  # Default; per shift di-PATCH ke <ATC_RECORDINGS_DIR>/<shift_id>/.
   recordPath: ./var/recordings/_unassigned/%path_%Y-%m-%d_%H-%M-%S-%f_%z
   recordFormat: fmp4
   recordPartDuration: 1s
@@ -76,16 +68,15 @@ pathDefaults:
   useAbsoluteTimestamp: no
   # Jangan izinkan publisher lain mengambil alih path meja.
   overridePublisher: no
-  # Hook ke FastAPI (C6). curl bawaan Windows 10+/Fedora. $MTX_* diisi MediaMTX.
+  # Hook ke FastAPI; $MTX_* diisi MediaMTX
   runOnAvailable: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/available?path=$MTX_PATH"
   runOnUnavailable: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/unavailable?path=$MTX_PATH"
   runOnRecordSegmentCreate: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-create" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH"
   runOnRecordSegmentComplete: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-complete" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH" --data-urlencode "duration=$MTX_SEGMENT_DURATION"
 
 # ---- Meja: kamera virtual ---------------------------------------------------
-# testsrc2 848x480@30 fps (16:9 ~480p) + overlay nama meja, jam lokal, nomor frame.
-# Overlay jam dipakai juga untuk uji akurasi timestamp (§7).
-# libx264 ultrafast + zerolatency => tanpa B-frame (wajib untuk WebRTC).
+# testsrc2 848x480@30 fps dengan overlay nama meja, jam lokal, dan nomor frame.
+# ultrafast + zerolatency => tanpa B-frame (wajib untuk WebRTC).
 paths:
   meja1:
     runOnInit: >-
@@ -103,7 +94,7 @@ paths:
       -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 -b:v 1500k
       -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH
     runOnInitRestart: yes
-  # Kamera atas (28/11): pola berbeda agar mudah dibedakan dari kamera wajah.
+  # Kamera atas memakai pola berbeda agar mudah dibedakan
   meja1_atas:
     runOnInit: >-
       ffmpeg -hide_banner -loglevel warning -re
