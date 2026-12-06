@@ -10,6 +10,13 @@
 
 Menilai apakah sistem aman merekam 8 jam. Hanya membaca sistem; file rekaman tidak diubah.
 
+| File | Fungsi |
+|---|---|
+| `uji.sh` | Pintu masuk di server: `start`, `status`, `stop [folder]` |
+| `monitor.py` | Pencatat beban tiap beberapa detik: CPU per proses, suhu, RAM, disk, status kamera dari MediaMTX |
+| `collect.py` | Analisis file rekaman satu shift: FPS nyata per detik, jeda antar-frame, level audio, spektrogram |
+| `report.py` | Laporan di laptop: `laporan.md` dan grafik FPS, CPU, RAM, disk, audio |
+
 Di server, sebagai `admin`:
 ```
 /opt/atc-data-collection/tools/uji_lapangan/uji.sh start    # sebelum Mulai shift
