@@ -41,7 +41,6 @@ def test_routes_require_login(client, admin):
     assert client.get("/api/admin/subjects").status_code == 401
     assert client.post("/api/admin/subjects", json={}).status_code == 401
     assert client.get("/api/admin/shifts").status_code == 401
-    assert client.post("/api/shifts/SH-00000000/events", json={"type": "audio_start"}).status_code == 401
 
 
 # ---- Meja & subjek -------------------------------------------------------------
@@ -254,40 +253,3 @@ def test_data_survives_restart(admin_client):
     assert login(fresh).status_code == 200
     assert {s["subject_id"] for s in fresh.get("/api/admin/subjects").json()} == {a, b}
     assert fresh.get(f"/api/admin/shifts/{shift_id}").json()["status"] == "prepared"
-
-
-# ---- Event modul lain -------------------------------------------------------------
-
-
-def test_external_event_recorded_with_server_time(admin_client):
-    a, b = new_subject(admin_client), new_subject(admin_client)
-    shift_id = new_shift(admin_client, a, b).json()["shift_id"]
-    r = admin_client.post(
-        f"/api/shifts/{shift_id}/events",
-        json={"type": "audio_start", "station": "meja2", "payload": {"device": "mic1"}, "client_ts": "2026-11-20T08:00:00+07:00"},
-    )
-    assert r.status_code == 201, r.text
-    ev = r.json()
-    assert ev["source"] == "external" and ev["station"] == "meja2"
-    assert ev["client_ts"].startswith("2026-11-20T01:00:00")
-    assert ev["server_ts"] != ev["client_ts"]
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        {"type": "Audio Start"},
-        {"type": "x"},
-        {"type": "audio_start", "station": "meja9"},
-        {"type": "audio_start", "client_ts": "2026-11-20T08:00:00"},  # tanpa zona waktu
-    ],
-)
-def test_external_event_validated(admin_client, body):
-    a, b = new_subject(admin_client), new_subject(admin_client)
-    shift_id = new_shift(admin_client, a, b).json()["shift_id"]
-    assert admin_client.post(f"/api/shifts/{shift_id}/events", json=body).status_code == 422
-
-
-def test_external_event_unknown_shift(admin_client):
-    r = admin_client.post("/api/shifts/SH-00000000/events", json={"type": "audio_start"})
-    assert r.status_code == 404

@@ -50,8 +50,8 @@ async def shift_questionnaire(shift_id: str) -> dict:
 
 @router.get("/{shift_id}/export.json")
 async def export_json(shift_id: str) -> Response:
-    data = await run_in_threadpool(_with_db, lambda db: reporting.export_shift_json(db, shift_id, utc_now()))
-    body = json.dumps(data, ensure_ascii=False, indent=2)
+    export = await run_in_threadpool(_with_db, lambda db: reporting.export_shift_json(db, shift_id, utc_now()))
+    body = json.dumps(export, ensure_ascii=False, indent=2)
     return _download(body, f"{shift_id}_kuesioner.json", "application/json")
 
 

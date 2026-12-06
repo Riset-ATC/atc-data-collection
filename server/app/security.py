@@ -107,12 +107,12 @@ def read_token(secret_key: str | None, token: str | None, max_age_s: float) -> P
     if not token:
         return None
     try:
-        data = _serializer(secret_key).loads(token, max_age=max_age_s)
+        claims = _serializer(secret_key).loads(token, max_age=max_age_s)
     except (SignatureExpired, BadSignature):
         return None
-    if not isinstance(data, dict):
+    if not isinstance(claims, dict):
         return None
-    role, subject, fingerprint = data.get("r"), data.get("s"), data.get("f")
+    role, subject, fingerprint = claims.get("r"), claims.get("s"), claims.get("f")
     if not all(isinstance(v, str) and v for v in (role, subject, fingerprint)):
         return None
     return Principal(role=role, subject=subject, fingerprint=fingerprint)

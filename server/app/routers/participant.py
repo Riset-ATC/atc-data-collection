@@ -70,10 +70,10 @@ def _run(token: str, action):  # noqa: ANN001
 async def _handle(request: Request, action, *, needs_body: bool = False) -> JSONResponse:  # noqa: ANN001
     try:
         body = await _body(request) if needs_body else {}
-        result = await run_in_threadpool(_run, _bearer(request), lambda db, st, a, now: action(db, st, a, now, body))
+        reply = await run_in_threadpool(_run, _bearer(request), lambda db, st, a, now: action(db, st, a, now, body))
     except QError as exc:
         return error_response(exc)
-    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+    return JSONResponse(reply, headers={"Cache-Control": "no-store"})
 
 
 def _ctx(db: Session, assignment: ShiftAssignment | None) -> q.Ctx:

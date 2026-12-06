@@ -5,7 +5,7 @@
 - Hook: dipetakan ke shift + meja dari path segmen, idempoten, tidak membuang rekaman.
 - Endpoint internal hanya untuk proses lokal.
 
-Format nilai hook mengikuti uji langsung MediaMTX v1.21.3 (2026-11-19):
+Format nilai hook mengikuti MediaMTX v1.21.3:
 `MTX_SEGMENT_DURATION` = detik desimal (mis. "5.299999999"), nama file berisi jam
 lokal + `%z` (mis. `meja1_2026-11-19_14-16-38-651332_+0700.mp4`), path absolut.
 """

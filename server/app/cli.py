@@ -145,13 +145,13 @@ def cmd_organize_recordings(args: argparse.Namespace) -> int:
         shifts = db.query(Shift).filter(Shift.status == ShiftStatus.FINALIZED.value).order_by(Shift.created_at).all()
         changed = 0
         for shift in shifts:
-            result = organize_shift(db, settings, shift)
-            if not result["moved"] and not result["problems"]:
+            outcome = organize_shift(db, settings, shift)
+            if not outcome["moved"] and not outcome["problems"]:
                 continue  # sudah sesuai aturan
             changed += 1
             _write_manifest(settings, shift.recording_dir or shift.shift_id, build_manifest(db, shift.shift_id))
-            print(f"{shift.shift_id} ({shift.label}) -> {result['dir']}: {result['moved']} file dipindah")
-            for problem in result["problems"]:
+            print(f"{shift.shift_id} ({shift.label}) -> {outcome['dir']}: {outcome['moved']} file dipindah")
+            for problem in outcome["problems"]:
                 failed = True
                 print(f"  MASALAH: {problem}", file=sys.stderr)
     if not changed:

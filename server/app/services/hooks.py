@@ -59,12 +59,12 @@ class SegmentRef:
 
 
 def parse_go_duration(value: str | None) -> float | None:
-    """`MTX_SEGMENT_DURATION` (format durasi Go, mis. `15m0.5s`) → detik."""
+    """`MTX_SEGMENT_DURATION` → detik. MediaMTX v1.21.3 mengirim detik desimal; format durasi Go (`15m0.5s`) juga diterima."""
     if not value:
         return None
     text_value = value.strip()
     try:
-        return float(text_value)  # jaga-jaga bila dikirim sebagai detik
+        return float(text_value)
     except ValueError:
         pass
     parts = _GO_DURATION_PART.findall(text_value)

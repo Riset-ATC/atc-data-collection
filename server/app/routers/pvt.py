@@ -67,10 +67,10 @@ async def _device(request: Request, action, *, body_limit: int | None = None) ->
         if limiter.is_blocked(key):
             raise QError(429, "rate_limited", "Terlalu banyak permintaan, coba lagi sebentar")
         body = await _body(request, body_limit) if body_limit else None
-        result = await run_in_threadpool(run, body)
+        reply = await run_in_threadpool(run, body)
     except QError as exc:
         return error_response(exc)
-    status_code, content = result if isinstance(result, tuple) else (200, result)
+    status_code, content = reply if isinstance(reply, tuple) else (200, reply)
     return _json(content, status_code)
 
 
@@ -87,19 +87,19 @@ async def open_session(request: Request) -> JSONResponse:
         if limiter.is_blocked(key):
             raise QError(429, "rate_limited", "Terlalu banyak permintaan, coba lagi sebentar")
         body = await _body(request)
-
-        def run() -> dict:
-            with Session(get_engine(), expire_on_commit=False) as db:
-                return pvt.open_device_session(db, body.get("code"), utc_now())
-
-        try:
-            result = await run_in_threadpool(run)
-        except QError:
-            limiter.record_failure(key)
-            raise
     except QError as exc:
         return error_response(exc)
-    return _json(result, 201)
+
+    def run() -> dict:
+        with Session(get_engine(), expire_on_commit=False) as db:
+            return pvt.open_device_session(db, body.get("code"), utc_now())
+
+    try:
+        reply = await run_in_threadpool(run)
+    except QError as exc:
+        limiter.record_failure(key)
+        return error_response(exc)
+    return _json(reply, 201)
 
 
 @router.get("/config")

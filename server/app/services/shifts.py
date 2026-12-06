@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from threading import Lock
 
 from sqlalchemy import select
@@ -233,34 +232,3 @@ def cancel_shift(db: Session, shift_id: str) -> Shift:
     record_event(db, type="shift_cancelled", source=EventSource.ADMIN, shift_id=shift.shift_id)
     db.commit()
     return shift
-
-
-def add_external_event(
-    db: Session,
-    settings: Settings,
-    shift_id: str,
-    *,
-    type: str,
-    station: str | None = None,
-    payload: dict | None = None,
-    client_ts: datetime | None = None,
-) -> SessionEvent:
-    """Event dari modul lain dengan waktu server."""
-    shift = get_shift(db, shift_id)
-    station_id = None
-    if station is not None:
-        by_name = {s.name: s for s in configured_stations(db, settings)}
-        if station not in by_name:
-            raise ShiftInvalid(f"Meja {station} tidak dikenal")
-        station_id = by_name[station].id
-    event = record_event(
-        db,
-        type=type,
-        source=EventSource.EXTERNAL,
-        shift_id=shift.shift_id,
-        station_id=station_id,
-        payload=payload,
-        client_ts=client_ts,
-    )
-    db.commit()
-    return event

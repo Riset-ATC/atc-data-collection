@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy.orm import Session
-
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from app.auth import require_admin
 from app.config import get_settings
@@ -22,9 +19,6 @@ from app.services.lifecycle import Lifecycle, build_manifest
 from app.services.shifts import ShiftError
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
-
-# Event dari modul lain (mis. audio)
-events_router = APIRouter(prefix="/api/shifts", tags=["events"], dependencies=[Depends(require_admin)])
 
 
 def _http_error(exc: ShiftError) -> HTTPException:
@@ -181,32 +175,3 @@ def shift_manifest(shift_id: str, db: Session = Depends(get_db)):
     return JSONResponse(
         manifest, headers={"Content-Disposition": f'attachment; filename="{shift_id}_manifest.json"'}
     )
-
-
-# ---- Event modul lain ------------------------------------------------------------
-
-
-class ExternalEventCreate(BaseModel):
-    type: str = Field(pattern=r"^[a-z][a-z0-9_]{1,63}$")
-    station: str | None = None
-    payload: dict | None = None
-    # Hanya informasi; acuan waktu tetap server_ts
-    client_ts: AwareDatetime | None = None
-
-
-@events_router.post("/{shift_id}/events", response_model=EventOut, status_code=201)
-def add_event(shift_id: str, payload: ExternalEventCreate, db: Session = Depends(get_db)):
-    client_ts: datetime | None = payload.client_ts
-    try:
-        event = shift_service.add_external_event(
-            db,
-            get_settings(),
-            shift_id,
-            type=payload.type,
-            station=payload.station,
-            payload=payload.payload,
-            client_ts=client_ts,
-        )
-    except ShiftError as exc:
-        raise _http_error(exc) from exc
-    return EventOut.of(event)
