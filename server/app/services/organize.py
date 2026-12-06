@@ -61,7 +61,7 @@ def session_boundaries(shift: Shift) -> dict[int, datetime]:
 
 
 def session_of(shift: Shift, start: datetime) -> int:
-    """Sesi sebuah segmen menurut waktu mulainya (dipakai penataan folder dan ringkasan segmen)."""
+    """Sesi sebuah segmen menurut waktu mulainya (dipakai penataan folder dan ekspor)."""
     seq = 1
     for k, boundary in sorted(session_boundaries(shift).items()):
         if start >= boundary - SESSION_BOUNDARY_TOLERANCE:

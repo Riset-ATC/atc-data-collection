@@ -1,8 +1,13 @@
-"""Status dan ekspor kuesioner/PVT per shift untuk dashboard admin."""
+"""Status kuesioner/PVT per shift dan ekspor .xlsx untuk dashboard admin."""
 
 from __future__ import annotations
 
-import json
+import re
+import zipfile
+from datetime import datetime, timedelta
+from io import BytesIO
+from xml.etree import ElementTree
+
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -29,16 +34,6 @@ from test_questionnaire import (  # noqa: F401  (fixture `shift` dipakai lewat n
 def status(shift_id: str, now) -> dict:  # noqa: ANN001
     with Session(get_engine(), expire_on_commit=False) as db:
         return reporting.shift_questionnaire(db, shift_id, now)
-
-
-def export_json(shift_id: str, now) -> dict:  # noqa: ANN001
-    with Session(get_engine(), expire_on_commit=False) as db:
-        return reporting.export_shift_json(db, shift_id, now)
-
-
-def export_csv(shift_id: str, table: str) -> str:
-    with Session(get_engine(), expire_on_commit=False) as db:
-        return reporting.export_shift_csv(db, shift_id, table)
 
 
 def record_pvt(b: dict, now) -> dict:  # noqa: ANN001
@@ -97,189 +92,106 @@ def test_status_during_session_and_pvt(shift):
     assert pa["POST"]["state"] == "BELUM ADA DATA"
 
 
-def test_export_json_and_csv(shift):
-    sid = shift["shift_id"]
-    record_pvt(pvt_body(shift["A"], sid, "PRE", T0), T0)
-    begin(sid, T0)
-    clock = Clock(T0)
-    tick(clock.now)
-    a1 = assignment_id(sid, "meja1")
-    complete_current(clock, a1, kss=6, sp7=2)
-
-    out = export_json(sid, clock.now)
-    assert out["export_format"] == "atc-shift-questionnaire-export.v1"
-    assert out["shift"]["shift_id"] == sid and out["shift"]["protocol"]["period_ms"] == 15 * 60_000
-    assert set(out) >= {"participants", "assessments", "reminders", "pvt_results", "pvt_trials", "events"}
-    assert len(out["participants"]) == 2
-    base = next(a for a in out["assessments"] if a["session_participant_id"] == f"SP-{a1}")
-    assert (base["kind"], base["status"], base["kss_score"], base["sp7_score"]) == ("BASELINE", "SUBMITTED", 6, 2)
-    assert base["fill_duration_ms"] == 10_000 and base["start_delay_ms"] == 0
-    assert base["session_id"] == f"{sid}-S1" and base["slot_code"] == "meja1"
-    assert out["pvt_results"][0]["flags"] == ["outcome_recomputed"] and "flags_json" not in out["pvt_results"][0]
-    assert len(out["pvt_trials"]) == 6
-    types = [e["type"] for e in out["events"]]
-    assert "pvt_result_recorded" in types and "assessment_submitted" in types
-    submitted = next(e for e in out["events"] if e["type"] == "assessment_submitted")
-    assert isinstance(submitted["payload"], dict) and "payload_json" not in submitted
-    json.dumps(out)  # bisa diserialisasi
-
-    csv = export_csv(sid, "assessments")
-    header, *rows = csv.rstrip("\r\n").split("\r\n")
-    assert header.split(",")[:3] == ["session_id", "shift_id", "shift_seq"]
-    assert len(rows) == len(out["assessments"])
-    assert export_csv(sid, "pvt_trials").count("\r\n") == 1 + 6
-    assert '"[""outcome_recomputed""]"' in export_csv(sid, "pvt_results"), "flags_json dikutip"
-    assert export_csv(sid, "reminders") == "" or export_csv(sid, "reminders").startswith("session_id,")
+NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 
-def test_csv_cell_rules():
-    cell = reporting._csv_cell
-    assert cell(None) == "" and cell(True) == "1" and cell(450.0) == "450" and cell(2.258) == "2.258"
-    assert cell("=SUM(A1)") == "'=SUM(A1)" and cell("@x") == "'@x" and cell("-cmd") == "'-cmd"
-    assert cell("-5") == "-5" and cell(-5) == "-5"
-    assert cell('a,"b"') == '"a,""b"""'
+def read_xlsx(content: bytes) -> dict[str, list[list]]:
+    """Baca kembali .xlsx: sel waktu jadi teks "YYYY-MM-DD HH:MM:SS.fff", sel tautan jadi (target, teks)."""
+    zf = zipfile.ZipFile(BytesIO(content))
+    names = [s.get("name") for s in ElementTree.fromstring(zf.read("xl/workbook.xml")).iter(f"{{{NS['m']}}}sheet")]
+    out = {}
+    for i, name in enumerate(names, start=1):
+        rows = []
+        for row in ElementTree.fromstring(zf.read(f"xl/worksheets/sheet{i}.xml")).iterfind("m:sheetData/m:row", NS):
+            cells: dict[int, object] = {}
+            for c in row.iterfind("m:c", NS):
+                col = sum((ord(ch) - 64) * 26 ** k for k, ch in enumerate(reversed(re.match(r"[A-Z]+", c.get("r"))[0]))) - 1
+                f, v, t = c.find("m:f", NS), c.find("m:v", NS), c.find("m:is/m:t", NS)
+                if f is not None:
+                    cells[col] = (re.match(r'HYPERLINK\("((?:[^"]|"")*)"', f.text)[1], v.text)
+                elif t is not None:
+                    cells[col] = t.text
+                elif c.get("s") == "2":
+                    at = datetime(1899, 12, 30) + timedelta(days=float(v.text))
+                    cells[col] = at.isoformat(sep=" ", timespec="milliseconds")
+                else:
+                    number = float(v.text)
+                    cells[col] = int(number) if number.is_integer() else number
+            rows.append([cells.get(k) for k in range(max(cells) + 1)] if cells else [])
+        out[name] = [r + [None] * (len(rows[0]) - len(r)) for r in rows]  # sel kosong di ujung baris
+    return out
 
 
-def test_http_endpoints(admin_client, shift, client):
-    sid = shift["shift_id"]
-    r = admin_client.get(f"/api/admin/shifts/{sid}/questionnaire")
-    assert r.status_code == 200 and len(r.json()["participants"]) == 2
-    assert r.json()["csv_tables"] == ["participants", "assessments", "reminders", "pvt_results", "pvt_trials", "events"]
-    assert admin_client.get("/api/admin/shifts/SH-TIDAKADA/questionnaire").status_code == 404
-
-    j = admin_client.get(f"/api/admin/shifts/{sid}/export.json")
-    assert j.status_code == 200 and f'filename="{sid}_kuesioner.json"' in j.headers["content-disposition"]
-    assert j.json()["shift"]["shift_id"] == sid
-    c = admin_client.get(f"/api/admin/shifts/{sid}/export/participants.csv")
-    assert c.status_code == 200 and c.headers["content-type"].startswith("text/csv")
-    assert c.content.startswith("﻿".encode()) and f'filename="{sid}_participants.csv"' in c.headers["content-disposition"]
-    assert c.text.lstrip("﻿").startswith("session_participant_id,session_id,shift_id")
-    assert admin_client.get(f"/api/admin/shifts/{sid}/export/rahasia.csv").status_code == 404
-
-    anon = type(client)(client.app)
-    for url in (f"/api/admin/shifts/{sid}/questionnaire", f"/api/admin/shifts/{sid}/export.json",
-                f"/api/admin/shifts/{sid}/export/events.csv"):
-        assert anon.get(url).status_code == 401, url
-
-
-def test_tablet_rows_include_occupant_questionnaire(admin_client, shift):
-    rows = {r["station"]: r for r in admin_client.get("/api/admin/tablets").json()}
-    assert rows["meja1"]["occupant"] is None and rows["meja1"]["questionnaire"] is None
-    from app.timeutil import utc_now
-
-    now = utc_now()
-    begin(shift["shift_id"], now - MIN)
-    tick(now)
-    rows = {r["station"]: r for r in admin_client.get("/api/admin/tablets").json()}
-    qn = rows["meja1"]["questionnaire"]
-    assert qn["subject_id"] == shift["A"] and qn["baseline_status"] == "DUE" and qn["current"]["kind"] == "BASELINE"
-
-
-# ---- Ringkasan ------------------------------------------------------------------------
-
-
-def summary(shift_id: str, table: str) -> list[list[str]]:
-    import csv
-    import io
-
+def export(shift_id: str) -> dict[str, list[list]]:
     with Session(get_engine(), expire_on_commit=False) as db:
-        text = reporting.export_summary_csv(db, get_settings(), shift_id, table)
-    assert text.splitlines()[0].count(";") >= 3 and "," not in text.splitlines()[0], "ringkasan pakai titik koma"
-    return list(csv.reader(io.StringIO(text), delimiter=";"))
+        content, _ = reporting.export_xlsx(db, get_settings(), shift_id)
+    return read_xlsx(content)
 
 
-def test_summary_tables_in_wib_with_names(admin_client):
+def test_xlsx_sheets_in_local_time(admin_client):
     from sqlalchemy import select
 
-    from app.models import RecordingSegment, SegmentStatus, Station
+    from app.models import RecordingSegment, SegmentStatus, Shift, Station
     from test_questionnaire import change_session
 
     a = admin_client.post("/api/admin/subjects", json={"note": "Budi"}).json()["subject_id"]
     b = admin_client.post("/api/admin/subjects", json={"note": "Citra"}).json()["subject_id"]
     sid = admin_client.post("/api/admin/shifts", json={"label": "Ringkas", "assignments": {"meja1": a, "meja2": b}}).json()["shift_id"]
     record_pvt(pvt_body(a, sid, "PRE", T0), T0)
+    record_pvt(pvt_body(b, sid, "PRE", T0, status="ABORTED", elapsed_ms=40_000), T0)
     begin(sid, T0)
     clock = Clock(T0)
     tick(clock.now)
     complete_current(clock, assignment_id(sid, "meja1"), kss=6, sp7=2)
-    swap = T0 + 60 * MIN
-    change_session(sid, swap)  # Ganti sesi tepat di menit 60 (tanpa masa pergantian)
+    change_session(sid, T0 + 60 * MIN)
     with Session(get_engine()) as db:
+        db.get(Shift, sid).recording_dir = "2026-11-21_Ringkas"
         st = {s.name: s.id for s in db.scalars(select(Station))}
         for k in range(5):
-            db.add(RecordingSegment(shift_id=sid, station_id=st["meja1"], file_path=f"{sid}/m1_{k}.mp4",
-                                    status=SegmentStatus.COMPLETE.value, file_start_at=T0 + k * 15 * MIN,
-                                    duration_s=900.0, size_bytes=170_000_000))
+            for cam, name in (("atas", "meja1_atas"), ("wajah", "meja1")):
+                db.add(RecordingSegment(
+                    shift_id=sid, station_id=st["meja1"], camera=cam, status=SegmentStatus.COMPLETE.value,
+                    file_path=f"2026-11-21_Ringkas/Sesi{1 if k < 4 else 2}/Meja1/{cam.capitalize()}/{name}_segmen{k + 1}.mp4",
+                    file_start_at=T0 + k * 15 * MIN + timedelta(milliseconds=133), duration_s=900.5,
+                ))
         db.commit()
 
-    sesi = summary(sid, "ringkasan_sesi")
-    assert sesi[0] == ["Sesi", "Meja", "Nama subjek", "ID subjek", "Mulai (WIB)", "Selesai (WIB)", "Durasi (menit)"]
-    assert sesi[1][:4] == ["Sesi 1", "Meja 1", "Budi", a] and sesi[1][4] == "2026-11-21 08:00:00", "T0 01:00 UTC = 08:00 WIB"
-    assert sesi[1][6] == "60"
-    assert all(r[0] != "Pergantian operator" for r in sesi), "Ganti sesi tanpa jeda: tidak ada baris pergantian"
-    assert [r[:3] for r in sesi if r[0] == "Sesi 2"] == [["Sesi 2", "Meja 1", "Citra"], ["Sesi 2", "Meja 2", "Budi"]]
-    assert next(r for r in sesi if r[0] == "Sesi 2")[4] == "2026-11-21 09:00:00"
+    book = export(sid)
+    assert list(book) == ["Video", "Sesi", "Kuesioner", "PVT", "PVT_Stimulus"]
 
-    kss = summary(sid, "ringkasan_kss_sp7")
-    budi = next(r for r in kss[1:] if r[2] == "Budi" and r[4] == "Baseline")
-    assert budi[8:11] == ["6", "2", "tersimpan"] and budi[5] == "2026-11-21 08:00:00"
+    video = book["Video"]
+    assert video[0] == ["Sesi", "Meja", "Kamera", "ID Subjek", "Nama", "Mulai", "Selesai", "Durasi (s)", "File"]
+    assert video[1] == [1, "Meja 1", "Wajah", a, "Budi", "2026-11-21 08:00:00.133", "2026-11-21 08:15:00.633", 900.5,
+                        ("Sesi1/Meja1/Wajah/meja1_segmen1.mp4", "meja1_segmen1.mp4")], "WIB + ms, tautan relatif folder shift"
+    assert [r[2] for r in video[1:9]] == ["Wajah"] * 4 + ["Atas"] * 4, "per kamera, urut waktu"
+    assert [r[0] for r in video[1:]] == [1] * 8 + [2] * 2, "segmen mulai menit 60 = Sesi 2"
+    assert video[-1][3:5] == [b, "Citra"]
 
-    pvt_rows = summary(sid, "ringkasan_pvt")
-    assert pvt_rows[1][:4] == ["Budi", a, "sebelum shift", "diterima"] and pvt_rows[1][6] == "450"
+    sesi = book["Sesi"]
+    assert sesi[0] == ["Sesi", "Meja", "ID Subjek", "Nama", "Mulai", "Selesai", "Durasi (s)"]
+    assert sesi[1] == [1, "Meja 1", a, "Budi", "2026-11-21 08:00:00.000", "2026-11-21 09:00:00.000", 3600]
+    assert [r[:4] for r in sesi[3:]] == [[2, "Meja 1", b, "Citra"], [2, "Meja 2", a, "Budi"]]
+    assert sesi[3][5] is None, "sesi berjalan: Selesai kosong"
 
-    seg = summary(sid, "ringkasan_segmen")
-    assert [r[0] for r in seg[1:]] == ["Sesi 1"] * 4 + ["Sesi 2"], "segmen mulai menit 60 = Sesi 2"
-    assert seg[0][1:3] == ["Meja", "Kamera"] and seg[1][2] == "Wajah"
-    assert seg[5][3] == "Citra" and seg[1][8] == "15" and seg[1][9] == "170"
-    assert seg[0][-2:] == ["Ganti sesi di detik", "Keterangan ganti sesi"]
-    assert all(r[-2:] == ["", ""] for r in seg[1:]), "Ganti sesi tepat di batas file: tidak ada penanda"
+    kuesioner = book["Kuesioner"]
+    assert kuesioner[0] == ["Sesi", "Meja", "ID Subjek", "Nama", "Jenis", "Jadwal", "Tersimpan", "SP-7", "KSS", "Status"]
+    budi = next(r for r in kuesioner[1:] if r[3] == "Budi" and r[4] == "Baseline" and r[0] == 1)
+    assert budi[5] == "2026-11-21 08:00:00.000" and budi[7:] == [2, 6, "Tersimpan"]
 
-    r = admin_client.get(f"/api/admin/shifts/{sid}/summary/ringkasan_sesi.csv")
-    assert r.status_code == 200 and r.content.startswith("﻿".encode())
-    assert f'filename="{sid}_ringkasan_sesi.csv"' in r.headers["content-disposition"]
-    assert admin_client.get(f"/api/admin/shifts/{sid}/summary/lain.csv").status_code == 404
-    q = admin_client.get(f"/api/admin/shifts/{sid}/questionnaire").json()
-    assert q["summary_tables"] == ["ringkasan_sesi", "ringkasan_kss_sp7", "ringkasan_pvt", "ringkasan_segmen"]
+    pvt_rows = book["PVT"]
+    assert pvt_rows[0] == ["ID Subjek", "Nama", "Fase", "Mulai", "Selesai", "Median RT (ms)", "Lapse",
+                           "False Start", "Skor (%)", "Status"]
+    assert pvt_rows[1][:6] == [a, "Budi", "Awal", "2026-11-21 07:57:00.000", "2026-11-21 08:00:00.000", 450]
+    assert pvt_rows[1][-1] == "Diterima" and pvt_rows[2][-1] == "Dibatalkan"
 
-
-def test_summary_csv_quotes_semicolons_but_not_commas():
-    rows = [{"Nama subjek": "Budi; pagi", "Catatan": "a,b"}]
-    assert reporting.to_csv(rows, ";") == 'Nama subjek;Catatan\r\n"Budi; pagi";a,b\r\n'
-    assert reporting.to_csv(rows) == 'Nama subjek,Catatan\r\nBudi; pagi,"a,b"\r\n', "ekspor mentah tetap koma"
-
-
-def test_segment_summary_marks_session_change_inside_file(admin_client):
-    """Ganti sesi di tengah file: file ditandai detik pergantiannya."""
-    from sqlalchemy import select
-
-    from app.models import RecordingSegment, SegmentStatus, Station
-    from test_questionnaire import change_session
-
-    a = admin_client.post("/api/admin/subjects", json={"note": "Budi"}).json()["subject_id"]
-    b = admin_client.post("/api/admin/subjects", json={"note": "Citra"}).json()["subject_id"]
-    sid = admin_client.post("/api/admin/shifts", json={"label": "Fleksibel", "assignments": {"meja1": a, "meja2": b}}).json()["shift_id"]
-    begin(sid, T0)
-    first = T0 + 57 * MIN + 20 * SEC      # di dalam file ke-4 (45:00-60:00), detik 740
-    second = T0 + 101 * MIN + 30 * SEC    # di dalam file ke-7 (90:00-105:00), detik 690
-    change_session(sid, first)
-    change_session(sid, second)
-    with Session(get_engine()) as db:
-        st = {s.name: s.id for s in db.scalars(select(Station))}
-        for k in range(8):
-            db.add(RecordingSegment(shift_id=sid, station_id=st["meja1"], file_path=f"{sid}/m1_{k}.mp4",
-                                    status=SegmentStatus.COMPLETE.value, file_start_at=T0 + k * 15 * MIN,
-                                    duration_s=None if k == 7 else 900.0, size_bytes=1))
-        db.commit()
-
-    seg = summary(sid, "ringkasan_segmen")
-    marks = [(r[0], r[-2]) for r in seg[1:]]
-    assert marks == [("Sesi 1", ""), ("Sesi 1", ""), ("Sesi 1", ""), ("Sesi 1", "740"),
-                     ("Sesi 2", ""), ("Sesi 2", ""), ("Sesi 2", "690"), ("Sesi 3", "")]
-    assert seg[4][-1] == "Sesi 2 mulai di 12:20 file (2026-11-21 08:57:20 WIB)"
-    assert seg[7][-1].startswith("Sesi 3 mulai di 11:30 file")
+    stimulus = book["PVT_Stimulus"]
+    assert stimulus[0] == ["ID Subjek", "Fase", "No", "Onset (ms)", "RT (ms)", "Hasil"]
+    assert len(stimulus) == 1 + 6, "hanya tes yang diterima"
+    assert stimulus[1] == [a, "Awal", 1, 3000, 250, "Valid"] and stimulus[2][-1] == "Lapse"
+    assert stimulus[4] == [a, "Awal", 4, None, None, "False start"]
 
 
-def test_questionnaire_summary_follows_kss_setting(admin_client, monkeypatch):
+def test_xlsx_kss_column_follows_setting(admin_client, monkeypatch):
     """Kolom KSS hilang bila ATC_QUESTIONNAIRE_KSS=false, kecuali shift itu punya data KSS."""
     def new_shift(label: str) -> str:
         a = admin_client.post("/api/admin/subjects", json={}).json()["subject_id"]
@@ -307,9 +219,45 @@ def test_questionnaire_summary_follows_kss_setting(admin_client, monkeypatch):
     a = current(assignment_id(fresh, "meja1"))
     call(q.start_assessment, assignment_id(fresh, "meja1"), a.assessment_id, {}, clock.now)
     call(q.submit_assessment, assignment_id(fresh, "meja1"), a.assessment_id, {"sp7_score": 2}, "sp7-only-key", clock.now)
-    with Session(get_engine()) as db:
-        assert reporting.summary_table_names(db, get_settings(), reporting.get_shift(db, fresh))[1] == "ringkasan_sp7"
-        assert reporting.summary_table_names(db, get_settings(), reporting.get_shift(db, old))[1] == "ringkasan_kss_sp7"
-    assert "KSS (1-9)" not in summary(fresh, "ringkasan_sp7")[0]
-    assert "KSS (1-9)" in summary(old, "ringkasan_kss_sp7")[0], "data KSS lama tetap tampil"
+    assert "KSS" not in export(fresh)["Kuesioner"][0]
+    assert "KSS" in export(old)["Kuesioner"][0], "data KSS lama tetap tampil"
     assert admin_client.get("/api/ui-config").json()["questionnaire_kss"] is False
+
+
+def test_xlsx_text_is_escaped_and_never_a_formula():
+    from app.services.xlsx import Link, Sheet, write_xlsx
+
+    book = read_xlsx(write_xlsx([Sheet("Uji", ["A", "B"], [["=SUM(A1)", Link('a "b".mp4', "x")], ["<&>\x01", None]])]))
+    assert book["Uji"] == [["A", "B"], ["=SUM(A1)", ('a ""b"".mp4', "x")], ["<&>", None]]
+
+
+def test_http_endpoints(admin_client, shift, client):
+    sid = shift["shift_id"]
+    r = admin_client.get(f"/api/admin/shifts/{sid}/questionnaire")
+    assert r.status_code == 200 and len(r.json()["participants"]) == 2
+    assert admin_client.get("/api/admin/shifts/SH-TIDAKADA/questionnaire").status_code == 404
+
+    x = admin_client.get(f"/api/admin/shifts/{sid}/export.xlsx")
+    assert x.status_code == 200 and x.headers["content-type"].startswith("application/vnd.openxmlformats")
+    assert f'filename="{sid}.xlsx"' in x.headers["content-disposition"], "belum diatur: nama file = shift_id"
+    assert read_xlsx(x.content)["Sesi"][1][2] == shift["A"]
+    assert admin_client.get("/api/admin/shifts/SH-TIDAKADA/export.xlsx").status_code == 404
+    for old in ("export.json", "export/events.csv", "summary/ringkasan_sesi.csv"):
+        assert admin_client.get(f"/api/admin/shifts/{sid}/{old}").status_code == 404, old
+
+    anon = type(client)(client.app)
+    for url in (f"/api/admin/shifts/{sid}/questionnaire", f"/api/admin/shifts/{sid}/export.xlsx"):
+        assert anon.get(url).status_code == 401, url
+
+
+def test_tablet_rows_include_occupant_questionnaire(admin_client, shift):
+    rows = {r["station"]: r for r in admin_client.get("/api/admin/tablets").json()}
+    assert rows["meja1"]["occupant"] is None and rows["meja1"]["questionnaire"] is None
+    from app.timeutil import utc_now
+
+    now = utc_now()
+    begin(shift["shift_id"], now - MIN)
+    tick(now)
+    rows = {r["station"]: r for r in admin_client.get("/api/admin/tablets").json()}
+    qn = rows["meja1"]["questionnaire"]
+    assert qn["subject_id"] == shift["A"] and qn["baseline_status"] == "DUE" and qn["current"]["kind"] == "BASELINE"

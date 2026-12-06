@@ -379,17 +379,3 @@ def test_pvt_page_served_separately_with_security_headers(client):
     assert client.get("/pvt/engine.js").status_code == 200
     participant_js = (REPO / "web" / "participant" / "app.js").read_text(encoding="utf-8")
     assert "/api/pvt" not in participant_js and "pvt-engine" not in participant_js, "halaman tablet tidak memuat PVT"
-
-
-def test_device_info_in_exports(admin_client, shift):
-    """Info perangkat ikut di ekspor: CSV mentah sebagai JSON, ringkasan sebagai teks pendek."""
-    sid, a, b = shift["shift_id"], shift["A"], shift["B"]
-    hp = body(a, sid, "PRE", T0)
-    hp["device"] = {"user_agent": "test", "form": "hp", "orientation": "portrait", "viewport": "360x640", "fullscreen": True}
-    record(hp, T0)
-    record(body(b, sid, "PRE", T0), T0)  # hasil lama tanpa info orientasi
-    raw = admin_client.get(f"/api/admin/shifts/{sid}/export/pvt_results.csv")
-    assert raw.status_code == 200 and "device_json" in raw.text and "portrait" in raw.text
-    summary = admin_client.get(f"/api/admin/shifts/{sid}/summary/ringkasan_pvt.csv")
-    assert summary.status_code == 200, summary.text
-    assert "Perangkat" in summary.text and "HP · portrait · 360x640" in summary.text
