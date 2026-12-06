@@ -91,7 +91,7 @@ def _write_assignments(settings: Settings, assignments: dict[str, str]) -> None:
     path = settings.camera_devices_file
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [
-        "# Ditulis dashboard admin (Sistem → Kamera per meja). Jangan diedit manual saat layanan berjalan.",
+        "# Ditulis dashboard admin (Rekaman → pilihan kamera di kartu meja). Jangan diedit manual saat layanan berjalan.",
         *(f"ATC_CAM_{station.upper()}={device}" for station, device in sorted(assignments.items())),
     ]
     tmp = path.with_suffix(".tmp")

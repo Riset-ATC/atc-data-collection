@@ -31,7 +31,7 @@ if [[ "$MEJA" == *_atas ]]; then
 fi
 
 if [[ -z "$DEVICE" ]]; then
-  echo "atc-camera: kamera $MEJA belum dipilih (dashboard: Sistem → Kamera per meja)" >&2
+  echo "atc-camera: kamera $MEJA belum dipilih (dashboard: Rekaman → pilihan kamera di kartu meja)" >&2
   sleep 10   # hindari restart beruntun; MediaMTX akan mencoba lagi
   exit 1
 fi
