@@ -303,7 +303,10 @@ export default function ActivityPage() {
         </div>
       </Card>
 
-      <h2 className="mb-3 mt-8 font-display text-2xl font-semibold">Event Log</h2>
+      <div className="mb-3 mt-8 flex items-baseline justify-between gap-4">
+        <h2 className="font-display text-2xl font-semibold">Event Log</h2>
+        <span className="text-[13px] text-muted">{MAX_EVENTS} event terakhir</span>
+      </div>
       <Card bodyClassName="p-0">
         {eventError && (
           <div className="p-4">

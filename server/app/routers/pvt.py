@@ -154,7 +154,7 @@ def _with_db(fn):  # noqa: ANN001, ANN202
 
 @admin_router.get("/pvt-access")
 async def pvt_access() -> dict:
-    """Kode PVT yang berlaku, jumlah perangkat yang masuk dengannya, dan yang online (≤ 30 dtk)."""
+    """Kode PVT yang berlaku, jumlah perangkat yang masuk dengannya, dan yang online (≤ 20 dtk)."""
     return await run_in_threadpool(_with_db, lambda db: pvt.access_status(db, utc_now()))
 
 

@@ -20,7 +20,7 @@ Halaman tablet untuk SP-7 (dan KSS bila diaktifkan), dilayani di `/p/`. Aturan j
    - form;
    - tersimpan;
    - shift selesai.
-4. **Pengingat.** Banner di atas halaman, disertai getar untuk kuesioner berkala. Setelah tampil, halaman mengirim ack ke server.
+4. **Pengingat.** Banner di atas halaman, disertai getar untuk kuesioner berkala dan baseline sesi 2 dst. Setelah tampil, halaman mengirim ack ke server.
 5. **Simpan.**
    - Satu `Idempotency-Key` per form, sehingga ketuk ganda atau retry tidak menggandakan jawaban.
    - Draf dan kunci disimpan di `sessionStorage`, dan dibuang saat operator di meja berganti.

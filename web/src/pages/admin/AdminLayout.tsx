@@ -182,8 +182,10 @@ function TopBar({ uiConfig, open, onToggle }: { uiConfig: UiConfig; open: boolea
           className="flex items-center gap-2 rounded-full bg-white px-3 py-1 font-display text-[15px] font-semibold text-bad"
           title={`${recording.label} sedang merekam`}
         >
-          <span aria-hidden="true" className="size-2.5 rounded-full bg-bad" />
-          REC
+          <span className="flex items-center gap-2 motion-safe:animate-rec">
+            <span aria-hidden="true" className="size-2.5 rounded-full bg-bad" />
+            REC
+          </span>
         </span>
       )}
       <div className="ml-auto hidden items-center gap-10 md:flex">

@@ -66,9 +66,9 @@ export default function ShiftDetailPage() {
           'Sesi',
           shift.swap_at
             ? `Model lama: 2 sesi × ${shift.session_duration_min} menit, ganti otomatis di menit ${shift.session_duration_min}.`
-            : `${shift.sessions_per_shift} sesi sejauh ini · penanda setelah ${shift.session_duration_min} menit${
-                shift.max_duration_min ? ` · batas shift ${shift.max_duration_min / 60} jam` : ''
-              }`,
+            : shift.current_seq != null
+              ? `Sesi ${shift.current_seq} berjalan`
+              : `${shift.sessions_per_shift} sesi`,
         ],
         ...(shift.note ? ([['Catatan', shift.note]] as [string, React.ReactNode][]) : []),
         ['Dibuat', formatDateTime(shift.created_at, tz)],

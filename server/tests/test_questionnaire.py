@@ -538,6 +538,58 @@ def test_session_2_new_occupant_gets_baseline(started):
     assert anchor(A2) == clock.now
 
 
+def test_baseline_session_1_has_no_late_reminders_and_defer_reminder_does_not_vibrate(started):
+    """Sesi 1 didampingi peneliti: baseline tanpa pengingat terlambat; pengingat tunda tanpa getar."""
+    clock, A = started["clock"], started["a1"]
+    base = current(A)
+    run_for(clock, 10 * MIN, step=10 * SEC)
+    assert reminders(base.assessment_id) == []
+    call(q.defer_assessment, A, base.assessment_id, {"reason": "tugas_operasional"}, clock.now)
+    run_for(clock, 5 * MIN, step=10 * SEC)
+    assert status(A, clock.now)["reminder"]["vibrate"] is False
+
+
+def _session_2(started) -> tuple[Clock, int, Assessment]:
+    clock = started["clock"]
+    clock.now = T0 + 5 * MIN
+    change_session(started["shift_id"], clock.now)
+    tick(clock.now)
+    a2 = assignment_id(started["shift_id"], "meja1", seq=2)
+    return clock, a2, current(a2)
+
+
+def test_baseline_session_2_reminders_every_2_minutes_and_stop_after_15(started):
+    clock, A2, base = _session_2(started)
+    change = base.scheduled_at
+    assert status(A2, clock.now)["reminder"] is None, "tanpa banner saat baseline baru muncul"
+    run_for(clock, 2 * MIN - SEC, step=10 * SEC)
+    assert reminders(base.assessment_id) == []
+    run_for(clock, SEC)
+    st = status(A2, clock.now)
+    assert st["reminder"]["kind"] == "LATE_START" and st["reminder"]["vibrate"] is True
+    run_for(clock, 20 * MIN, step=10 * SEC)
+    assert [r.reminder_due_at for r in reminders(base.assessment_id)] == [change + k * 2 * MIN for k in range(1, 8)]
+    assert status(A2, clock.now)["reminder"] is None, "banner berhenti setelah 15 menit"
+    assert current(A2).status == "DUE", "baseline tetap bisa diisi"
+    complete_current(clock, A2, fill=0 * SEC)
+    assert anchor(A2) == clock.now
+
+
+def test_baseline_session_2_defer_reminder_vibrates_only_within_15_minutes(started):
+    clock, A2, base = _session_2(started)
+    run_for(clock, MIN, step=10 * SEC)
+    call(q.defer_assessment, A2, base.assessment_id, {"reason": "tugas_operasional"}, clock.now)
+    run_for(clock, 5 * MIN, step=10 * SEC)
+    st = status(A2, clock.now)
+    assert st["reminder"]["kind"] == "DEFER" and st["reminder"]["vibrate"] is True
+    clock.now = base.scheduled_at + 11 * MIN  # tunda lagi: pengingatnya jatuh setelah menit ke-15
+    call(q.resume_assessment, A2, base.assessment_id, clock.now)
+    call(q.defer_assessment, A2, base.assessment_id, {"reason": "lainnya"}, clock.now)
+    run_for(clock, 6 * MIN, step=10 * SEC)
+    assert len(reminders(base.assessment_id, "DEFER")) == 1
+    assert status(A2, clock.now)["reminder"] is None
+
+
 def test_many_sessions_each_get_their_own_baseline(started):
     clock, sid = started["clock"], started["shift_id"]
     for k, minutes in enumerate((15, 30, 45), start=2):

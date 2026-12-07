@@ -41,7 +41,7 @@ def _list(now) -> list[dict]:  # noqa: ANN001
                 "link_created_at": q.iso(link.created_at) if link else None,
                 "link_expires_at": q.iso(link.expires_at) if link else None,
                 "last_seen_at": q.iso(link.last_seen_at) if link and link.last_seen_at else None,
-                "online": bool(link and link.last_seen_at and now - link.last_seen_at <= timedelta(seconds=30)),
+                "online": bool(link and link.last_seen_at and now - link.last_seen_at <= q.ONLINE_WINDOW),
                 "occupant": None if occ is None else {
                     "shift_id": occ.shift_id, "seq": occ.seq, "subject_id": occ.subject_id,
                 },
@@ -52,7 +52,7 @@ def _list(now) -> list[dict]:  # noqa: ANN001
 
 @router.get("/tablets")
 async def list_tablets() -> list[dict]:
-    """Status tablet per meja: tautan, online (permintaan terakhir ≤ 30 dtk), penghuni, dan status KSS/SP-7-nya."""
+    """Status tablet per meja: tautan, online (permintaan terakhir ≤ 20 dtk), penghuni, dan status KSS/SP-7-nya."""
     return await run_in_threadpool(_list, utc_now())
 
 

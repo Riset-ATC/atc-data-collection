@@ -11,7 +11,7 @@
   const I = window.INSTRUMENTS;
   const TOKEN_KEY = 'q.participant.token';
   const POLL_MS = 5000;
-  // Getar hanya untuk kuesioner berkala: saat jatuh tempo dan tiap pengingat dari server.
+  // Getar saat kuesioner berkala jatuh tempo dan tiap pengingat yang ditandai `vibrate` oleh server.
   // Chrome baru mengizinkan getar setelah layar diketuk sekali.
   const VIBRATE_PATTERN = [400, 200, 400, 200, 400];
 
@@ -212,17 +212,17 @@
     }
   }
 
-  /** Satu getar per kejadian baru: kuesioner berkala jatuh tempo, atau pengingat baru untuknya. */
+  /** Satu getar per kejadian baru: kuesioner berkala jatuh tempo, atau pengingat baru yang ditandai server. */
   function vibrateIfNew() {
     const cur = status.current;
-    if (!cur || cur.kind !== 'PERIODIC' || (cur.status !== 'DUE' && cur.status !== 'DEFERRED')) {
+    if (!cur || (cur.status !== 'DUE' && cur.status !== 'DEFERRED')) {
       return;
     }
     const keys = [];
-    if (cur.status === 'DUE') {
+    if (cur.kind === 'PERIODIC' && cur.status === 'DUE') {
       keys.push(`due:${cur.assessment_id}`);
     }
-    if (status.reminder) {
+    if (status.reminder && status.reminder.vibrate) {
       keys.push(`rem:${status.reminder.reminder_id}`);
     }
     const fresh = keys.filter((k) => !vibrated.has(k));

@@ -46,7 +46,7 @@ PROTOCOL_DEFAULTS = {
 DEFER_REASONS = {"tugas_operasional", "lainnya"}
 IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 ISO_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$")
-ONLINE_WINDOW = timedelta(seconds=30)
+ONLINE_WINDOW = timedelta(seconds=20)
 
 
 class QError(Exception):
@@ -326,10 +326,21 @@ def _advance_slots(db: Session, ctx: Ctx, now: datetime) -> None:
     })
 
 
+def alerts(ctx: Ctx, a: Assessment) -> bool:
+    """Kuesioner berkala, dan baseline sesi 2 dst. (tanpa pendamping), diberi pengingat berulang dan getar."""
+    return a.kind == "PERIODIC" or (a.kind == "BASELINE" and ctx.assignment.seq >= 2)
+
+
+def _baseline_reminders_over(ctx: Ctx, a: Assessment, at: datetime) -> bool:
+    """Pengingat baseline sesi 2 dst. berhenti setelah satu periode, sama dengan kuesioner berkala."""
+    return a.kind == "BASELINE" and ctx.assignment.seq >= 2 and at >= a.scheduled_at + ms(ctx.protocol.period_ms)
+
+
 def _issue_reminders(db: Session, ctx: Ctx, now: datetime) -> None:
+    kinds = ("PERIODIC", "BASELINE") if ctx.assignment.seq >= 2 else ("PERIODIC",)
     due = db.scalars(
         select(Assessment).where(
-            Assessment.assignment_id == ctx.assignment.id, Assessment.kind == "PERIODIC", Assessment.status == "DUE"
+            Assessment.assignment_id == ctx.assignment.id, Assessment.kind.in_(kinds), Assessment.status == "DUE"
         )
     ).first()
     if due is None:
@@ -340,6 +351,8 @@ def _issue_reminders(db: Session, ctx: Ctx, now: datetime) -> None:
         return
     # Hanya reminder terbaru yang dibuat; yang terlewat saat server mati tidak dikirim beruntun
     due_at = due.scheduled_at + n * interval
+    if _baseline_reminders_over(ctx, due, due_at):
+        return
     reminder = Reminder(reminder_id=new_random_id("R", 10), assessment_id=due.assessment_id, kind="LATE_START",
                         reminder_no=n, reminder_due_at=due_at, created_at=now)
     db.add(reminder)
@@ -360,7 +373,7 @@ def _issue_defer_reminders(db: Session, ctx: Ctx, now: datetime) -> None:
     if row is None or row.deferred_at is None:
         return
     remind_at = row.deferred_at + ms(ctx.protocol.defer_reminder_ms)
-    if now < remind_at:
+    if now < remind_at or _baseline_reminders_over(ctx, row, remind_at):
         return
     exists = db.scalars(
         select(Reminder).where(
@@ -414,7 +427,7 @@ def tick(db: Session, now: datetime) -> None:
             continue
         if ctx.state.schedule_anchor_at is not None:
             _advance_slots(db, ctx, now)
-            _issue_reminders(db, ctx, now)
+        _issue_reminders(db, ctx, now)
         _issue_defer_reminders(db, ctx, now)  # baseline (belum ada anchor) juga bisa ditunda
 
     # Sesi yang sudah berakhir: form IN_PROGRESS yang melewati grace → INCOMPLETE.
@@ -586,6 +599,8 @@ def participant_status(db: Session, ctx: Ctx, now: datetime) -> dict:
             .where(Reminder.assessment_id == current.assessment_id, Reminder.kind == kind)
             .order_by(Reminder.reminder_no.desc())
         ).first()
+        if reminder is not None and _baseline_reminders_over(ctx, current, now):
+            reminder = None
     last_submitted = db.scalars(
         select(Assessment)
         .where(Assessment.assignment_id == ctx.assignment.id, Assessment.status == "SUBMITTED")
@@ -627,6 +642,7 @@ def participant_status(db: Session, ctx: Ctx, now: datetime) -> dict:
             "reminder_no": reminder.reminder_no,
             "kind": reminder.kind,
             "reminder_due_at_utc": iso(reminder.reminder_due_at),
+            "vibrate": alerts(ctx, current),
         },
         "next_due_at_utc": iso(nxt),
         "next_slot_index": None if nxt is None else round((nxt - ctx.state.schedule_anchor_at) / ms(p.period_ms)),

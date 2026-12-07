@@ -23,10 +23,41 @@ function subjectName(a: Shift['assignments'][number]): string {
 }
 
 /** Nilai panjang (label shift, nama operator) mengecil dan boleh 2 baris, bukan terpotong "…". */
-function Tile({ label, value, tone, long }: { label: string; value: ReactNode; tone?: 'warn'; long?: boolean }) {
+function Tile({
+  label,
+  value,
+  tone,
+  long,
+  live,
+  marker,
+  footer,
+}: {
+  label: string
+  value: ReactNode
+  tone?: 'warn'
+  long?: boolean
+  /** Shift sedang merekam: bidang putih bergaris tipis, bukan abu-abu. */
+  live?: boolean
+  /** Titik di depan label: `rec` berdenyut merah, `hold` diam (shift sedang dihentikan). */
+  marker?: 'rec' | 'hold'
+  footer?: ReactNode
+}) {
   return (
-    <div className="flex min-w-0 flex-col justify-center rounded-[10px] bg-sunken px-5 py-4">
-      <span className="text-[15px] text-muted">{label}</span>
+    <div
+      className={cx(
+        'flex min-w-0 flex-col justify-center rounded-[10px] px-5 py-4 transition-colors duration-300',
+        live ? 'bg-surface ring-1 ring-line ring-inset' : 'bg-sunken',
+      )}
+    >
+      <span className="flex items-center gap-2 text-[15px] text-muted">
+        {marker && (
+          <span
+            aria-hidden="true"
+            className={cx('size-2 shrink-0 rounded-full', marker === 'rec' ? 'bg-bad motion-safe:animate-live' : 'bg-warn')}
+          />
+        )}
+        {label}
+      </span>
       <span
         className={cx(
           'tabular font-display font-semibold',
@@ -36,6 +67,32 @@ function Tile({ label, value, tone, long }: { label: string; value: ReactNode; t
       >
         {value}
       </span>
+      {footer && <div className="mt-2.5">{footer}</div>}
+    </div>
+  )
+}
+
+/** Bar tipis progres waktu; penuh dan berwarna peringatan bila melewati batas. */
+function Progress({ fraction, tone }: { fraction: number; tone?: 'warn' }) {
+  const pct = Math.min(1, Math.max(0, fraction)) * 100
+  return (
+    <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-line">
+      <div
+        className={cx('h-full rounded-full transition-[width] duration-1000 ease-linear', tone === 'warn' ? 'bg-warn' : 'bg-action')}
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  )
+}
+
+/** Satu titik per sesi; sesi yang sedang berjalan paling tegas. */
+function SessionPips({ seq }: { seq: number }) {
+  const shown = Math.min(seq, 12)
+  return (
+    <div aria-hidden="true" className="flex items-center gap-1.5">
+      {Array.from({ length: shown }, (_, i) => (
+        <span key={i} className={cx('h-1 rounded-full', i === shown - 1 ? 'w-5 bg-action' : 'w-2.5 bg-line-strong/60')} />
+      ))}
     </div>
   )
 }
@@ -81,10 +138,28 @@ export default function ShiftControls({ shift, serverNow, onChanged, linkToDetai
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-[repeat(4,minmax(0,1fr))_minmax(200px,auto)]">
         {recording || shift.status === 'stopping' ? (
           <>
-            <Tile label="Shift Aktif" value={label} long={shift.label.length > 9} />
-            <Tile label="Sesi Aktif" value={seq != null ? `Sesi ${seq}` : '—'} />
-            <Tile label="Sesi Berjalan" value={shift.first_segment_at ? formatElapsed(sessionStart, serverNow) : '—'} tone={longSession ? 'warn' : undefined} />
-            <Tile label="Total Waktu" value={shift.first_segment_at ? formatElapsed(shift.first_segment_at, serverNow) : '—'} />
+            <Tile label="Shift Aktif" value={label} long={shift.label.length > 9} live marker={recording ? 'rec' : 'hold'} />
+            <Tile label="Sesi Aktif" value={seq != null ? `Sesi ${seq}` : '—'} live footer={seq != null && <SessionPips seq={seq} />} />
+            <Tile
+              label="Sesi Berjalan"
+              value={shift.first_segment_at ? formatElapsed(sessionStart, serverNow) : '—'}
+              tone={longSession ? 'warn' : undefined}
+              live
+              footer={
+                sessionStart && <Progress fraction={sessionMs / (shift.session_duration_min * 60_000)} tone={longSession ? 'warn' : undefined} />
+              }
+            />
+            <Tile
+              label="Total Waktu"
+              value={shift.first_segment_at ? formatElapsed(shift.first_segment_at, serverNow) : '—'}
+              live
+              footer={
+                shift.first_segment_at &&
+                shift.max_duration_min && (
+                  <Progress fraction={(serverNow - new Date(shift.first_segment_at).getTime()) / (shift.max_duration_min * 60_000)} />
+                )
+              }
+            />
           </>
         ) : (
           <>

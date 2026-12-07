@@ -16,7 +16,8 @@ Aturan jadwal SP-7/KSS di tablet, PVT-B, dan ekspor. Implementasinya ada di:
   - SP-7 skala 1–7.
   - KSS skala 1–9, hanya bila `ATC_QUESTIONNAIRE_KSS=true`.
   - Teks Indonesia masih terjemahan kerja dan perlu diverifikasi terhadap terjemahan tervalidasi.
-- Getar (tanpa suara) untuk kuesioner berkala: saat jatuh tempo dan tiap pengingat baru. Baseline tidak bergetar.
+- Getar (tanpa suara) untuk kuesioner berkala: saat jatuh tempo dan tiap pengingat baru. Baseline sesi 2 dst. bergetar hanya pada pengingat (sesi 1 didampingi peneliti, tidak bergetar).
+- Chrome baru mengizinkan getar setelah layar diketuk sekali sejak halaman dibuka.
 - Tablet harus dibiarkan menyala dengan halaman terbuka, karena tidak ada push notification.
 
 ## 2. Jadwal
@@ -26,6 +27,7 @@ Aturan jadwal SP-7/KSS di tablet, PVT-B, dan ekspor. Implementasinya ada di:
 | Baseline | Dibuat `DUE` saat sesi mulai, untuk tiap operator sesi itu |
 | Berkala | Tiap 15 menit dari `max(mulai sesi, submit baseline)`. Tidak ada slot berkala sebelum baseline disimpan |
 | Pengingat terlambat | `due + 2, +4, +6 menit …` selama `DUE`. Hanya pengingat terbaru yang dibuat |
+| Baseline sesi 2 dst. | Pengingat terlambat dan pengingat tunda seperti berkala, berhenti 15 menit setelah sesi mulai. Baseline tetap bisa diisi. Baseline sesi 1 tanpa pengingat terlambat |
 | Tunda | `DUE → DEFERRED` (alasan `tugas_operasional` atau `lainnya`), dengan satu pengingat 5 menit kemudian |
 | Lanjut | `DEFERRED → DUE`; pengingat berlanjut pada kelipatan berikutnya |
 | Satu form aktif | Slot baru tiba saat slot lama `DUE`/`DEFERRED` → slot lama `MISSED (superseded_by_next_slot)`. Saat `IN_PROGRESS` → slot baru `MISSED (overlap_with_in_progress)` |
