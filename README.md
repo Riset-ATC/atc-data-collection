@@ -4,17 +4,6 @@
 
   **Platform pengumpulan data multimodal berbasis web untuk penelitian kelelahan (*fatigue*) Air Traffic Controller (ATC).**
 
-  [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-  [![FastAPI](https://img.shields.io/badge/FastAPI-0.163-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-  [![SQLite](https://img.shields.io/badge/SQLite-SQLAlchemy_2.1-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://www.sqlalchemy.org/)
-  [![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
-  [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-  [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
-  [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-  [![MediaMTX](https://img.shields.io/badge/MediaMTX-v1.21.3-2D3748?style=flat-square)](https://github.com/bluenviron/mediamtx)
-  [![FFmpeg](https://img.shields.io/badge/FFmpeg-H.264-007808?style=flat-square&logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
-  [![Fedora](https://img.shields.io/badge/Server-Fedora-51A2DA?style=flat-square&logo=fedora&logoColor=white)](https://fedoraproject.org/)
-
   [✨ Fitur](#-fitur-utama) • [🚀 Setup](#-setup-guide) • [📸 Tampilan](#-tampilan) • [📁 Struktur](#-struktur-folder) • [📚 Dokumentasi](#-dokumentasi)
 </div>
 
