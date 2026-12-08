@@ -354,6 +354,7 @@ class RecordingSegment(Base):
     station: Mapped[Station] = relationship()
 
 
-# Daftarkan tabel kuesioner dan PVT ke Base.metadata
+# Daftarkan tabel kuesioner, PVT, dan pelabelan mata ke Base.metadata
 from app import models_questionnaire as _models_questionnaire  # noqa: E402,F401
 from app import models_pvt as _models_pvt  # noqa: E402,F401
+from app import models_labeling as _models_labeling  # noqa: E402,F401

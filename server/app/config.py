@@ -57,6 +57,15 @@ class Settings(BaseSettings):
     # Sumber daftar kamera USB untuk dipilih di dashboard
     v4l_by_path_dir: Path = Field(default=Path("/dev/v4l/by-path"), alias="ATC_V4L_BY_PATH_DIR")
     sysfs_video_dir: Path = Field(default=Path("/sys/class/video4linux"), alias="ATC_SYSFS_VIDEO_DIR")
+    # auto = V4L2 bila folder by-path ada, DirectShow di Windows
+    camera_backend: str = Field(default="auto", pattern="^(auto|v4l|dshow)$", alias="ATC_CAMERA_BACKEND")
+    proc_asound_dir: Path = Field(default=Path("/proc/asound"), alias="ATC_PROC_ASOUND_DIR")
+    ffmpeg_bin: str = Field(default="ffmpeg", alias="ATC_FFMPEG_BIN")
+    # Mode capture di Windows (di Linux dibaca deploy/atc-camera.sh dari cameras.env)
+    cam_input_format: str = Field(default="mjpeg", alias="ATC_CAM_INPUT_FORMAT")
+    cam_capture_size: str = Field(default="1280x720", pattern=r"^\d+x\d+$", alias="ATC_CAM_CAPTURE_SIZE")
+    cam_audio: str = Field(default="auto", alias="ATC_CAM_AUDIO")
+    cam_audio_bitrate: str = Field(default="64k", alias="ATC_CAM_AUDIO_BITRATE")
     # Target encoder, dibaca dari /etc/atc/cameras.env yang sama dengan deploy/atc-camera.sh
     cam_bitrate_raw: str = Field(default="4000k", alias="ATC_CAM_BITRATE")
     cam_framerate: int = Field(default=30, ge=1, le=120, alias="ATC_CAM_FRAMERATE")
@@ -70,6 +79,9 @@ class Settings(BaseSettings):
     metrics_sampler: bool = Field(default=True, alias="ATC_METRICS_SAMPLER")
     metrics_interval_s: int = Field(default=10, ge=2, le=300, alias="ATC_METRICS_INTERVAL_S")
     metrics_window_s: int = Field(default=3600, ge=60, le=24 * 3600, alias="ATC_METRICS_WINDOW_S")
+    # Pelabelan mata (proses terpisah `python -m app.labeling run`); kosong = ATC_DATA_DIR/labeling-config.json
+    labeling_config_raw: Path | None = Field(default=None, alias="ATC_LABELING_CONFIG")
+    face_model_raw: Path | None = Field(default=None, alias="ATC_FACE_LANDMARKER_MODEL")
 
     @property
     def cam_bitrate_kbps(self) -> int | None:
@@ -84,7 +96,7 @@ class Settings(BaseSettings):
         except ValueError:
             return None
 
-    @field_validator("data_dir", "recordings_dir", "db_path", mode="after")
+    @field_validator("data_dir", "recordings_dir", "db_path", "labeling_config_raw", "face_model_raw", mode="after")
     @classmethod
     def _resolve_relative_to_repo(cls, value: Path | None) -> Path | None:
         # Path relatif dihitung dari akar repo, bukan direktori kerja
@@ -136,6 +148,19 @@ class Settings(BaseSettings):
     @property
     def resolved_db_path(self) -> Path:
         return self.db_path or self.data_dir / "data" / "atc.sqlite3"
+
+    @property
+    def labeling_dir(self) -> Path:
+        """Data per frame dan status proses pelabelan; sengaja di luar folder rekaman."""
+        return self.data_dir / "labeling"
+
+    @property
+    def labeling_config_path(self) -> Path:
+        return self.labeling_config_raw or self.data_dir / "labeling-config.json"
+
+    @property
+    def face_model_path(self) -> Path:
+        return self.face_model_raw or REPO_ROOT / "bin" / "models" / "face_landmarker.task"
 
 
 @lru_cache

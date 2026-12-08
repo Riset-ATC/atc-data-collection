@@ -10,7 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.labeling import service as labeling
 from app.models import RecordingSegment, Shift, ShiftAssignment
+from app.models_labeling import EyeCalibration
 from app.models_pvt import PvtResult, PvtTrial
 from app.models_questionnaire import (
     ACTIVE_ASSESSMENT_STATUSES,
@@ -270,10 +272,46 @@ class _Export:
                              t.stimulus_onset_ms, t.rt_ms, PVT_OUTCOME_LABEL.get(t.outcome, t.outcome)])
         return Sheet("PVT_Stimulus", ["ID Subjek", "Fase", "No", "Onset (ms)", "RT (ms)", "Hasil"], rows)
 
+    def eye_labels(self) -> list[Sheet]:
+        """Sheet tambahan hanya bila shift ini punya window PERCLOS."""
+        windows = labeling.windows_of_shift(self.db, self.shift.shift_id)
+        if not windows:
+            return []
+        seat = {a.id: a for a in self.shift.assignments}
+        rows = [[
+            seat[w.assignment_id].seq, seat[w.assignment_id].station.label, w.participant_id,
+            self.name(w.participant_id), w.source, w.window_index + 1, self.local(w.window_start),
+            self.local(w.window_end), w.perclos, w.valid_coverage, w.effective_fps, w.window_quality_status,
+            w.eye_label, w.eye_label_status, w.sp7_score, self.local(w.sp7_timestamp), w.sp7_alignment_delta_s,
+            w.refined_label, w.refined_label_status, w.perclos_threshold, w.fatigue_sp7_min,
+            w.nonfatigue_sp7_max, w.calibration_id, w.config_version,
+        ] for w in windows]
+        label_sheet = Sheet("Label_Mata", [
+            "Sesi", "Meja", "ID Subjek", "Nama", "Sumber", "Window", "Mulai", "Selesai", "PERCLOS (0-1)",
+            "Coverage", "FPS", "Kualitas", "Label Mata", "Status Mata", "SP-7", "Waktu SP-7", "Selisih (s)",
+            "Label Fusi", "Status Fusi", "Ambang PERCLOS", "SP-7 Fatigue Min", "SP-7 Non-Fatigue Max",
+            "ID Kalibrasi", "Versi Konfigurasi",
+        ], rows)
+        used = {w.calibration_id for w in windows if w.calibration_id}
+        calibrations = self.db.scalars(
+            select(EyeCalibration).where(EyeCalibration.calibration_id.in_(used)).order_by(EyeCalibration.created_at)
+        )
+        calibration_rows = [[
+            c.calibration_id, c.subject_id, self.name(c.subject_id), self.local(c.created_at), c.status, c.method,
+            c.ear_open_left, c.ear_open_right, c.ear_closed_left, c.ear_closed_right, c.threshold_left,
+            c.threshold_right, c.closure_ratio, c.yaw_ref, c.pitch_ref, c.open_samples, c.closed_samples,
+        ] for c in calibrations]
+        return [label_sheet, Sheet("Kalibrasi_Mata", [
+            "ID Kalibrasi", "ID Subjek", "Nama", "Dibuat", "Status", "Metode", "EAR Terbuka Kiri",
+            "EAR Terbuka Kanan", "EAR Tertutup Kiri", "EAR Tertutup Kanan", "Ambang Kiri", "Ambang Kanan",
+            "Rasio Penutupan", "Yaw Acuan", "Pitch Acuan", "Sampel Terbuka", "Sampel Tertutup",
+        ], calibration_rows)]
+
 
 def export_xlsx(db: Session, settings: Settings, shift_id: str) -> tuple[bytes, str]:
     """Isi file .xlsx dan nama filenya (nama folder rekaman shift)."""
     shift = get_shift(db, shift_id)
     export = _Export(db, settings, shift)
-    sheets = [export.video(), export.sessions(), export.questionnaire(), export.pvt(), export.pvt_stimuli()]
+    sheets = [export.video(), export.sessions(), export.questionnaire(), export.pvt(), export.pvt_stimuli(),
+              *export.eye_labels()]
     return write_xlsx(sheets), f"{shift.recording_dir or shift.shift_id}.xlsx"

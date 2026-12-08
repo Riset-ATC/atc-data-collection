@@ -1,0 +1,5 @@
+# Dependensi proses pelabelan mata (`python -m app.labeling`). Terpisah dari API:
+# kegagalan memasangnya tidak mengganggu rekaman, kuesioner, atau dashboard.
+-r requirements.txt
+mediapipe==1.3.0
+av==19.0.2

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { apiPut, errorText, type CameraStatus, type StationStatus, type StreamStatus, type UiConfig } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import LiveView from './LiveView'
@@ -40,10 +40,12 @@ interface Props {
   cameras: CameraStatus | null
   uiConfig: UiConfig
   onCamerasChanged: (c: CameraStatus) => void
+  /** Isi tambahan tepat di bawah tampilan kamera */
+  below?: ReactNode
 }
 
 // Kartu satu kamera: ATC, pilihan perangkat, live view, dan monitoring video
-export default function StationCard({ station, camera, cameras, uiConfig, onCamerasChanged }: Props) {
+export default function StationCard({ station, camera, cameras, uiConfig, onCamerasChanged, below }: Props) {
   const isTop = camera === 'atas'
   const path = isTop ? station.top?.path ?? `${station.name}_atas` : station.name
   const stream: StreamStatus | null = isTop ? station.top?.stream ?? null : station.stream
@@ -60,14 +62,17 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
   useEffect(() => setChoice(row?.device ?? ''), [row?.device])
+  const [mic, setMic] = useState<string>(row?.mic ?? '')
+  useEffect(() => setMic(row?.mic ?? ''), [row?.mic])
   const locked = Boolean(cameras?.locked_by_shift)
-  const changed = (row?.device ?? '') !== choice
+  const changed = (row?.device ?? '') !== choice || (row?.mic ?? '') !== mic
 
   async function save() {
     setBusy(true)
     setMsg(null)
     try {
-      onCamerasChanged(await apiPut<CameraStatus>(`/api/admin/cameras/${path}`, { device: choice || null }))
+      const body = { device: choice || null, ...(isTop ? {} : { mic: mic || null }) }
+      onCamerasChanged(await apiPut<CameraStatus>(`/api/admin/cameras/${path}`, body))
       setMsg({ tone: 'ok', text: 'Tersimpan. Kamera tersambung ulang dalam beberapa detik.' })
     } catch (err) {
       setMsg({ tone: 'bad', text: errorText(err) })
@@ -104,7 +109,8 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
               const usedBy = cameras.stations.find((o) => o.station !== path && o.device === d.path)
               return (
                 <option key={d.path} value={d.path} disabled={!!usedBy}>
-                  {d.name} · USB {d.usb_port}
+                  {d.name}
+                  {d.usb_port ? ` · USB ${d.usb_port}` : ''}
                   {usedBy ? ` (dipakai ${usedBy.label})` : ''}
                 </option>
               )
@@ -116,6 +122,34 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
           </Button>
         </div>
       ) : null}
+      {cameras?.supported && !isTop && (
+        <div className="mb-3">
+          <Select
+            aria-label={`Mikrofon ${station.label}`}
+            value={mic}
+            disabled={locked || busy}
+            onChange={(e) => setMic(e.target.value)}
+          >
+            <option value="">Mikrofon: otomatis{row?.mic_auto ? ` (${row.mic_auto})` : ' (mic kamera)'}</option>
+            {cameras.mics.map((m) => {
+              const usedBy = cameras.stations.find((o) => o.station !== path && o.mic === m.id)
+              return (
+                <option key={m.id} value={m.id} disabled={!!usedBy}>
+                  {m.name}
+                  {usedBy ? ` (dipakai ${usedBy.label})` : ''}
+                </option>
+              )
+            })}
+            {row?.mic && !row.mic_detected && <option value={row.mic}>Mikrofon tersimpan (tidak terdeteksi)</option>}
+            <option value="off">Tanpa audio</option>
+          </Select>
+        </div>
+      )}
+      {cameras?.reason && (
+        <div className="mb-3">
+          <Notice tone="warn">{cameras.reason}</Notice>
+        </div>
+      )}
       {msg && <p className={cx('mb-3 text-[13px] font-medium', msg.tone === 'ok' ? 'text-ok' : 'text-bad')}>{msg.text}</p>}
       {row?.device && !row.device_detected && (
         <div className="mb-3">
@@ -141,6 +175,7 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
       {(stream?.inbound_frames_in_error ?? 0) > 0 && (
         <p className="mt-2 text-[13px] font-medium text-warn">{stream?.inbound_frames_in_error} frame error</p>
       )}
+      {below}
 
       <h4 className="mb-2 mt-4 text-[15px] font-semibold">Monitoring Video</h4>
       <div className="grid grid-cols-3 gap-3 rounded-[10px] bg-sunken px-4 py-3">

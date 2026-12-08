@@ -106,6 +106,7 @@ journalctl -u caddy -f
    - Maksimal dua kamera per controller USB (cek `lsusb -t`).
    - Setelah semua kamera menyala, cek `dmesg` tidak ada error bandwidth USB.
 2. Dashboard → **Rekaman**: pilih perangkat untuk tiap kamera, lalu **Simpan**.
+   - Untuk kamera wajah, mikrofon bisa dipilih terpisah. *Otomatis* memakai mic yang menyatu dengan kamera USB. Kamera bawaan laptop tidak punya pasangan otomatis: pilih mic bawaannya di daftar.
    - FFmpeg kamera itu tersambung ulang dalam beberapa detik.
    - Pilihan terkunci selama shift merekam.
    - Satu kamera tidak bisa dipakai dua tempat.
@@ -146,7 +147,11 @@ Sertifikat untuk tiap alamat server (IP rumah, IP lokasi, Tailscale) dibuat CA y
   sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli organize-recordings'
   ```
 
-## 8. Mengosongkan data uji
+## 8. Pelabelan mata (opsional)
+
+Set `ATC_LABELING_ENABLED=true` di `/etc/atc/atc.env`, lalu jalankan `deploy/update.sh`. Detail, privasi, dan benchmark: [`pelabelan_mata.md`](pelabelan_mata.md).
+
+## 9. Mengosongkan data uji
 
 ```
 /opt/atc-data-collection/deploy/reset-data.sh

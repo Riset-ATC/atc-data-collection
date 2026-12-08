@@ -13,6 +13,23 @@ step() { printf '\n== %s\n' "$*"; }
 # Jalankan perintah sebagai user layanan dengan environment produksi.
 as_atc() { sudo -u atc bash -c "set -a; . /etc/atc/atc.env; set +a; cd $APP/server; $*"; }
 
+# Pelabelan mata (opsional). Dirangkai dengan && agar satu langkah gagal menghentikan sisanya
+# tanpa menggagalkan update layanan utama. Pustaka sistem dipasang menurut nama soname.
+install_labeling() {
+  sudo dnf install -y --quiet \
+      'libEGL.so.1()(64bit)' 'libGLESv2.so.2()(64bit)' 'libGL.so.1()(64bit)' 'libportaudio.so.2()(64bit)' \
+      'libglib-2.0.so.0()(64bit)' 'libgthread-2.0.so.0()(64bit)' 'libSM.so.6()(64bit)' 'libICE.so.6()(64bit)' \
+      'libX11.so.6()(64bit)' 'libXext.so.6()(64bit)' 'libxcb.so.1()(64bit)' \
+    && { [[ -x server/.venv-labeling/bin/python ]] || python3 -m venv server/.venv-labeling; } \
+    && server/.venv-labeling/bin/pip install --quiet --disable-pip-version-check -r server/requirements-labeling.txt \
+    && python3 tools/fetch_face_landmarker.py \
+    && server/.venv-labeling/bin/python -c "import mediapipe, av" \
+    && sudo install -m 644 deploy/systemd/atc-labeler.service /etc/systemd/system/ \
+    && sudo systemctl daemon-reload \
+    && sudo systemctl enable atc-labeler.service \
+    && sudo systemctl restart atc-labeler.service
+}
+
 step "Pengaman: cek shift yang sedang merekam"
 if [[ -x server/.venv/bin/python ]] && sudo test -f /etc/atc/atc.env; then
   if ! as_atc ".venv/bin/python -m app.cli recording-status"; then
@@ -46,6 +63,7 @@ step "Build dashboard admin (web/dist)"
 (cd web && npm ci --no-audit --no-fund --loglevel=error && npm run build --silent)
 
 step "Hentikan layanan, cadangkan & migrasi database"
+sudo systemctl stop atc-labeler.service 2>/dev/null || true
 sudo systemctl stop atc-mediamtx.service atc-api.service 2>/dev/null || true
 # Cadangan konsisten (sqlite3 .backup) SEBELUM migrasi, agar bisa kembali bila migrasi bermasalah.
 # Tidak dihapus otomatis (data riset); ukurannya kecil. Pulihkan dengan menyalin balik saat layanan mati.
@@ -79,6 +97,16 @@ echo "$health"
 sudo systemctl enable --now atc-mediamtx.service
 # restart (bukan reload): menerapkan Caddyfile baru sepenuhnya, termasuk opsi global.
 sudo systemctl restart caddy.service
+
+if sudo grep -Eq '^ATC_LABELING_ENABLED=true' /etc/atc/atc.env; then
+  step "Pelabelan mata (atc-labeler)"
+  if ! install_labeling; then
+    echo "PERINGATAN: pelabelan mata gagal dipasang. Rekaman dan dashboard tetap berjalan." >&2
+    echo "Lihat pesan di atas, lalu: journalctl -u atc-labeler -n 50" >&2
+  fi
+else
+  sudo systemctl disable --now atc-labeler.service 2>/dev/null || true
+fi
 
 step "Selesai"
 systemctl --no-pager --lines=0 status atc-api.service atc-mediamtx.service caddy.service | grep -E "●|Active:"

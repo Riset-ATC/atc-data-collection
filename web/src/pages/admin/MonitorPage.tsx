@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import EyeLabelStrip from '../../components/EyeLabelStrip'
 import ShiftControls from '../../components/ShiftControls'
 import StationCard, { type CameraKind } from '../../components/StationCard'
 import { buttonClass, Card, Field, Notice, PageHeader, Segmented, Select } from '../../components/ui'
-import { apiGet, errorText, type CameraStatus, type Shift, type StationStatus, type SystemStatus } from '../../lib/api'
+import { apiGet, errorText, type CameraStatus, type LabelingOverview, type LabelingStation, type Shift, type StationStatus, type SystemStatus } from '../../lib/api'
+import { useRevealLabels } from '../../lib/labeling'
 import { useServerClock } from '../../lib/useServerClock'
 import { useAdmin } from './AdminLayout'
 
 const POLL_MS = 2000
 const SYSTEM_POLL_MS = 30_000
+const LABEL_POLL_MS = 3000
 
 type ViewChoice = 'wajah' | 'atas' | 'keduanya'
 const VIEW_OPTIONS: { value: ViewChoice; label: string }[] = [
@@ -33,7 +36,28 @@ function useViewChoice(station: string): [ViewChoice, (v: ViewChoice) => void] {
   ]
 }
 
-function DeskColumn({ station, cameras, onCamerasChanged }: { station: StationStatus; cameras: CameraStatus | null; onCamerasChanged: (c: CameraStatus) => void }) {
+// Label awal bersifat tambahan: gagal memuatnya tidak boleh mengganggu kendali rekaman
+function useLabeling(): LabelingStation[] {
+  const [stations, setStations] = useState<LabelingStation[]>([])
+  useEffect(() => {
+    const load = () =>
+      apiGet<LabelingOverview>('/api/admin/labeling/overview')
+        .then((o) => setStations(o.stations))
+        .catch(() => setStations([]))
+    load()
+    const poll = setInterval(load, LABEL_POLL_MS)
+    return () => clearInterval(poll)
+  }, [])
+  return stations
+}
+
+function DeskColumn({ station, cameras, onCamerasChanged, labels, reveal }: {
+  station: StationStatus
+  cameras: CameraStatus | null
+  onCamerasChanged: (c: CameraStatus) => void
+  labels: LabelingStation | undefined
+  reveal: boolean
+}) {
   const { uiConfig } = useAdmin()
   const [view, setView] = useViewChoice(station.name)
   const kinds: CameraKind[] = !station.top ? ['wajah'] : view === 'keduanya' ? ['wajah', 'atas'] : [view]
@@ -43,8 +67,17 @@ function DeskColumn({ station, cameras, onCamerasChanged }: { station: StationSt
         <h2 className="font-display text-2xl font-semibold">{station.label}</h2>
         {station.top && <Segmented label={`Kamera yang ditampilkan ${station.label}`} value={view} options={VIEW_OPTIONS} onChange={setView} />}
       </header>
-      {kinds.map((k) => (
-        <StationCard key={k} station={station} camera={k} cameras={cameras} uiConfig={uiConfig} onCamerasChanged={onCamerasChanged} />
+      {kinds.map((k, i) => (
+        <StationCard
+          key={k}
+          station={station}
+          camera={k}
+          cameras={cameras}
+          uiConfig={uiConfig}
+          onCamerasChanged={onCamerasChanged}
+          // Sekali per meja, di bawah kamera pertama yang ditampilkan
+          below={i === 0 && labels ? <EyeLabelStrip station={labels} reveal={reveal} tz={uiConfig.display_tz} /> : undefined}
+        />
       ))}
     </div>
   )
@@ -53,6 +86,8 @@ function DeskColumn({ station, cameras, onCamerasChanged }: { station: StationSt
 // Rekaman: status, ringkasan shift dan aksi, lalu kamera per meja. State dibaca dari server tiap 2 detik.
 export default function MonitorPage() {
   const { serverNow } = useServerClock()
+  const labeling = useLabeling()
+  const [reveal, setReveal] = useRevealLabels()
   const [stations, setStations] = useState<StationStatus[] | null>(null)
   const [active, setActive] = useState<Shift | null>(null)
   const [prepared, setPrepared] = useState<Shift[]>([])
@@ -128,7 +163,23 @@ export default function MonitorPage() {
 
   return (
     <>
-      <PageHeader title="Rekaman" sub={status} />
+      <PageHeader
+        title="Rekaman"
+        sub={status}
+        actions={
+          labeling.some((s) => s.worker) && (
+            <Segmented
+              label="Label awal"
+              value={reveal ? 'show' : 'hide'}
+              onChange={(v) => setReveal(v === 'show')}
+              options={[
+                { value: 'hide', label: 'Label disembunyikan' },
+                { value: 'show', label: 'Tampilkan label' },
+              ]}
+            />
+          )
+        }
+      />
       {error && (
         <div className="mb-4">
           <Notice tone="bad">Tidak dapat memuat status dari server: {error}</Notice>
@@ -167,7 +218,14 @@ export default function MonitorPage() {
 
       <div className="mt-8 grid gap-6 xl:grid-cols-2">
         {stations?.map((s) => (
-          <DeskColumn key={s.name} station={s} cameras={cameras} onCamerasChanged={setCameras} />
+          <DeskColumn
+            key={s.name}
+            station={s}
+            cameras={cameras}
+            onCamerasChanged={setCameras}
+            labels={labeling.find((l) => l.station === s.name)}
+            reveal={reveal}
+          />
         ))}
       </div>
     </>

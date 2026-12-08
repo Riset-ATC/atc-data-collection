@@ -1,8 +1,11 @@
-"""Pilihan kamera per meja dari dashboard.
+"""Pilihan kamera dan mikrofon per meja dari dashboard.
 
-Daftar kamera dibaca dari `/dev/v4l/by-path` (node `-video-index0`) dan namanya dari sysfs.
-Pilihan disimpan di `<ATC_DATA_DIR>/camera-devices.env`, dibaca `deploy/atc-camera.sh`.
-Setelah disimpan, FFmpeg meja itu dihentikan dan MediaMTX menyalakannya ulang dengan perangkat baru.
+Kamera bawaan laptop maupun USB:
+- Linux: `/dev/v4l/by-path` (node `-video-index0`), nama dari sysfs, mikrofon dari `/proc/asound`.
+- Windows: perangkat DirectShow yang dilaporkan FFmpeg.
+
+Pilihan disimpan di `<ATC_DATA_DIR>/camera-devices.env`, dibaca `deploy/atc-camera.sh` (Linux)
+atau `app/camera_capture.py` (Windows). Setelah disimpan, FFmpeg meja itu dijalankan ulang.
 Perubahan ditolak selama shift merekam.
 """
 
@@ -10,21 +13,29 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import signal
+import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from app.config import Settings
+from app.config import CAMERA_FACE, REPO_ROOT, Settings
 from app.models import EventSource
 from app.services.events import record_event
 from app.services.hooks import recording_shift
 from app.services.stations import sync_stations
 
-_LINE = re.compile(r"^ATC_CAM_([A-Z0-9_]+)=(.*)$")
-# Hanya path by-path yang wajar (tanpa spasi/kutip) yang ditulis ke file env.
+_LINE = re.compile(r"^ATC_(CAM|MIC)_([A-Z0-9_]+)=(.*)$")
+# File env di-`source` oleh bash di Linux: hanya nilai tanpa spasi/kutip/karakter shell yang ditulis.
 _SAFE_PATH = re.compile(r"^/[A-Za-z0-9_./:+-]+$")
+_SAFE_ALSA = re.compile(r"^plughw:CARD=[A-Za-z0-9_]+,DEV=\d+$")
+# Keluaran `ffmpeg -list_devices true -f dshow -i dummy`
+_DSHOW_DEVICE = re.compile(r'\]\s+"(?P<name>.+)" \((?P<kinds>[a-z, ]+)\)\s*$')
+_DSHOW_ALT = re.compile(r'Alternative name "(?P<id>.+)"\s*$')
+MIC_OFF = "off"
 
 
 class CameraError(Exception):
@@ -45,8 +56,116 @@ class CameraDevice:
         return {"path": self.path, "video_node": self.video_node, "name": self.name, "usb_port": self.usb_port}
 
 
+@dataclass
+class MicDevice:
+    id: str  # plughw:CARD=...,DEV=n (Linux) atau nama alternatif DirectShow (Windows)
+    name: str
+
+    def as_dict(self) -> dict:
+        return {"id": self.id, "name": self.name}
+
+
+def backend(settings: Settings) -> str:
+    """`v4l` atau `dshow`."""
+    if settings.camera_backend != "auto":
+        return settings.camera_backend
+    if sys.platform == "win32" and not settings.v4l_by_path_dir.is_dir():
+        return "dshow"
+    return "v4l"
+
+
+def find_ffmpeg(settings: Settings) -> str | None:
+    bundled = REPO_ROOT / "bin" / "ffmpeg" / "ffmpeg.exe"
+    return shutil.which(settings.ffmpeg_bin) or (str(bundled) if bundled.is_file() else None)
+
+
+def parse_dshow(output: str) -> list[tuple[str, str, set[str]]]:
+    """(nama, nama alternatif, jenis). Kamera virtual yang tidak aktif berjenis `none`."""
+    out: list[tuple[str, str, set[str]]] = []
+    pending: tuple[str, set[str]] | None = None
+    for line in output.splitlines():
+        if alt := _DSHOW_ALT.search(line):
+            if pending:
+                out.append((pending[0], alt["id"], pending[1]))
+            pending = None
+        elif device := _DSHOW_DEVICE.search(line):
+            pending = device["name"], {k.strip() for k in device["kinds"].split(",")}
+    return out
+
+
+def _dshow_devices(settings: Settings) -> list[tuple[str, str, set[str]]]:
+    ffmpeg = find_ffmpeg(settings)
+    if ffmpeg is None:
+        return []
+    try:
+        # Hanya enumerasi: kamera tidak dinyalakan. FFmpeg menulis daftar ke stderr lalu keluar dengan error.
+        result = subprocess.run(
+            [ffmpeg, "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+            capture_output=True, timeout=10, stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return parse_dshow(result.stderr.decode("utf-8", "replace"))
+
+
+def _windows_cameras(found: list[tuple[str, str, set[str]]]) -> list[CameraDevice]:
+    cameras = [(name, device_id) for name, device_id, kinds in found if "video" in kinds]
+    names = [name for name, _ in cameras]
+    out = []
+    for name, device_id in cameras:
+        # Dua kamera bernama sama dibedakan dari bagian instance (mengikuti port USB)
+        parts = device_id.split("#")
+        port = parts[2] if names.count(name) > 1 and len(parts) > 2 else ""
+        out.append(CameraDevice(path=device_id, video_node="", name=name, usb_port=port))
+    return out
+
+
+def _windows_mics(found: list[tuple[str, str, set[str]]]) -> list[MicDevice]:
+    return [MicDevice(id=device_id, name=name) for name, device_id, kinds in found if "audio" in kinds]
+
+
+def _alsa_mics(proc_dir: Path) -> list[MicDevice]:
+    """Perangkat capture ALSA. Nama kartu (bukan nomor) dipakai agar tahan reboot."""
+    try:
+        lines = (proc_dir / "pcm").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:  # "00-06: DMIC (*) : : capture 1"
+        match = re.match(r"^(\d+)-(\d+):\s*(.*?)\s*:.*\bcapture\b", line)
+        if not match:
+            continue
+        card, device, name = int(match[1]), int(match[2]), match[3]
+        try:
+            card_id = (proc_dir / f"card{card}" / "id").read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        out.append(MicDevice(id=f"plughw:CARD={card_id},DEV={device}", name=f"{card_id} · {name}"))
+    return out
+
+
+def detect(settings: Settings) -> tuple[list[CameraDevice], list[MicDevice]]:
+    """Kamera dan mikrofon yang tersambung sekarang."""
+    if backend(settings) == "dshow":
+        found = _dshow_devices(settings)
+        return _windows_cameras(found), _windows_mics(found)
+    return _v4l_devices(settings), _alsa_mics(settings.proc_asound_dir)
+
+
 def list_devices(settings: Settings) -> list[CameraDevice]:
-    """Kamera yang terdeteksi sekarang. Kosong bila folder by-path tidak ada (mis. Windows/dev)."""
+    return detect(settings)[0]
+
+
+def auto_mic(camera: CameraDevice, cameras: list[CameraDevice], mics: list[MicDevice]) -> MicDevice | None:
+    """Mic otomatis di Windows: yang bernama sama dengan kamera, atau satu-satunya pasangan (laptop)."""
+    named = [m for m in mics if camera.name.lower() in m.name.lower()]
+    if len(named) == 1:
+        return named[0]
+    return mics[0] if len(cameras) == 1 and len(mics) == 1 else None
+
+
+def _v4l_devices(settings: Settings) -> list[CameraDevice]:
+    """Kosong bila folder by-path tidak ada."""
     folder = settings.v4l_by_path_dir
     if not folder.is_dir():
         return []
@@ -74,25 +193,26 @@ def list_devices(settings: Settings) -> list[CameraDevice]:
     return out
 
 
-def read_assignments(settings: Settings) -> dict[str, str]:
-    """{path kamera (meja1 / meja1_atas): perangkat} dari file pilihan dashboard."""
+def read_assignments(settings: Settings, kind: str = "CAM") -> dict[str, str]:
+    """{path kamera (meja1 / meja1_atas): perangkat} dari file pilihan dashboard. `kind` = CAM atau MIC."""
     path = settings.camera_devices_file
     if not path.is_file():
         return {}
     out = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         m = _LINE.match(line.strip())
-        if m and m.group(2):
-            out[m.group(1).lower()] = m.group(2)
+        if m and m.group(1) == kind and m.group(3):
+            out[m.group(2).lower()] = m.group(3)
     return out
 
 
-def _write_assignments(settings: Settings, assignments: dict[str, str]) -> None:
+def _write_assignments(settings: Settings, assignments: dict[str, str], mics: dict[str, str]) -> None:
     path = settings.camera_devices_file
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [
         "# Ditulis dashboard admin (Rekaman → pilihan kamera di kartu meja). Jangan diedit manual saat layanan berjalan.",
         *(f"ATC_CAM_{station.upper()}={device}" for station, device in sorted(assignments.items())),
+        *(f"ATC_MIC_{station.upper()}={mic}" for station, mic in sorted(mics.items())),
     ]
     tmp = path.with_suffix(".tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -107,13 +227,27 @@ def camera_label(labels: dict[str, str], settings: Settings, path: str) -> str:
 
 def status(db: Session, settings: Settings) -> dict:
     labels = {s.name: s.label for s in sync_stations(db, settings.stations)}
-    devices = list_devices(settings)
+    devices, mics = detect(settings)
     assignments = read_assignments(settings)
-    detected = {d.path for d in devices}
+    mic_choices = read_assignments(settings, "MIC")
+    detected = {d.path: d for d in devices}
     shift = recording_shift(db)
+    kind = backend(settings)
+    supported = find_ffmpeg(settings) is not None if kind == "dshow" else settings.v4l_by_path_dir.is_dir()
+
+    def mic_auto(path: str) -> str | None:
+        """Nama mic yang dipakai bila "otomatis"; hanya bisa ditentukan di sini untuk Windows."""
+        camera = detected.get(assignments.get(path))
+        found = auto_mic(camera, devices, mics) if kind == "dshow" and camera else None
+        return found.name if found else None
+
     return {
-        "supported": settings.v4l_by_path_dir.is_dir(),
+        "supported": supported,
+        "backend": kind,
+        "reason": "FFmpeg tidak ditemukan (ATC_FFMPEG_BIN): kamera tidak bisa dideteksi"
+        if kind == "dshow" and not supported else None,
         "devices": [d.as_dict() for d in devices],
+        "mics": [m.as_dict() for m in mics],
         # Satu baris per kamera (`station` = path MediaMTX, nama lama dipertahankan untuk API).
         "stations": [
             {
@@ -123,6 +257,9 @@ def status(db: Session, settings: Settings) -> dict:
                 "camera": settings.path_info(path)[1],
                 "device": assignments.get(path),
                 "device_detected": assignments.get(path) in detected,
+                "mic": mic_choices.get(path),  # null = otomatis, "off" = tanpa audio
+                "mic_detected": mic_choices.get(path) in (None, MIC_OFF) or any(m.id == mic_choices[path] for m in mics),
+                "mic_auto": mic_auto(path),
             }
             for path in settings.camera_paths
         ],
@@ -158,8 +295,11 @@ def restart_station_capture(station: str, proc_dir: Path = Path("/proc")) -> int
     return killed
 
 
-def assign(db: Session, settings: Settings, station: str, device: str | None) -> dict:
-    """`station` = path kamera (meja1 = wajah, meja1_atas = atas)."""
+KEEP = object()  # pilihan mic tidak diubah
+
+
+def assign(db: Session, settings: Settings, station: str, device: str | None, mic: object = KEEP) -> dict:
+    """`station` = path kamera (meja1 = wajah, meja1_atas = atas). `mic`: None = otomatis, "off", atau id."""
     stations = {s.name: s for s in sync_stations(db, settings.stations)}
     info = settings.path_info(station)
     if info is None or info[0] not in stations:
@@ -169,9 +309,26 @@ def assign(db: Session, settings: Settings, station: str, device: str | None) ->
     if shift is not None:
         raise CameraError(409, f"Shift {shift.shift_id} sedang merekam; kamera tidak bisa diganti sampai shift selesai")
     assignments = read_assignments(settings)
+    mic_choices = read_assignments(settings, "MIC")
+    devices, mics = detect(settings)
+    windows = backend(settings) == "dshow"
+    if mic is not KEEP:
+        if mic and info[1] != CAMERA_FACE:
+            raise CameraError(422, "Kamera atas direkam tanpa audio")
+        if mic and mic != MIC_OFF:
+            if mic not in {m.id for m in mics} or not (windows or _SAFE_ALSA.fullmatch(mic)):
+                raise CameraError(422, "Mikrofon tidak terdeteksi server. Muat ulang daftar.")
+            other = next((s for s, chosen in mic_choices.items() if chosen == mic and s != station), None)
+            if other:
+                used_by = camera_label(labels, settings, other) if settings.path_info(other) else other
+                raise CameraError(409, f"Mikrofon ini sudah dipakai {used_by}")
+        if mic:
+            mic_choices[station] = mic
+        else:
+            mic_choices.pop(station, None)
     if device:
-        detected = {d.path for d in list_devices(settings)}
-        if device not in detected or not _SAFE_PATH.fullmatch(device):
+        # Windows tidak men-`source` file ini, jadi nama DirectShow cukup dicocokkan dengan yang terdeteksi
+        if device not in {d.path for d in devices} or not (windows or _SAFE_PATH.fullmatch(device)):
             raise CameraError(422, "Kamera tidak terdeteksi server. Muat ulang daftar kamera.")
         other = next((s for s, d in assignments.items() if d == device and s != station), None)
         if other:
@@ -180,9 +337,10 @@ def assign(db: Session, settings: Settings, station: str, device: str | None) ->
         assignments[station] = device
     else:
         assignments.pop(station, None)
-    _write_assignments(settings, assignments)
+    _write_assignments(settings, assignments, mic_choices)
     record_event(db, type="camera_assigned", source=EventSource.ADMIN, station_id=stations[info[0]].id,
-                 payload={"station": info[0], "path": station, "camera": info[1], "device": device})
+                 payload={"station": info[0], "path": station, "camera": info[1], "device": device,
+                          "mic": mic_choices.get(station)})
     db.commit()
     restarted = restart_station_capture(station)
     return {**status(db, settings), "restarted_processes": restarted}

@@ -20,7 +20,8 @@ Konfigurasi dibaca dari `.env` di akar repo (contoh: [`.env.example`](../.env.ex
 | `app/routers/` | Endpoint HTTP per area |
 | `app/services/` | Logika bisnis, dipanggil router dan task latar |
 | `app/cli.py` | Perintah administrasi |
-| `alembic/versions/` | Migrasi skema (`0001` … `0006`) |
+| `app/labeling/` | Pelabelan mata PERCLOS + SP-7, proses terpisah `python -m app.labeling` ([`docs/pelabelan_mata.md`](../docs/pelabelan_mata.md)) |
+| `alembic/versions/` | Migrasi skema (`0001` … `0007`) |
 | `tests/` | pytest |
 
 ### Router
@@ -28,7 +29,7 @@ Konfigurasi dibaca dari `.env` di akar repo (contoh: [`.env.example`](../.env.ex
 | File | Prefix | Akses |
 |---|---|---|
 | `auth.py` | `/api/auth` | Login dan logout admin |
-| `admin.py`, `shifts.py`, `cameras.py`, `tablets.py`, `reporting.py` | `/api/admin` | Admin (cookie sesi) |
+| `admin.py`, `shifts.py`, `cameras.py`, `tablets.py`, `reporting.py`, `labeling.py` | `/api/admin` | Admin (cookie sesi) |
 | `participant.py` | `/api/participant` | Token tablet |
 | `pvt.py` | `/api/pvt` | Token perangkat PVT |
 | `system.py` | `/api/health`, `/api/ui-config`, `/api/time` | Publik |

@@ -1,0 +1,35 @@
+# Pelabelan mata (MediaPipe + PERCLOS). Opsional (ATC_LABELING_ENABLED=true) dan terpisah:
+# berhenti, lambat, atau gagalnya tidak memengaruhi rekaman. Dipasang oleh deploy/update.sh.
+[Unit]
+Description=ATC Data Collection eye labeling (MediaPipe)
+After=atc-api.service atc-mediamtx.service
+Wants=atc-api.service
+
+[Service]
+Type=simple
+User=atc
+Group=atc
+WorkingDirectory=/opt/atc-data-collection/server
+EnvironmentFile=/etc/atc/atc.env
+Environment=MPLCONFIGDIR=/tmp/matplotlib
+ExecStart=/opt/atc-data-collection/server/.venv-labeling/bin/python -m app.labeling run
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+# Rekaman (FFmpeg, MediaMTX) selalu didahulukan
+Nice=10
+CPUWeight=20
+IOWeight=20
+MemoryMax=2G
+OOMScoreAdjust=500
+# MediaPipe mengirim metrik pemakaian ke Google: proses ini hanya boleh bicara dengan loopback
+IPAddressDeny=any
+IPAddressAllow=localhost
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/atc
+
+[Install]
+WantedBy=multi-user.target

@@ -18,6 +18,12 @@ case "$REC" in
   *) echo "Folder rekaman tidak wajar: '$REC'. Dibatalkan." >&2; exit 1 ;;
 esac
 
+LABELS=$(sudo bash -c "set -a; . $ENV_FILE; set +a; echo \"\${ATC_DATA_DIR:-/var/lib/atc}/labeling\"")
+case "$LABELS" in
+  /var/lib/atc/?*) ;;
+  *) echo "Folder pelabelan tidak wajar: '$LABELS'. Dibatalkan." >&2; exit 1 ;;
+esac
+
 step "Pengaman: cek shift yang sedang merekam"
 if ! as_atc ".venv/bin/python -m app.cli recording-status"; then
   echo "DIBATALKAN: ada shift yang sedang merekam. Hentikan shift dari dashboard, lalu ulangi." >&2
@@ -32,12 +38,16 @@ echo "Folder rekaman ($REC):"
 sudo du -sh "$REC" 2>/dev/null || true
 sudo find "$REC" -mindepth 1 -maxdepth 1 -printf '  %f\n' 2>/dev/null | sort || true
 echo "  ($(sudo find "$REC" -type f 2>/dev/null | wc -l) file)"
+echo "Data per frame pelabelan ($LABELS): $(sudo find "$LABELS" -type f 2>/dev/null | wc -l) file"
 
 echo
 read -r -p "Ketik HAPUS (huruf besar) untuk mengosongkan semuanya, atau Enter untuk batal: " answer </dev/tty
 [[ "$answer" == "HAPUS" ]] || { echo "Dibatalkan. Tidak ada yang dihapus."; exit 1; }
 
 step "Hentikan layanan (agar tidak ada yang menulis selama dihapus)"
+labeler_was_active=0
+sudo systemctl is-active --quiet atc-labeler.service && labeler_was_active=1
+sudo systemctl stop atc-labeler.service 2>/dev/null || true
 sudo systemctl stop atc-mediamtx.service atc-api.service
 
 step "Cadangan database terakhir (pra-reset)"
@@ -52,6 +62,9 @@ as_atc ".venv/bin/python -m app.cli reset-data --yes"
 step "Hapus semua file rekaman"
 sudo -u atc find "$REC" -mindepth 1 -delete
 echo "Sisa isi $REC: $(sudo find "$REC" -mindepth 1 | wc -l) item"
+if sudo test -d "$LABELS"; then
+  sudo -u atc find "$LABELS" -mindepth 1 -delete
+fi
 
 step "Nyalakan layanan"
 sudo systemctl start atc-api.service
@@ -62,6 +75,9 @@ done
 curl -fsS http://127.0.0.1:8000/api/health || { echo "API tidak merespons. Lihat: journalctl -u atc-api -n 50" >&2; exit 1; }
 echo
 sudo systemctl start atc-mediamtx.service
+if (( labeler_was_active )); then
+  sudo systemctl start atc-labeler.service
+fi
 
 step "Selesai"
 echo "Data uji coba sudah kosong. Login admin tetap sama; buat subjek & shift baru dari dashboard."
