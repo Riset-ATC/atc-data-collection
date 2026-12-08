@@ -1,4 +1,4 @@
-import { Activity, ClipboardList, Eye, EyeOff, LogOut, Menu, Server, Users, Video, CalendarClock } from 'lucide-react'
+import { Activity, ClipboardList, Eye, EyeOff, LogOut, Menu, Server, Users, Video, CalendarClock, ScanEye } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
 import towerUrl from '../../components/icon/tower.png'
@@ -221,6 +221,7 @@ const NAV: { group: string; items: { to: string; label: string; icon: typeof Vid
     items: [
       { to: '/admin', label: 'Rekaman', icon: Video, end: true },
       { to: '/admin/aktivitas', label: 'Aktivitas', icon: Activity },
+      { to: '/admin/pelabelan', label: 'Pelabelan Mata', icon: ScanEye },
       { to: '/admin/sistem', label: 'Sistem', icon: Server },
     ],
   },

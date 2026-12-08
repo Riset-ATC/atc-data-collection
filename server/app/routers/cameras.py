@@ -1,7 +1,8 @@
 """Kamera per meja.
 
     GET /api/admin/cameras             perangkat terdeteksi, pilihan per meja, dan status kunci shift
-    PUT /api/admin/cameras/{station}   {"device": "/dev/v4l/by-path/...-video-index0" | null}
+    PUT /api/admin/cameras/{station}   {"device": <path dari GET> | null, "mic": <id> | "off" | null}
+                                       `mic` null = otomatis; tanpa `mic` pilihan mic tidak diubah
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ router = APIRouter(prefix="/api/admin/cameras", tags=["admin"], dependencies=[De
 
 
 class CameraChoice(BaseModel):
-    device: str | None = Field(default=None, max_length=255)
+    device: str | None = Field(default=None, max_length=512)  # nama DirectShow bisa panjang
+    mic: str | None = Field(default=None, max_length=512)
 
 
 def _with_db(fn):  # noqa: ANN001, ANN202
@@ -41,4 +43,7 @@ async def list_cameras() -> dict:
 @router.put("/{station}")
 async def choose_camera(station: str, body: CameraChoice) -> dict:
     settings = get_settings()
-    return await run_in_threadpool(_with_db, lambda db: cameras.assign(db, settings, station, body.device or None))
+    mic = (body.mic or None) if "mic" in body.model_fields_set else cameras.KEEP
+    return await run_in_threadpool(
+        _with_db, lambda db: cameras.assign(db, settings, station, body.device or None, mic)
+    )

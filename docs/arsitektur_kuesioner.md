@@ -116,4 +116,6 @@ Event kuesioner dan PVT ditulis ke `session_events` bersama event rekaman.
 - Kolom KSS hanya ada bila KSS aktif atau shift itu punya nilai KSS.
 - Mulai/Selesai PVT memakai jam perangkat PVT.
 
+Bila shift punya label mata, ekspor menambah sheet `Label_Mata` dan `Kalibrasi_Mata` ([`pelabelan_mata.md`](pelabelan_mata.md)).
+
 Data yang tidak masuk ekspor (pengingat, event log, info perangkat) tetap di database. Penugasan, segmen, dan semua event shift juga ada di `manifest.json`.

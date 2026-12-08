@@ -43,6 +43,7 @@ flowchart LR
 | FastAPI + SQLite | Akun admin, partisipan, shift, lifecycle rekaman, kuesioner, PVT, event log, ekspor. Satu worker |
 | Caddy | Satu origin: `/admin`, `/api`, `/p/`, `/pvt/`, `/live` |
 | chrony | Menjaga jam server |
+| `atc-labeler` (opsional) | Membaca RTSP kamera wajah, menghitung PERCLOS, dan memasangkannya dengan SP-7. Terpisah dari jalur rekaman: [`pelabelan_mata.md`](pelabelan_mata.md) |
 | Dashboard admin (React) | Kendali shift, live view, pemantauan, ekspor |
 | Halaman tablet dan PVT | HTML/JS statis yang memanggil `/api/participant/*` dan `/api/pvt/*` |
 
@@ -145,6 +146,7 @@ Selama merekam, file ditulis ke `<recordings>/<shift_id>/`. Nama folder ini dipa
 | `recording_segments` | File per kamera: path, waktu mulai, durasi, ukuran, status |
 | `session_events` | Event log: waktu server, sumber, meja, payload |
 | Tabel kuesioner dan PVT | Lihat [`arsitektur_kuesioner.md`](arsitektur_kuesioner.md) |
+| Tabel pelabelan mata | Konfigurasi berversi, kalibrasi EAR, window PERCLOS. Lihat [`pelabelan_mata.md`](pelabelan_mata.md) |
 
 Aturan yang ditegakkan database atau service:
 - maksimal satu shift `recording`/`stopping` (kolom `recording_lock` unik);
@@ -162,6 +164,7 @@ Skema diubah lewat Alembic (`server/alembic/versions`). Test memastikan hanya ad
 | Login | `POST /api/auth/login`, `/logout`; `GET /api/auth/me` |
 | Partisipan dan shift | `/api/admin/subjects`, `/api/admin/shifts`, `/shifts/{id}/start` · `/stop` · `/cancel` · `/next-session` · `/events` · `/segments` · `/manifest` |
 | Pemantauan | `/api/admin/stations`, `/system`, `/metrics`, `/events`, `/live-token`, `/api/admin/cameras` |
+| Pelabelan mata | `/api/admin/labeling/*`, `/shifts/{id}/labeling/refine` |
 | Kuesioner dan PVT (admin) | `/api/admin/tablets`, `/stations/{meja}/tablet-link`, `/pvt-access`, `/shifts/{id}/questionnaire` · `/export.xlsx` |
 | Tablet | `/api/participant/*` (token tablet per meja) |
 | PVT | `/api/pvt/*` (token perangkat dari kode PVT) |

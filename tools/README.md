@@ -3,6 +3,7 @@
 | File | Fungsi |
 |---|---|
 | `fetch_mediamtx.py` | Unduh MediaMTX v1.21.3 ke `bin/` dan cek SHA-256 |
+| `fetch_face_landmarker.py` | Unduh model MediaPipe Face Landmarker ke `bin/models/` (SHA-256 dicek) |
 | `ux/screens.mjs` | Screenshot semua layar admin, tablet, dan PVT dengan cek tanpa-scroll dan target sentuh |
 | `uji_lapangan/` | Uji rekaman sungguhan di server: FPS, CPU, suhu, RAM, disk, USB, audio |
 

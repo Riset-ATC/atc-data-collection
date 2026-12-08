@@ -36,6 +36,8 @@ def isolated_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
     # Loop latar FPS (ffprobe) & sampler metrik tidak dijalankan di test.
     monkeypatch.setenv("ATC_FPS_PROBE", "false")
     monkeypatch.setenv("ATC_METRICS_SAMPLER", "false")
+    # Daftar kamera tidak boleh bergantung pada perangkat mesin yang menjalankan test
+    monkeypatch.setenv("ATC_CAMERA_BACKEND", "v4l")
     get_settings.cache_clear()
     app_db.reset_engine()
     yield

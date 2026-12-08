@@ -11,6 +11,6 @@ Konfigurasi dan skrip server. Panduan lengkap: [`docs/deploy_fedora.md`](../docs
 | `mediamtx.yml` | MediaMTX produksi |
 | `mediamtx.dev.yml` | MediaMTX pengembangan dengan kamera virtual |
 | `Caddyfile` | HTTPS admin, HTTP tablet dan PVT |
-| `systemd/` | `atc-api.service`, `atc-mediamtx.service` |
+| `systemd/` | `atc-api.service`, `atc-mediamtx.service`, `atc-labeler.service` (opsional, `ATC_LABELING_ENABLED=true`) |
 | `atc.env.example` | Contoh `/etc/atc/atc.env` |
 | `cameras.env.example` | Contoh `/etc/atc/cameras.env` |

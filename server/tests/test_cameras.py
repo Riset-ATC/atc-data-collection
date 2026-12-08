@@ -79,7 +79,8 @@ def test_assign_via_api_writes_file_and_validates(admin_client, fake_v4l):
     r = admin_client.put("/api/admin/cameras/meja1", json={"device": fake_v4l["cam1"]})
     assert r.status_code == 200, r.text
     assert r.json()["stations"][0] == {"station": "meja1", "label": "Meja 1 · Wajah", "station_name": "meja1",
-                                       "camera": "wajah", "device": fake_v4l["cam1"], "device_detected": True}
+                                       "camera": "wajah", "device": fake_v4l["cam1"], "device_detected": True,
+                                       "mic": None, "mic_detected": True, "mic_auto": None}
     text = get_settings().camera_devices_file.read_text(encoding="utf-8")
     assert f"ATC_CAM_MEJA1={fake_v4l['cam1']}" in text
 

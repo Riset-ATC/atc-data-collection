@@ -341,7 +341,10 @@ interface CameraDevice {
 
 export interface CameraStatus {
   supported: boolean
+  /** Alasan bila kamera tidak bisa dideteksi */
+  reason: string | null
   devices: CameraDevice[]
+  mics: { id: string; name: string }[]
   /** Satu baris per kamera; `station` = path MediaMTX (meja1 = wajah, meja1_atas = atas). */
   stations: {
     station: string
@@ -350,6 +353,80 @@ export interface CameraStatus {
     camera: 'wajah' | 'atas'
     device: string | null
     device_detected: boolean
+    /** null = otomatis, "off" = tanpa audio */
+    mic: string | null
+    mic_detected: boolean
+    /** Mic yang dipakai bila otomatis (hanya diketahui di Windows) */
+    mic_auto: string | null
   }[]
   locked_by_shift: string | null
+}
+
+// ---- Pelabelan mata (PERCLOS + SP-7) -------------------------------------------------
+
+export interface LabelWindow {
+  window_id: string
+  window_end: string
+  perclos: number | null
+  valid_coverage: number
+  window_quality_status: string
+  unknown_detail: Record<string, number>
+  eye_label_status: string
+  sp7_score: number | null
+  sp7_timestamp: string | null
+  refined_label_status: string
+}
+
+export interface LabelingStation {
+  station: string
+  label: string
+  /** null bila proses pelabelan tidak berjalan */
+  worker: {
+    state: 'idle' | 'waiting_stream' | 'processing'
+    session: { elapsed_s: number; warmup: boolean; window_s: number; calibration_id: string | null } | null
+    metrics: { effective_fps: number; inference_ms_mean: number | null; dropped_frames: number; errors: number }
+  } | null
+  session: { session_id: string; seq: number; subject_id: string; starts_at: string } | null
+  latest_window: LabelWindow | null
+  latest_refined: LabelWindow | null
+}
+
+export interface CalibrationInfo {
+  calibration_id: string
+  status: 'PENDING' | 'VALID' | 'INVALID'
+  reason: string | null
+  requested_phase: 'open' | 'closed' | null
+  capture_starts_at: string | null
+  capture_ends_at: string | null
+  has_open: boolean
+  ear_open: (number | null)[]
+  ear_closed: (number | null)[]
+}
+
+export interface CalibrationTarget {
+  station: string
+  station_label: string
+  subject_id: string
+  subject_note: string | null
+  latest: CalibrationInfo | null
+  usable_calibration_id: string | null
+}
+
+export interface LabelingOverview {
+  server_time_utc: string
+  config_error: string | null
+  model_present: boolean
+  config: {
+    config_version: string
+    window_s: number
+    stride_s: number
+    min_valid_coverage: number
+    perclos_threshold: number
+    fatigue_sp7_min: number
+    nonfatigue_sp7_max: number
+    calibration_lead_s: number
+  }
+  stations: LabelingStation[]
+  shift: { shift_id: string; label: string; status: ShiftStatus } | null
+  calibration_targets: CalibrationTarget[]
 }

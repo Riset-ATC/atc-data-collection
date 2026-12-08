@@ -66,6 +66,7 @@ Detail: [`docs/arsitektur_data_collection.md`](docs/arsitektur_data_collection.m
 | 📺 **Live view dan monitoring** | Live view WebRTC, meter mic, bitrate, resolusi, dan FPS nyata per kamera | Gangguan kamera dapat diketahui saat itu juga, tidak menunggu shift selesai |
 | 📝 **Kuesioner SP-7 / KSS** | Baseline di awal sesi, lalu berkala tiap 15 menit dengan pengingat dan getar di tablet | Label kelelahan terkumpul sesuai jadwal |
 | ⏱️ **PVT-B** | Tes kewaspadaan 3 menit sebelum dan sesudah shift, di perangkat apa pun lewat kode akses | Ukuran performa objektif sebagai pembanding SP-7 |
+| 👁️ **Pelabelan awal (opsional)** | PERCLOS dari kamera wajah (MediaPipe) digabung SP-7, di proses terpisah dari rekaman | Label provisional untuk dataset; bukan diagnosis |
 | 📊 **Aktivitas dan Sistem** | Status tablet, kuesioner, riwayat PVT, event log, grafik FPS/CPU/RAM 1 jam | Kelengkapan data dapat dipantau dari satu layar |
 | 📦 **Ekspor Excel** | Satu `.xlsx` per shift: Video, Sesi, Kuesioner, PVT, PVT_Stimulus | Data dapat langsung digunakan oleh tim model |
 | 🗂️ **Folder tertata otomatis** | `Sesi/Meja/Kamera` + `manifest.json` per shift | Dataset dapat dipahami tanpa membuka database |
@@ -77,7 +78,7 @@ Detail: [`docs/arsitektur_data_collection.md`](docs/arsitektur_data_collection.m
 ### 🎥 Rekaman
 - Kamera dibaca MJPEG 1280×720 30 fps, di-encode H.264 4000k tanpa B-frame. Mic kamera wajah direkam sebagai Opus mono 48 kHz.
 - File fMP4 bersegmen 15 menit, dan juga dipotong di setiap Ganti sesi.
-- Perangkat kamera dipilih dari dashboard berdasarkan port USB (`/dev/v4l/by-path`).
+- Kamera (bawaan laptop atau USB) dan mikrofon dipilih dari dashboard: `/dev/v4l/by-path` di Linux, DirectShow di Windows.
 - Rekaman tidak pernah dihapus otomatis, baik oleh aplikasi maupun MediaMTX.
 
 ### 📝 Kuesioner
@@ -135,6 +136,7 @@ Aturan lengkap: [`docs/arsitektur_kuesioner.md`](docs/arsitektur_kuesioner.md).
 |---|---|
 | **Rekaman** (`/admin`) | Ringkasan shift dan tombol aksi; per meja: pilihan kamera, live view, meter mic, bitrate, resolusi, dan FPS |
 | **Aktivitas** | Status tablet, kuesioner per operator, PVT shift 24 jam terakhir, event log |
+| **Pelabelan Mata** | Status proses, kalibrasi mata, PERCLOS dan label (tersembunyi secara bawaan) |
 | **Sistem** | Status API dan database, jam server, mode, penyimpanan, grafik FPS/CPU/RAM 1 jam, status MediaMTX |
 | **Atur Shift** | Buat shift, daftar dan detail shift, ekspor |
 | **Partisipan** | Buat dan lihat ID partisipan |
@@ -205,6 +207,14 @@ bin/mediamtx/v1.21.3/mediamtx.exe deploy/mediamtx.dev.yml       # jalankan dari 
 - Tiap meja mendapat kamera virtual FFmpeg (`testsrc2` dengan nama meja, jam, dan nomor frame).
 - MediaMTX menanyakan izin dan mengirim hook ke FastAPI di `127.0.0.1:8000`. Apabila FastAPI belum berjalan, publish dicoba ulang secara otomatis.
 - Live view memakai UDP 8189. Izinkan `mediamtx.exe` hanya di jaringan privat.
+
+**Kamera sungguhan (bawaan laptop atau USB) di Windows**, sebagai pengganti kamera virtual:
+
+1. Pasang FFmpeg (`winget install Gyan.FFmpeg`), atau isi `ATC_FFMPEG_BIN` di `.env` dengan lokasinya.
+2. Jalankan MediaMTX dengan `deploy/mediamtx.windows.yml` (dari akar repo, setelah `server/.venv` dibuat).
+3. Dashboard → **Rekaman**: pilih kamera dan mikrofon tiap meja, lalu **Simpan**. Perlu izin kamera dan mikrofon untuk aplikasi desktop di *Settings → Privacy & security* Windows.
+
+Satu kamera hanya bisa dipakai satu meja; dengan satu kamera, Mulai shift ditolak karena kedua meja wajib punya kamera wajah.
 
 **3. Backend**
 
@@ -330,8 +340,10 @@ ATC_ADMIN_TOKEN=<cookie admin> node tools/ux/screens.mjs <folder>
 
 | Dokumen | Isi |
 |---|---|
+| [`docs/menjalankan_end_to_end.md`](docs/menjalankan_end_to_end.md) | Menjalankan di laptop Windows: pemasangan, 4 terminal, alur pengambilan data, masalah umum |
 | [`docs/arsitektur_data_collection.md`](docs/arsitektur_data_collection.md) | Komponen, lifecycle shift, rekaman, waktu, data |
 | [`docs/arsitektur_kuesioner.md`](docs/arsitektur_kuesioner.md) | Aturan jadwal SP-7/KSS, PVT, ekspor |
+| [`docs/pelabelan_mata.md`](docs/pelabelan_mata.md) | Pelabelan PERCLOS + SP-7: pemasangan, kalibrasi, parameter, hitung ulang, uji, keterbatasan |
 | [`docs/deploy_fedora.md`](docs/deploy_fedora.md) | Pemasangan dan update di server |
 | [`docs/testing_checklist_video_collection.md`](docs/testing_checklist_video_collection.md) | Checklist pengujian sebelum pengambilan data |
 

@@ -1,0 +1,78 @@
+# MediaMTX untuk Windows dengan kamera sungguhan (bawaan laptop atau USB), dipilih di dashboard.
+# Jalankan dari akar repo: bin/mediamtx/v1.21.3/mediamtx.exe deploy/mediamtx.windows.yml
+logLevel: info
+
+# ---- Protokol yang tidak dipakai: dimatikan --------------------------------
+rtmp: no
+hls: no
+srt: no
+# MoQ aktif secara default di v1.21.3 (membuka :8892/:8893 dan membuat
+# auto.key/auto.crt di direktori kerja) — tidak dipakai proyek ini.
+moq: no
+playback: no
+metrics: no
+pprof: no
+
+# ---- RTSP: hanya untuk FFmpeg lokal -> MediaMTX ----------------------------
+rtsp: yes
+rtspAddress: 127.0.0.1:8554
+rtspTransports: [tcp]
+
+# ---- Control API: hanya loopback (dipakai FastAPI) --------------------------
+api: yes
+apiAddress: 127.0.0.1:9997
+
+# ---- WebRTC (WHEP live view) ------------------------------------------------
+# Signaling HTTP hanya loopback; browser mengaksesnya lewat proxy Vite (/live).
+webrtc: yes
+webrtcAddress: 127.0.0.1:8889
+webrtcTrustedProxies: [127.0.0.1]
+# Media WebRTC tidak bisa dibatasi ke 127.0.0.1 karena browser tidak menawarkan kandidat
+# loopback. Aman karena media hanya mengalir setelah signaling WHEP yang sah.
+webrtcLocalUDPAddress: :8189
+webrtcIPsFromInterfaces: yes
+
+# Autentikasi lewat FastAPI
+authMethod: http
+authHTTPAddress: http://127.0.0.1:8000/internal/mediamtx/auth
+# Control API hanya loopback; metrics/pprof/playback dimatikan di atas.
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
+
+# Default semua path
+pathDefaults:
+  # Rekaman dimatikan; FastAPI menyalakannya per shift lewat Control API.
+  record: no
+  # Default; per shift di-PATCH ke <ATC_RECORDINGS_DIR>/<shift_id>/.
+  recordPath: ./var/recordings/_unassigned/%path_%Y-%m-%d_%H-%M-%S-%f_%z
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 15m
+  # WAJIB: default v1.21.3 adalah 1d (hapus otomatis). 0s = tidak pernah hapus.
+  recordDeleteAfter: 0s
+  # Timestamp frame = waktu kedatangan di server (jam server = acuan tunggal).
+  useAbsoluteTimestamp: no
+  # Jangan izinkan publisher lain mengambil alih path meja.
+  overridePublisher: no
+  # Hook ke FastAPI; $MTX_* diisi MediaMTX
+  runOnAvailable: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/available?path=$MTX_PATH"
+  runOnUnavailable: curl -s -X POST "http://127.0.0.1:8000/internal/mediamtx/hooks/unavailable?path=$MTX_PATH"
+  runOnRecordSegmentCreate: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-create" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH"
+  runOnRecordSegmentComplete: curl -s -X POST -G "http://127.0.0.1:8000/internal/mediamtx/hooks/segment-complete" --data-urlencode "path=$MTX_PATH" --data-urlencode "segment=$MTX_SEGMENT_PATH" --data-urlencode "duration=$MTX_SEGMENT_DURATION"
+
+# Meja: kamera yang dipilih di dashboard (FFmpeg lewat app/camera_capture.py)
+paths:
+  meja1:
+    runOnInit: server/.venv/Scripts/python.exe server/app/camera_capture.py $MTX_PATH $RTSP_PORT
+    runOnInitRestart: yes
+  meja2:
+    runOnInit: server/.venv/Scripts/python.exe server/app/camera_capture.py $MTX_PATH $RTSP_PORT
+    runOnInitRestart: yes
+  meja1_atas:
+    runOnInit: server/.venv/Scripts/python.exe server/app/camera_capture.py $MTX_PATH $RTSP_PORT
+    runOnInitRestart: yes
+  meja2_atas:
+    runOnInit: server/.venv/Scripts/python.exe server/app/camera_capture.py $MTX_PATH $RTSP_PORT
+    runOnInitRestart: yes

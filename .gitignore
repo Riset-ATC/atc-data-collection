@@ -19,6 +19,7 @@ catatan-redesign.txt
 
 # --- Python ---
 .venv/
+.venv-labeling/
 __pycache__/
 *.py[cod]
 .pytest_cache/

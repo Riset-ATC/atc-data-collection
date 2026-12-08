@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import ActivityPage from './pages/admin/ActivityPage'
 import AdminLayout from './pages/admin/AdminLayout'
+import LabelingPage from './pages/admin/LabelingPage'
 import MonitorPage from './pages/admin/MonitorPage'
 import ShiftDetailPage from './pages/admin/ShiftDetailPage'
 import ShiftsPage from './pages/admin/ShiftsPage'
@@ -15,6 +16,7 @@ export default function App() {
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<MonitorPage />} />
         <Route path="aktivitas" element={<ActivityPage />} />
+        <Route path="pelabelan" element={<LabelingPage />} />
         <Route path="sistem" element={<SystemPage />} />
         <Route path="shift" element={<ShiftsPage />} />
         <Route path="shift/:shiftId" element={<ShiftDetailPage />} />
