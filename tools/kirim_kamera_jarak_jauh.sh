@@ -8,7 +8,7 @@
 # Pakai (Git Bash, FFmpeg di PATH):
 #   bash tools/kirim_kamera_jarak_jauh.sh                      # kamera pertama, tanpa suara
 #   bash tools/kirim_kamera_jarak_jauh.sh "VGA WebCam"         # kamera tertentu
-#   bash tools/kirim_kamera_jarak_jauh.sh "VGA WebCam" "Microphone Array (Realtek(R) Audio)"   # + mic
+#   bash tools/kirim_kamera_jarak_jauh.sh OBSBOT OBSBOT        # + mic; cukup sebagian nama
 # Nama kamera/mic: ffmpeg -hide_banner -list_devices true -f dshow -i dummy
 # Tujuan lain: NUC=admin@nuc-riset.local bash tools/kirim_kamera_jarak_jauh.sh
 set -u
@@ -18,16 +18,33 @@ TARGET="${TARGET:-jauh1}"
 CAM="${1:-}"
 MIC="${2:-}"
 
-if [[ -z "$CAM" ]]; then
-  CAM=$(ffmpeg -hide_banner -list_devices true -f dshow -i dummy 2>&1 | grep -m1 '(video)' | sed -E 's/.*"(.+)" \(video\).*/\1/')
-  [[ -n "$CAM" ]] || { echo "Tidak ada kamera DirectShow." >&2; exit 1; }
+DEVICES=$(ffmpeg -hide_banner -list_devices true -f dshow -i dummy 2>&1)
+
+# Cari perangkat yang namanya MEMUAT teks yang diberikan (Windows kadang menambah "2- " setelah colok ulang)
+cari() {  # cari <video|audio> <teks>
+  local line name
+  while IFS= read -r line; do
+    [[ "$line" =~ \"(.+)\"\ \($1\) ]] || continue
+    name="${BASH_REMATCH[1]}"
+    if [[ "${name,,}" == *"${2,,}"* ]]; then printf '%s\n' "$name"; return; fi
+  done <<< "$DEVICES"
+}
+
+FOUND=$(cari video "$CAM")
+[[ -n "$FOUND" ]] || { echo "Kamera \"$CAM\" tidak ditemukan. Daftar: ffmpeg -hide_banner -list_devices true -f dshow -i dummy" >&2; exit 1; }
+CAM="$FOUND"
+if [[ -n "$MIC" ]]; then
+  FOUND=$(cari audio "$MIC")
+  [[ -n "$FOUND" ]] || { echo "Mic \"$MIC\" tidak ditemukan. Daftar: ffmpeg -hide_banner -list_devices true -f dshow -i dummy" >&2; exit 1; }
+  MIC="$FOUND"
 fi
 
 INPUT="video=${CAM}"
 AUDIO=(-an)
 if [[ -n "$MIC" ]]; then
   INPUT="${INPUT}:audio=${MIC}"
-  AUDIO=(-c:a aac -b:a 96k -ac 1 -ar 48000)
+  # Opus, bukan AAC: AAC dari MPEG-TS tidak bisa diteruskan apa adanya ke RTSP (tanpa global header)
+  AUDIO=(-c:a libopus -b:a 64k -ac 1 -ar 48000)
 fi
 
 echo "Mengirim \"$CAM\"${MIC:+ + \"$MIC\"} ke $NUC ($TARGET). Ctrl+C untuk berhenti."
