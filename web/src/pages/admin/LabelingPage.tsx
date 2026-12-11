@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Button, Card, Metric, Notice, PageHeader, Pill, Segmented, StatusText, tableClass } from '../../components/ui'
 import { apiGet, apiPost, errorText, type CalibrationInfo, type CalibrationTarget, type LabelingOverview, type LabelingStation, type LabelWindow } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, SHIFT_STATUS_LABEL } from '../../lib/format'
 import { labelText as label, mainUnknownReason, percent, useRevealLabels } from '../../lib/labeling'
 import { useAdmin } from './AdminLayout'
 
@@ -162,7 +162,8 @@ export default function LabelingPage() {
     }
   }, [])
 
-  const capturing = data?.calibration_targets.some((t) => t.latest?.requested_phase) ?? false
+  const allTargets = data?.calibration_shifts.flatMap((c) => c.targets) ?? []
+  const capturing = allTargets.some((t) => t.latest?.requested_phase)
 
   useEffect(() => {
     load()
@@ -226,16 +227,24 @@ export default function LabelingPage() {
           {data?.stations.map((s) => <StationPanel key={s.station} station={s} reveal={reveal} tz={uiConfig.display_tz} />)}
         </div>
 
-        <Card title={data?.shift ? `Kalibrasi mata · ${data.shift.label}` : 'Kalibrasi mata'}>
-          {!data?.shift ? (
+        {!data?.calibration_shifts.length ? (
+          <Card title="Kalibrasi mata">
             <p className="text-sm text-muted">Siapkan shift terlebih dahulu (Atur Shift), lalu kalibrasi setiap subjek sebelum tugas.</p>
-          ) : (
-            <>
-              <p className="mb-3 text-sm text-muted">
-                Lakukan sebelum tugas, dalam kondisi aman, di meja yang dipakai (operator bertukar meja). 1) Minta subjek melihat layar
-                dengan mata terbuka wajar, tekan “Rekam terbuka”. 2) Minta subjek memejamkan mata, tekan “Rekam terpejam”, lalu beri
-                tahu saat boleh membuka. Perekaman mulai setelah jeda {cfg?.calibration_lead_s} dtk.
-              </p>
+          </Card>
+        ) : (
+          data.calibration_shifts.map((c, i) => (
+            <Card
+              key={c.shift_id}
+              title={`Kalibrasi mata · ${c.label}`}
+              actions={<StatusText tone={c.status === 'prepared' ? 'neutral' : 'ok'}>{SHIFT_STATUS_LABEL[c.status] ?? c.status}</StatusText>}
+            >
+              {i === 0 && (
+                <p className="mb-3 text-sm text-muted">
+                  Lakukan sebelum tugas, dalam kondisi aman, di meja yang dipakai (operator bertukar meja). 1) Minta subjek melihat layar
+                  dengan mata terbuka wajar, tekan “Rekam terbuka”. 2) Minta subjek memejamkan mata, tekan “Rekam terpejam”, lalu beri
+                  tahu saat boleh membuka. Perekaman mulai setelah jeda {cfg?.calibration_lead_s} dtk.
+                </p>
+              )}
               <div className="overflow-x-auto">
                 <table className={tableClass.table}>
                   <thead>
@@ -246,22 +255,22 @@ export default function LabelingPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.calibration_targets.map((t) => (
+                    {c.targets.map((t) => (
                       <CalibrationRow
                         key={`${t.station}-${t.subject_id}`}
                         target={t}
                         now={serverNow}
                         active={Boolean(data.stations.find((s) => s.station === t.station)?.worker)}
-                        busy={data.calibration_targets.some((o) => o.station === t.station && o.latest?.requested_phase)}
+                        busy={allTargets.some((o) => o.station === t.station && o.latest?.requested_phase)}
                         onCapture={capture}
                       />
                     ))}
                   </tbody>
                 </table>
               </div>
-            </>
-          )}
-        </Card>
+            </Card>
+          ))
+        )}
 
         {cfg && (
           <p className="tabular text-[13px] text-muted">

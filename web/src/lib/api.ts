@@ -427,6 +427,5 @@ export interface LabelingOverview {
     calibration_lead_s: number
   }
   stations: LabelingStation[]
-  shift: { shift_id: string; label: string; status: ShiftStatus } | null
-  calibration_targets: CalibrationTarget[]
+  calibration_shifts: { shift_id: string; label: string; status: ShiftStatus; targets: CalibrationTarget[] }[]
 }

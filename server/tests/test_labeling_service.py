@@ -553,7 +553,8 @@ def test_overview_and_calibration_api(admin_client, shift):
     over = admin_client.get("/api/admin/labeling/overview").json()
     assert [s["station"] for s in over["stations"]] == ["meja1", "meja2"]
     assert all(s["worker"] is None and s["session"] is None for s in over["stations"])
-    assert len(over["calibration_targets"]) == 4, "2 meja x 2 subjek karena operator bertukar meja"
+    assert [c["shift_id"] for c in over["calibration_shifts"]] == [shift["shift_id"]]
+    assert len(over["calibration_shifts"][0]["targets"]) == 4, "2 meja x 2 subjek karena operator bertukar meja"
     assert over["config"]["config_version"] == CFG.version
 
     created = admin_client.post("/api/admin/labeling/calibrations", json={"station": "meja1", "subject_id": shift["A"]})

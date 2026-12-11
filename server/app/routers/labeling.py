@@ -48,15 +48,13 @@ def _worker_status(station: str, now: datetime) -> dict | None:
     return status if age <= WORKER_STALE_S else None
 
 
-def _shift(db: Session) -> Shift | None:
-    """Shift yang merekam, atau yang disiapkan terbaru (untuk kalibrasi sebelum tugas)."""
-    for statuses in (RECORDING_STATUSES, OPEN_STATUSES):
-        row = db.scalars(
-            select(Shift).where(Shift.status.in_([s.value for s in statuses])).order_by(Shift.created_at.desc())
-        ).first()
-        if row is not None:
-            return row
-    return None
+def _calibration_shifts(db: Session) -> list[Shift]:
+    """Semua shift yang belum selesai: yang merekam lebih dulu, lalu yang disiapkan (terbaru dulu)."""
+    rows = db.scalars(
+        select(Shift).where(Shift.status.in_([s.value for s in OPEN_STATUSES])).order_by(Shift.created_at.desc())
+    ).all()
+    recording = {s.value for s in RECORDING_STATUSES}
+    return sorted(rows, key=lambda r: r.status not in recording)
 
 
 @router.get("/labeling/overview")
@@ -99,15 +97,21 @@ def overview(db: Session = Depends(get_db)) -> dict:
             "latest_refined": service.window_public(refined),
             "counts": counts,
         })
-    shift = _shift(db)
     return {
         "server_time_utc": now.isoformat(),
         "config_error": config_error,
         "config": {"config_version": cfg.version, **cfg.to_dict()},
         "model_present": settings.face_model_path.is_file(),
         "stations": stations,
-        "shift": None if shift is None else {"shift_id": shift.shift_id, "label": shift.label, "status": shift.status},
-        "calibration_targets": [] if shift is None else service.calibration_targets(db, shift, cfg, now),
+        "calibration_shifts": [
+            {
+                "shift_id": shift.shift_id,
+                "label": shift.label,
+                "status": shift.status,
+                "targets": service.calibration_targets(db, shift, cfg, now),
+            }
+            for shift in _calibration_shifts(db)
+        ],
     }
 
 
