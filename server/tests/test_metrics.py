@@ -6,7 +6,7 @@ import asyncio
 import time
 
 from app.config import Settings, get_settings
-from app.services.fps import FpsProbe, FpsReading, fps_from_timestamps, parse_pts_lines
+from app.services.fps import FpsProbe, FpsReading, fps_from_timestamps, parse_pts_lines, plausible_fps
 from app.services.metrics import MetricsHistory, cpu_percent, ram_percent, read_cpu_times
 from tests.test_lifecycle import fake  # noqa: F401 - fixture dipakai lewat nama parameter
 
@@ -19,6 +19,13 @@ def test_parse_pts_and_fps():
     assert fps_from_timestamps([i / 27 for i in range(55)]) == 27.0
     assert fps_from_timestamps([1.0, 1.0, 1.0]) is None  # rentang nol
     assert fps_from_timestamps([0.0, 0.1]) is None  # terlalu sedikit
+
+
+def test_plausible_fps_drops_bursts():
+    assert plausible_fps([i / 30 for i in range(61)], 2.0, 30) == 30.0
+    assert plausible_fps([i / 12 for i in range(25)], 2.0, 30) == 12.0  # drop nyata tetap terlihat
+    assert plausible_fps([i / 360 for i in range(721)], 2.0, 30) is None  # 360 fps: timestamp berdempetan
+    assert plausible_fps([i / 30 for i in range(16)], 2.0, 30) is None  # rentang < separuh jendela
 
 
 def test_camera_bitrate_parsing(monkeypatch):

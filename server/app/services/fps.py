@@ -35,6 +35,22 @@ def fps_from_timestamps(timestamps: Iterable[float]) -> float | None:
     return round((len(values) - 1) / span, 1)
 
 
+def plausible_fps(timestamps: list[float], window_s: float, target_fps: int) -> float | None:
+    """Seperti fps_from_timestamps, tetapi None bila bacaannya mustahil.
+
+    Saat sumber tersendat lalu mengejar ketinggalan (mis. kamera USB yang hampir putus), banyak frame bisa
+    membawa timestamp berdempetan sehingga hasilnya ratusan fps. Bacaan seperti itu dibuang agar
+    dashboard tetap menampilkan bacaan sah terakhir.
+    """
+    values = sorted(timestamps)
+    if len(values) >= 2 and values[-1] - values[0] < window_s / 2:
+        return None
+    fps = fps_from_timestamps(values)
+    if fps is not None and fps > 2 * target_fps:
+        return None
+    return fps
+
+
 def parse_pts_lines(lines: Iterable[str]) -> list[float]:
     """Keluaran `ffprobe -show_entries packet=pts_time -of csv=p=0` → daftar detik (baris rusak diabaikan)."""
     out = []
@@ -99,7 +115,7 @@ class FpsProbe:
         if stamps:
             cutoff = stamps[-1] - s.fps_probe_window_s
             stamps = [t for t in stamps if t >= cutoff]
-        return fps_from_timestamps(stamps)
+        return plausible_fps(stamps, s.fps_probe_window_s, s.cam_framerate)
 
     async def run(self, available_paths: Callable[[], Awaitable[list[str]]]) -> None:
         """Loop selamanya: ukur setiap path yang tersedia, lalu tunggu sisa interval."""

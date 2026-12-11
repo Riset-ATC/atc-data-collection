@@ -18,7 +18,9 @@ TARGET="${TARGET:-jauh1}"
 CAM="${1:-}"
 MIC="${2:-}"
 
-DEVICES=$(ffmpeg -hide_banner -list_devices true -f dshow -i dummy 2>&1)
+CAM_ARG="$CAM"
+MIC_ARG="$MIC"
+trap 'echo; echo "Dihentikan."; exit 0' INT TERM
 
 # Cari perangkat yang namanya MEMUAT teks yang diberikan (Windows kadang menambah "2- " setelah colok ulang)
 cari() {  # cari <video|audio> <teks>
@@ -30,27 +32,39 @@ cari() {  # cari <video|audio> <teks>
   done <<< "$DEVICES"
 }
 
-FOUND=$(cari video "$CAM")
-[[ -n "$FOUND" ]] || { echo "Kamera \"$CAM\" tidak ditemukan. Daftar: ffmpeg -hide_banner -list_devices true -f dshow -i dummy" >&2; exit 1; }
-CAM="$FOUND"
-if [[ -n "$MIC" ]]; then
-  FOUND=$(cari audio "$MIC")
-  [[ -n "$FOUND" ]] || { echo "Mic \"$MIC\" tidak ditemukan. Daftar: ffmpeg -hide_banner -list_devices true -f dshow -i dummy" >&2; exit 1; }
-  MIC="$FOUND"
-fi
+# Kamera USB bisa putus sesaat; pengiriman diulang otomatis sampai Ctrl+C.
+PERTAMA=1
+while true; do
+  DEVICES=$(ffmpeg -hide_banner -list_devices true -f dshow -i dummy 2>&1)
+  CAM=$(cari video "$CAM_ARG")
+  MIC=""
+  [[ -n "$MIC_ARG" ]] && MIC=$(cari audio "$MIC_ARG")
+  if [[ -z "$CAM" || ( -n "$MIC_ARG" && -z "$MIC" ) ]]; then
+    if [[ -n "$PERTAMA" ]]; then
+      echo "Kamera/mic tidak ditemukan. Daftar: ffmpeg -hide_banner -list_devices true -f dshow -i dummy" >&2
+      exit 1
+    fi
+    echo "$(date +%T) Kamera/mic belum terdeteksi, coba lagi 3 dtk..."
+    sleep 3
+    continue
+  fi
+  PERTAMA=""
 
-INPUT="video=${CAM}"
-AUDIO=(-an)
-if [[ -n "$MIC" ]]; then
-  INPUT="${INPUT}:audio=${MIC}"
-  # Opus, bukan AAC: AAC dari MPEG-TS tidak bisa diteruskan apa adanya ke RTSP (tanpa global header)
-  AUDIO=(-c:a libopus -b:a 64k -ac 1 -ar 48000)
-fi
+  INPUT="video=${CAM}"
+  AUDIO=(-an)
+  if [[ -n "$MIC" ]]; then
+    INPUT="${INPUT}:audio=${MIC}"
+    # Opus, bukan AAC: AAC dari MPEG-TS tidak bisa diteruskan apa adanya ke RTSP (tanpa global header)
+    AUDIO=(-c:a libopus -b:a 64k -ac 1 -ar 48000)
+  fi
 
-echo "Mengirim \"$CAM\"${MIC:+ + \"$MIC\"} ke $NUC ($TARGET). Ctrl+C untuk berhenti."
-ffmpeg -hide_banner -loglevel warning -nostdin \
-  -f dshow -rtbufsize 100M -video_size 1280x720 -framerate 30 -i "$INPUT" \
-  -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 -b:v 4000k -maxrate 4000k -bufsize 8000k \
-  "${AUDIO[@]}" -f mpegts - \
-| ssh -o BatchMode=yes -o ServerAliveInterval=15 "$NUC" \
-  "exec ffmpeg -hide_banner -loglevel warning -f mpegts -i - -c copy -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/${TARGET}"
+  echo "$(date +%T) Mengirim \"$CAM\"${MIC:+ + \"$MIC\"} ke $NUC ($TARGET). Ctrl+C untuk berhenti."
+  ffmpeg -hide_banner -loglevel warning -nostdin \
+    -f dshow -rtbufsize 100M -video_size 1280x720 -framerate 30 -i "$INPUT" \
+    -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 -b:v 4000k -maxrate 4000k -bufsize 8000k \
+    "${AUDIO[@]}" -f mpegts - \
+  | ssh -o BatchMode=yes -o ServerAliveInterval=15 "$NUC" \
+    "exec ffmpeg -hide_banner -loglevel warning -f mpegts -i - -c copy -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/${TARGET}"
+  echo "$(date +%T) Pengiriman terputus, menyambung ulang 3 dtk lagi..."
+  sleep 3
+done
