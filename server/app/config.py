@@ -12,6 +12,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CAMERA_FACE = "wajah"
 CAMERA_TOP = "atas"
 TOP_SUFFIX = "_atas"
+# Kamera jarak jauh khusus uji: laptop mengirim video ke path ini lewat SSH (tools/kirim_kamera_jarak_jauh.sh)
+REMOTE_PATHS = ("jauh1",)
 DEFAULT_DATA_DIR = REPO_ROOT / "var"
 
 
@@ -38,6 +40,8 @@ class Settings(BaseSettings):
     stations_raw: str = Field(default="meja1,meja2", alias="ATC_STATIONS")
     # Kamera kedua per meja (mouse/keyboard), tidak wajib saat shift mulai
     top_cameras: bool = Field(default=True, alias="ATC_TOP_CAMERAS")
+    # Hanya untuk uji: tampilkan "Kamera jarak jauh" (REMOTE_PATHS) di pilihan kamera
+    remote_camera: bool = Field(default=False, alias="ATC_REMOTE_CAMERA")
     mediamtx_api_url: str = Field(default="http://127.0.0.1:9997", alias="MEDIAMTX_API_URL")
 
     display_tz: str = Field(default="Asia/Jakarta", alias="ATC_DISPLAY_TZ")
@@ -127,6 +131,11 @@ class Settings(BaseSettings):
             if self.top_cameras:
                 paths.append(station + TOP_SUFFIX)
         return paths
+
+    @property
+    def remote_paths(self) -> tuple[str, ...]:
+        """Path penerima kamera jarak jauh; kosong bila ATC_REMOTE_CAMERA mati."""
+        return REMOTE_PATHS if self.remote_camera else ()
 
     def path_info(self, path: str | None) -> tuple[str, str] | None:
         """Path MediaMTX → (meja, `wajah`/`atas`), atau None."""

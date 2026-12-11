@@ -70,3 +70,6 @@ paths:
   meja2_atas:
     runOnInit: /opt/atc-data-collection/deploy/atc-camera.sh $MTX_PATH $RTSP_PORT
     runOnInitRestart: yes
+  # Khusus uji (ATC_REMOTE_CAMERA): penerima "Kamera jarak jauh 1" dari laptop
+  # (tools/kirim_kamera_jarak_jauh.sh). Tidak direkam; dipilih di dashboard sebagai sumber kamera meja.
+  jauh1:

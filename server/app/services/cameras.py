@@ -3,6 +3,7 @@
 Kamera bawaan laptop maupun USB:
 - Linux: `/dev/v4l/by-path` (node `-video-index0`), nama dari sysfs, mikrofon dari `/proc/asound`.
 - Windows: perangkat DirectShow yang dilaporkan FFmpeg.
+- Khusus uji (ATC_REMOTE_CAMERA): "Kamera jarak jauh" `remote:jauh1`, video yang dikirim laptop lewat SSH.
 
 Pilihan disimpan di `<ATC_DATA_DIR>/camera-devices.env`, dibaca `deploy/atc-camera.sh` (Linux)
 atau `app/camera_capture.py` (Windows). Setelah disimpan, FFmpeg meja itu dijalankan ulang.
@@ -32,6 +33,7 @@ _LINE = re.compile(r"^ATC_(CAM|MIC)_([A-Z0-9_]+)=(.*)$")
 # File env di-`source` oleh bash di Linux: hanya nilai tanpa spasi/kutip/karakter shell yang ditulis.
 _SAFE_PATH = re.compile(r"^/[A-Za-z0-9_./:+-]+$")
 _SAFE_ALSA = re.compile(r"^plughw:CARD=[A-Za-z0-9_]+,DEV=\d+$")
+REMOTE_PREFIX = "remote:"  # perangkat kamera jarak jauh: remote:<path penerima>, mis. remote:jauh1
 # Keluaran `ffmpeg -list_devices true -f dshow -i dummy`
 _DSHOW_DEVICE = re.compile(r'\]\s+"(?P<name>.+)" \((?P<kinds>[a-z, ]+)\)\s*$')
 _DSHOW_ALT = re.compile(r'Alternative name "(?P<id>.+)"\s*$')
@@ -145,11 +147,26 @@ def _alsa_mics(proc_dir: Path) -> list[MicDevice]:
 
 
 def detect(settings: Settings) -> tuple[list[CameraDevice], list[MicDevice]]:
-    """Kamera dan mikrofon yang tersambung sekarang."""
+    """Kamera dan mikrofon yang tersambung sekarang (ditambah kamera jarak jauh bila diaktifkan)."""
     if backend(settings) == "dshow":
         found = _dshow_devices(settings)
         return _windows_cameras(found), _windows_mics(found)
-    return _v4l_devices(settings), _alsa_mics(settings.proc_asound_dir)
+    return _v4l_devices(settings) + _remote_devices(settings), _alsa_mics(settings.proc_asound_dir)
+
+
+def _remote_devices(settings: Settings) -> list[CameraDevice]:
+    """Selalu terdaftar selama ATC_REMOTE_CAMERA aktif; bila laptop belum mengirim, gambarnya kosong."""
+    return [
+        CameraDevice(path=f"{REMOTE_PREFIX}{path}", video_node="", name=f"Kamera jarak jauh {i}", usb_port="")
+        for i, path in enumerate(settings.remote_paths, start=1)
+    ]
+
+
+def _safe_device(settings: Settings, device: str) -> bool:
+    """Nilai yang aman ditulis ke file yang di-`source` bash."""
+    if device.startswith(REMOTE_PREFIX):
+        return device.removeprefix(REMOTE_PREFIX) in settings.remote_paths
+    return bool(_SAFE_PATH.fullmatch(device))
 
 
 def list_devices(settings: Settings) -> list[CameraDevice]:
@@ -328,7 +345,7 @@ def assign(db: Session, settings: Settings, station: str, device: str | None, mi
             mic_choices.pop(station, None)
     if device:
         # Windows tidak men-`source` file ini, jadi nama DirectShow cukup dicocokkan dengan yang terdeteksi
-        if device not in {d.path for d in devices} or not (windows or _SAFE_PATH.fullmatch(device)):
+        if device not in {d.path for d in devices} or not (windows or _safe_device(settings, device)):
             raise CameraError(422, "Kamera tidak terdeteksi server. Muat ulang daftar kamera.")
         other = next((s for s, d in assignments.items() if d == device and s != station), None)
         if other:

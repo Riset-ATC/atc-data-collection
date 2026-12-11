@@ -38,6 +38,18 @@ if [[ -z "$DEVICE" ]]; then
   sleep 10   # hindari restart beruntun; MediaMTX akan mencoba lagi
   exit 1
 fi
+# Khusus uji (ATC_REMOTE_CAMERA): "remote:jauh1" = video yang dikirim laptop ke path jauh1 lewat SSH.
+# Video disalin tanpa encode ulang; audio (bila ada) diubah ke Opus agar bisa diputar live view.
+if [[ "$DEVICE" == remote:* ]]; then
+  SRC="rtsp://127.0.0.1:${RTSP_PORT}/${DEVICE#remote:}"
+  AUDIO=(-map "0:a:0?" -c:a libopus -b:a "$AUDIO_BITRATE" -ac 1 -ar 48000)
+  [[ "$AUDIO_MODE" == "off" || "$MIC" == "off" ]] && AUDIO=(-an)
+  # exec: MediaMTX menghentikan FFmpeg ini langsung saat pilihan berubah. Bila laptop belum mengirim,
+  # FFmpeg berhenti dan MediaMTX mencobanya lagi setelah jeda.
+  exec ffmpeg -hide_banner -loglevel warning -nostdin -rtsp_transport tcp -i "$SRC" \
+    -map 0:v:0 -c:v copy "${AUDIO[@]}" \
+    -f rtsp -rtsp_transport tcp "rtsp://127.0.0.1:${RTSP_PORT}/${MEJA}"
+fi
 if [[ ! -e "$DEVICE" ]]; then
   echo "atc-camera: perangkat $DEVICE ($MEJA) tidak ada — kamera tercabut?" >&2
   sleep 5

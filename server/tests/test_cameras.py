@@ -153,3 +153,27 @@ def test_restart_station_capture_does_not_touch_top_camera(tmp_path, monkeypatch
     assert cameras.restart_station_capture("meja1", proc_dir=tmp_path) == 2 and sorted(killed) == [101, 102]
     killed.clear()
     assert cameras.restart_station_capture("meja1_atas", proc_dir=tmp_path) == 2 and sorted(killed) == [201, 202]
+
+
+# ---- Kamera jarak jauh (khusus uji, ATC_REMOTE_CAMERA) ----------------------------
+
+
+def test_remote_camera_hidden_by_default(admin_client):
+    devices = admin_client.get("/api/admin/cameras").json()["devices"]
+    assert all(not d["path"].startswith("remote:") for d in devices)
+    assert admin_client.put("/api/admin/cameras/meja1", json={"device": "remote:jauh1"}).status_code == 422
+
+
+def test_remote_camera_selectable_when_enabled(admin_client, monkeypatch):
+    monkeypatch.setenv("ATC_REMOTE_CAMERA", "true")
+    get_settings.cache_clear()
+    devices = admin_client.get("/api/admin/cameras").json()["devices"]
+    assert {"path": "remote:jauh1", "video_node": "", "name": "Kamera jarak jauh 1", "usb_port": ""} in devices
+    r = admin_client.put("/api/admin/cameras/meja1", json={"device": "remote:jauh1"})
+    assert r.status_code == 200, r.text
+    assert "ATC_CAM_MEJA1=remote:jauh1" in get_settings().camera_devices_file.read_text(encoding="utf-8")
+    assert r.json()["stations"][0]["device_detected"] is True
+    # Satu sumber hanya untuk satu kamera meja; nilai lain berawalan remote: ditolak (file di-source bash)
+    assert admin_client.put("/api/admin/cameras/meja2", json={"device": "remote:jauh1"}).status_code == 409
+    for bad in ("remote:jauh2", "remote:jauh1;reboot", "remote:"):
+        assert admin_client.put("/api/admin/cameras/meja2", json={"device": bad}).status_code == 422

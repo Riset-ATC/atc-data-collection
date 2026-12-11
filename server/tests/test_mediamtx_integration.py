@@ -179,6 +179,17 @@ def test_publish_only_from_localhost(local_client):
     assert auth(local_client, action="publish", path="meja9", ip="127.0.0.1", protocol="rtsp").status_code == 401
 
 
+def test_remote_camera_path_only_when_enabled_and_local(local_client, monkeypatch):
+    pub = dict(action="publish", path="jauh1", protocol="rtsp")
+    assert auth(local_client, **pub, ip="127.0.0.1").status_code == 401, "mati secara bawaan"
+    monkeypatch.setenv("ATC_REMOTE_CAMERA", "true")
+    get_settings.cache_clear()
+    assert auth(local_client, **pub, ip="127.0.0.1").status_code == 204
+    assert auth(local_client, **pub, ip="100.71.37.94").status_code == 401
+    assert auth(local_client, action="read", path="jauh1", ip="127.0.0.1", protocol="rtsp").status_code == 204
+    assert auth(local_client, **pub | {"path": "jauh2"}, ip="127.0.0.1").status_code == 401
+
+
 def test_webrtc_read_requires_valid_live_token(admin_client, admin):
     token = admin_client.post("/api/admin/live-token").json()["token"]
     local = TestClient(admin_client.app, client=LOCAL)
