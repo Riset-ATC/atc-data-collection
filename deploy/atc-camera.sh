@@ -46,7 +46,9 @@ if [[ "$DEVICE" == remote:* ]]; then
   [[ "$AUDIO_MODE" == "off" || "$MIC" == "off" ]] && AUDIO=(-an)
   # exec: MediaMTX menghentikan FFmpeg ini langsung saat pilihan berubah. Bila laptop belum mengirim,
   # FFmpeg berhenti dan MediaMTX mencobanya lagi setelah jeda.
-  exec ffmpeg -hide_banner -loglevel warning -nostdin -rtsp_transport tcp -i "$SRC" \
+  exec ffmpeg -hide_banner -loglevel warning -nostdin \
+    -fflags nobuffer -flags low_delay -max_delay 100000 \
+    -rtsp_transport tcp -i "$SRC" \
     -map 0:v:0 -c:v copy "${AUDIO[@]}" \
     -f rtsp -rtsp_transport tcp "rtsp://127.0.0.1:${RTSP_PORT}/${MEJA}"
 fi
