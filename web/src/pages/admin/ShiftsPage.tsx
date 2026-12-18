@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
+import { Pencil } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { Button, Card, cx, Field, Input, Notice, PageHeader, Select, ShiftStatusPill, tableClass } from '../../components/ui'
-import { apiGet, apiPost, errorText, type Shift, type ShiftStatus, type Station, type Subject } from '../../lib/api'
+import { apiGet, apiPost, apiPut, errorText, type Shift, type ShiftStatus, type Station, type Subject } from '../../lib/api'
 import { formatDateTime, SHIFT_STATUS_LABEL } from '../../lib/format'
 import { useAdmin } from './AdminLayout'
 
@@ -132,6 +134,121 @@ function CreateShiftForm({ stations, subjects, onCreated }: { stations: Station[
   )
 }
 
+function EditShiftDialog({ shift, stations, subjects, onClose, onSaved }: {
+  shift: Shift
+  stations: Station[]
+  subjects: Subject[]
+  onClose: () => void
+  onSaved: () => Promise<void>
+}) {
+  const { uiConfig } = useAdmin()
+  const [label, setLabel] = useState(shift.label)
+  const [note, setNote] = useState(shift.note ?? '')
+  const [duration, setDuration] = useState(String(shift.session_duration_min))
+  const [maxDuration, setMaxDuration] = useState(String(shift.max_duration_min))
+  const [picked, setPicked] = useState<Record<string, string>>(() =>
+    Object.fromEntries(shift.assignments.filter((a) => a.seq === 1).map((a) => [a.station, a.subject_id])),
+  )
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await apiPut<Shift>(`/api/admin/shifts/${shift.shift_id}`, {
+        label,
+        note: note.trim() || null,
+        assignments: picked,
+        session_duration_min: uiConfig.test_mode ? Number(duration) : undefined,
+        max_duration_min: uiConfig.test_mode ? Number(maxDuration) : undefined,
+      })
+      await onSaved()
+      onClose()
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && !busy && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/40 animate-fade" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(560px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-card)] border border-line bg-surface p-6 shadow-[0_20px_60px_rgba(48,52,58,0.25)] animate-enter">
+          <Dialog.Title className="font-display text-xl font-semibold">Edit shift siap</Dialog.Title>
+          <Dialog.Description className="mt-2 text-sm text-muted">
+            Perubahan hanya berlaku sebelum shift dimulai.
+          </Dialog.Description>
+          <form className="mt-5 flex flex-col gap-4" onSubmit={submit}>
+            <Field label="Label shift">
+              <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={48} required />
+            </Field>
+            <Field label="Catatan (opsional)">
+              <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {stations.map((station) => (
+                <Field key={station.name} label={`${station.label} · sesi 1`}>
+                  <Select
+                    value={picked[station.name] ?? ''}
+                    required
+                    onChange={(e) => setPicked({ ...picked, [station.name]: e.target.value })}
+                  >
+                    <option value="">— pilih partisipan —</option>
+                    {subjects.map((subject) => (
+                      <option
+                        key={subject.subject_id}
+                        value={subject.subject_id}
+                        disabled={Object.entries(picked).some(
+                          ([name, id]) => name !== station.name && id === subject.subject_id,
+                        )}
+                      >
+                        {subjectLabel(subject)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ))}
+            </div>
+            {uiConfig.test_mode && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Durasi sesi acuan (menit)">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={240}
+                    value={duration}
+                    onChange={(e) => setDuration(e.target.value)}
+                  />
+                </Field>
+                <Field label="Batas shift (menit)">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={maxDuration}
+                    onChange={(e) => setMaxDuration(e.target.value)}
+                  />
+                </Field>
+              </div>
+            )}
+            {error && <Notice tone="bad">{error}</Notice>}
+            <div className="flex justify-end gap-3 pt-1">
+              <Button onClick={onClose} disabled={busy}>Batal</Button>
+              <Button type="submit" variant="primary" disabled={busy}>
+                {busy ? 'Menyimpan…' : 'Simpan perubahan'}
+              </Button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
 const FILTERS: (ShiftStatus | '')[] = ['', 'prepared', 'recording', 'finalized', 'cancelled', 'error']
 
 // Atur Shift
@@ -142,6 +259,7 @@ export default function ShiftsPage() {
   const [stations, setStations] = useState<Station[]>([])
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [filter, setFilter] = useState<ShiftStatus | ''>('')
+  const [editing, setEditing] = useState<Shift | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -202,6 +320,7 @@ export default function ShiftsPage() {
                     <th className={tableClass.th}>Status</th>
                     <th className={tableClass.th}>Penugasan</th>
                     <th className={tableClass.th}>Dibuat ({uiConfig.display_tz})</th>
+                    <th className={cx(tableClass.th, 'pr-5')}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -220,6 +339,14 @@ export default function ShiftsPage() {
                         <SessionPlan shift={s} />
                       </td>
                       <td className={cx(tableClass.td, 'tabular whitespace-nowrap')}>{formatDateTime(s.created_at, uiConfig.display_tz)}</td>
+                      <td className={cx(tableClass.td, 'pr-5')}>
+                        {s.status === 'prepared' && (
+                          <Button size="sm" onClick={() => setEditing(s)} aria-label={`Edit shift ${s.label}`}>
+                            <Pencil size={15} strokeWidth={1.75} />
+                            Edit
+                          </Button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -228,6 +355,16 @@ export default function ShiftsPage() {
           )}
         </Card>
       </div>
+      {editing && (
+        <EditShiftDialog
+          key={editing.shift_id}
+          shift={editing}
+          stations={stations}
+          subjects={subjects}
+          onClose={() => setEditing(null)}
+          onSaved={load}
+        />
+      )}
     </>
   )
 }

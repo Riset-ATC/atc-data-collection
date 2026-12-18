@@ -66,9 +66,10 @@ MediaPipe memproses gambar di perangkat dan tidak mengirim gambar, tetapi **meng
 ## 3. Alur pemakaian
 
 1. **Siapkan shift** seperti biasa.
-2. **Kalibrasi** (halaman Pelabelan Mata), sebelum tugas dan dalam kondisi aman, untuk **setiap subjek di setiap meja yang akan ditempati** (2 meja × 2 subjek):
+2. **Kalibrasi** (halaman Pelabelan Mata), sebelum tugas dan dalam kondisi aman, untuk setiap pasangan subjek–meja yang belum memiliki kalibrasi valid (maksimum 24 jam terhadap awal sesi; nilainya dapat diatur). Karena operator bertukar meja, satu shift mencakup empat pasangan (2 meja × 2 subjek). Kalibrasi valid pada pasangan yang sama dipakai ulang lintas shift dan sesi; tidak perlu jeda atau kalibrasi ulang saat pergantian sesi. Bila perlu merekam kalibrasi:
    - minta subjek melihat layar dengan mata terbuka wajar, tekan *Rekam terbuka* (jeda 3 detik, rekam 10 detik);
    - minta subjek memejamkan mata, tekan *Rekam terpejam* (jeda 3 detik, rekam 5 detik), lalu beri tahu saat boleh membuka.
+   - hindari kalibrasi saat operator sedang bertugas: frame pada meja itu ditandai sebagai kalibrasi dan tidak dipakai menghitung PERCLOS.
 3. **Rekam** seperti biasa. Label mata muncul setelah 60 detik, lalu tiap 10 detik.
 4. **SP-7** diisi operator di tablet seperti sebelumnya. Label fusi muncul pada window yang berpasangan.
 5. **Setelah shift**: Ekspor Excel, atau `python -m app.labeling export --shift SH-…` (CSV label, kalibrasi, konfigurasi, dan data per frame ke `<folder rekaman>/Label/`).

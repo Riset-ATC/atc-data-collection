@@ -55,6 +55,10 @@ export function apiPut<T>(path: string, body: unknown): Promise<T> {
   return request<T>('PUT', path, body)
 }
 
+export function apiDelete<T = void>(path: string): Promise<T> {
+  return request<T>('DELETE', path)
+}
+
 export interface DatabaseStatus {
   status: 'ok' | 'needs_migration' | 'error'
   current?: string | null
@@ -418,6 +422,8 @@ export interface LabelingOverview {
   model_present: boolean
   config: {
     config_version: string
+    calibration_scope: 'subject_station' | 'subject'
+    calibration_max_age_h: number
     window_s: number
     stride_s: number
     min_valid_coverage: number

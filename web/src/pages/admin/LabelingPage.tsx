@@ -1,7 +1,7 @@
 // Pelabelan awal dari kamera wajah (PERCLOS) + SP-7. Hanya untuk peneliti: hasil disembunyikan
 // secara bawaan agar tidak memengaruhi jawaban SP-7 operator yang ikut melihat layar.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Button, Card, Metric, Notice, PageHeader, Pill, Segmented, StatusText, tableClass } from '../../components/ui'
+import { Button, Card, Field, Metric, Notice, PageHeader, Pill, Segmented, Select, StatusText, tableClass } from '../../components/ui'
 import { apiGet, apiPost, errorText, type CalibrationInfo, type CalibrationTarget, type LabelingOverview, type LabelingStation, type LabelWindow } from '../../lib/api'
 import { formatDateTime, SHIFT_STATUS_LABEL } from '../../lib/format'
 import { labelText as label, mainUnknownReason, percent, useRevealLabels } from '../../lib/labeling'
@@ -103,6 +103,7 @@ function CalibrationRow({ target, now, active, busy, onCapture }: {
   const c = target.latest
   const running = c ? captureText(c, now) : null
   const valid = c?.status === 'VALID'
+  const usable = Boolean(target.usable_calibration_id)
   const disabled = !active || busy
   return (
     <tr>
@@ -111,8 +112,10 @@ function CalibrationRow({ target, now, active, busy, onCapture }: {
       <td className={tableClass.td}>
         {running ? (
           <Pill tone="info">{running}</Pill>
+        ) : usable ? (
+          <Pill tone="ok">Siap</Pill>
         ) : valid ? (
-          <Pill tone={target.usable_calibration_id ? 'ok' : 'warn'}>{target.usable_calibration_id ? 'Siap' : 'Kedaluwarsa'}</Pill>
+          <Pill tone="warn">Kedaluwarsa</Pill>
         ) : c?.status === 'INVALID' ? (
           <Pill tone="bad">Tidak layak</Pill>
         ) : c?.has_open ? (
@@ -120,7 +123,10 @@ function CalibrationRow({ target, now, active, busy, onCapture }: {
         ) : (
           <Pill>Belum dikalibrasi</Pill>
         )}
-        {c?.reason && <p className="mt-1 max-w-md text-[13px] text-warn">{c.reason}</p>}
+        {c?.reason && !usable && <p className="mt-1 max-w-md text-[13px] text-warn">{c.reason}</p>}
+        {usable && c && c.status !== 'VALID' && (
+          <p className="mt-1 max-w-md text-[13px] text-muted">Kalibrasi valid sebelumnya masih dapat dipakai.</p>
+        )}
         {valid && (
           <p className="tabular mt-1 text-[13px] text-muted">
             EAR terbuka {c.ear_open.map((v) => v?.toFixed(3)).join(' / ')} · terpejam {c.ear_closed.map((v) => v?.toFixed(3)).join(' / ')}
@@ -148,6 +154,7 @@ export default function LabelingPage() {
   const [data, setData] = useState<LabelingOverview | null>(null)
   const [offset, setOffset] = useState(0) // jam server - jam browser
   const [now, setNow] = useState(Date.now())
+  const [selectedShiftId, setSelectedShiftId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [reveal, setReveal] = useRevealLabels()
 
@@ -162,7 +169,9 @@ export default function LabelingPage() {
     }
   }, [])
 
-  const allTargets = data?.calibration_shifts.flatMap((c) => c.targets) ?? []
+  const calibrationShifts = data?.calibration_shifts ?? []
+  const selectedShift = calibrationShifts.find((s) => s.shift_id === selectedShiftId) ?? calibrationShifts[0] ?? null
+  const allTargets = calibrationShifts.flatMap((c) => c.targets)
   const capturing = allTargets.some((t) => t.latest?.requested_phase)
 
   useEffect(() => {
@@ -227,22 +236,49 @@ export default function LabelingPage() {
           {data?.stations.map((s) => <StationPanel key={s.station} station={s} reveal={reveal} tz={uiConfig.display_tz} />)}
         </div>
 
-        {!data?.calibration_shifts.length ? (
+        {!selectedShift ? (
           <Card title="Kalibrasi mata">
-            <p className="text-sm text-muted">Siapkan shift terlebih dahulu (Atur Shift), lalu kalibrasi setiap subjek sebelum tugas.</p>
+            <p className="text-sm text-muted">Belum ada shift siap atau sedang berjalan untuk ditampilkan.</p>
           </Card>
         ) : (
-          data.calibration_shifts.map((c, i) => (
+          <>
+            {calibrationShifts.length > 1 && (
+              <div className="max-w-sm">
+                <Field label="Shift berikutnya">
+                  <Select value={selectedShift.shift_id} onChange={(e) => setSelectedShiftId(e.target.value)}>
+                    {calibrationShifts.map((shift) => (
+                      <option key={shift.shift_id} value={shift.shift_id}>
+                        {shift.label} · {SHIFT_STATUS_LABEL[shift.status] ?? shift.status}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+            )}
             <Card
-              key={c.shift_id}
-              title={`Kalibrasi mata · ${c.label}`}
-              actions={<StatusText tone={c.status === 'prepared' ? 'neutral' : 'ok'}>{SHIFT_STATUS_LABEL[c.status] ?? c.status}</StatusText>}
+              key={selectedShift.shift_id}
+              title={`Kalibrasi mata · ${selectedShift.label}`}
+              actions={<StatusText tone={selectedShift.status === 'prepared' ? 'neutral' : 'ok'}>{SHIFT_STATUS_LABEL[selectedShift.status] ?? selectedShift.status}</StatusText>}
             >
-              {i === 0 && (
+              <p className="mb-3 text-sm text-muted">
+                Kalibrasi berlaku {cfg?.calibration_max_age_h ?? 24} jam untuk{' '}
+                {cfg?.calibration_scope === 'subject'
+                  ? 'subjek yang sama'
+                  : 'pasangan subjek dan meja yang sama'}
+                , dihitung terhadap awal sesi. Status Siap di tabel memakai waktu sekarang; periksa lagi bila shift baru dimulai setelah
+                masa berlaku lewat. Karena operator bertukar meja, cek empat pasangan pada tabel dan lakukan yang belum berstatus Siap
+                sebelum shift dimulai. Kalibrasi yang masih berlaku dipakai ulang saat sesi berganti, jadi tidak perlu jeda atau
+                kalibrasi ulang di antara sesi.
+              </p>
+              {selectedShift.status === 'recording' || selectedShift.status === 'stopping' ? (
+                <Notice tone="warn">
+                  Shift ini sudah berjalan. Perekaman kalibrasi saat ini mengecualikan frame di meja tersebut dan dapat mengurangi
+                  coverage; lakukan hanya saat kondisi benar-benar aman.
+                </Notice>
+              ) : (
                 <p className="mb-3 text-sm text-muted">
-                  Lakukan sebelum tugas, dalam kondisi aman, di meja yang dipakai (operator bertukar meja). 1) Minta subjek melihat layar
-                  dengan mata terbuka wajar, tekan “Rekam terbuka”. 2) Minta subjek memejamkan mata, tekan “Rekam terpejam”, lalu beri
-                  tahu saat boleh membuka. Perekaman mulai setelah jeda {cfg?.calibration_lead_s} dtk.
+                  Minta subjek melihat layar dengan mata terbuka wajar, tekan “Rekam terbuka”. Lalu minta subjek memejamkan mata,
+                  tekan “Rekam terpejam”, dan beri tahu saat boleh membuka. Perekaman mulai setelah jeda {cfg?.calibration_lead_s} dtk.
                 </p>
               )}
               <div className="overflow-x-auto">
@@ -255,12 +291,12 @@ export default function LabelingPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {c.targets.map((t) => (
+                    {selectedShift.targets.map((t) => (
                       <CalibrationRow
                         key={`${t.station}-${t.subject_id}`}
                         target={t}
                         now={serverNow}
-                        active={Boolean(data.stations.find((s) => s.station === t.station)?.worker)}
+                        active={Boolean(data?.stations.find((s) => s.station === t.station)?.worker)}
                         busy={allTargets.some((o) => o.station === t.station && o.latest?.requested_phase)}
                         onCapture={capture}
                       />
@@ -269,7 +305,7 @@ export default function LabelingPage() {
                 </table>
               </div>
             </Card>
-          ))
+          </>
         )}
 
         {cfg && (

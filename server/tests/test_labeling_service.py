@@ -167,6 +167,9 @@ def test_calibration_is_per_subject_and_station(shift):
     same = calibrate(shift["A"], "meja1")
     with db_session() as db:
         assert service.find_calibration(db, shift["A"], info.station_id, T0, CFG).calibration_id == same
+        assert service.find_calibration(
+            db, shift["A"], info.station_id, T0 + timedelta(hours=23), CFG
+        ).calibration_id == same
         assert service.find_calibration(db, shift["A"], info.station_id, T0 + timedelta(days=2), CFG) is None
 
 

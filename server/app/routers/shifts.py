@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -32,6 +32,10 @@ class SubjectCreate(BaseModel):
     note: str | None = Field(default=None, max_length=SUBJECT_NOTE_MAX)
 
 
+class SubjectUpdate(BaseModel):
+    note: str | None = Field(max_length=SUBJECT_NOTE_MAX)
+
+
 @router.get("/subjects", response_model=list[SubjectOut])
 def list_subjects(db: Session = Depends(get_db)):
     return [SubjectOut.of(s) for s in subject_service.list_subjects(db)]
@@ -44,6 +48,23 @@ def create_subject(payload: SubjectCreate, db: Session = Depends(get_db)):
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
     return SubjectOut.of(subject)
+
+
+@router.put("/subjects/{subject_id}", response_model=SubjectOut)
+def update_subject(subject_id: str, payload: SubjectUpdate, db: Session = Depends(get_db)):
+    try:
+        return SubjectOut.of(subject_service.update_subject(db, subject_id, payload.note))
+    except subject_service.SubjectError as exc:
+        raise HTTPException(exc.status, detail=exc.message) from exc
+
+
+@router.delete("/subjects/{subject_id}", status_code=204)
+def delete_subject(subject_id: str, db: Session = Depends(get_db)):
+    try:
+        subject_service.delete_subject(db, subject_id)
+    except subject_service.SubjectError as exc:
+        raise HTTPException(exc.status, detail=exc.message) from exc
+    return Response(status_code=204)
 
 
 # ---- Shift --------------------------------------------------------------------
@@ -60,6 +81,14 @@ class ShiftCreate(BaseModel):
     max_duration_min: int | None = Field(default=None, gt=0)
     # Mode uji, mis. {"period_seconds": 20, "reminder_interval_seconds": 5, "close_grace_seconds": 10}
     questionnaire_intervals: dict | None = None
+
+
+class ShiftUpdate(BaseModel):
+    label: str = Field(min_length=1, max_length=SHIFT_LABEL_MAX)
+    note: str | None = Field(default=None, max_length=SHIFT_NOTE_MAX)
+    assignments: dict[str, str]
+    session_duration_min: int | None = Field(default=None, gt=0)
+    max_duration_min: int | None = Field(default=None, gt=0)
 
 
 @router.get("/shifts", response_model=list[ShiftOut])
@@ -91,6 +120,24 @@ def get_shift(shift_id: str, db: Session = Depends(get_db)):
         return ShiftOut.of(shift_service.get_shift(db, shift_id))
     except ShiftError as exc:
         raise _http_error(exc) from exc
+
+
+@router.put("/shifts/{shift_id}", response_model=ShiftOut)
+def update_shift(shift_id: str, payload: ShiftUpdate, db: Session = Depends(get_db)):
+    try:
+        shift = shift_service.update_prepared_shift(
+            db,
+            get_settings(),
+            shift_id,
+            label=payload.label,
+            note=payload.note,
+            assignments=payload.assignments,
+            session_duration_min=payload.session_duration_min,
+            max_duration_min=payload.max_duration_min,
+        )
+    except ShiftError as exc:
+        raise _http_error(exc) from exc
+    return ShiftOut.of(shift)
 
 
 @router.get("/shifts/{shift_id}/events", response_model=list[EventOut])

@@ -19,6 +19,9 @@ from app.models import (
     ShiftStatus,
     Station,
     Subject,
+    SHIFT_LABEL_MAX,
+    SHIFT_NOTE_MAX,
+    clean_short_text,
     new_shift_id,
 )
 from app.services.events import record_event
@@ -120,13 +123,18 @@ def _resolve_max_duration(settings: Settings, requested: int | None) -> tuple[in
     return requested, True
 
 
-def _subjects_in_open_shifts(db: Session, subject_ids: list[str]) -> dict[str, str]:
-    rows = db.execute(
+def _subjects_in_open_shifts(
+    db: Session, subject_ids: list[str], *, exclude_shift_id: str | None = None
+) -> dict[str, str]:
+    query = (
         select(ShiftAssignment.subject_id, Shift.shift_id)
         .join(Shift, Shift.shift_id == ShiftAssignment.shift_id)
         .where(ShiftAssignment.subject_id.in_(subject_ids))
         .where(Shift.status.in_([s.value for s in OPEN_STATUSES]))
     )
+    if exclude_shift_id is not None:
+        query = query.where(Shift.shift_id != exclude_shift_id)
+    rows = db.execute(query)
     return {subject_id: shift_id for subject_id, shift_id in rows}
 
 
@@ -219,6 +227,101 @@ def create_shift(
                 continue
             return get_shift(db, shift.shift_id)
     raise RuntimeError("Gagal membuat shift_id unik")
+
+
+def update_prepared_shift(
+    db: Session,
+    settings: Settings,
+    shift_id: str,
+    *,
+    label: str,
+    note: str | None,
+    assignments: dict[str, str],
+    session_duration_min: int | None = None,
+    max_duration_min: int | None = None,
+) -> Shift:
+    """Edit label, catatan, dan penugasan hanya sebelum shift mulai."""
+    shift = get_shift(db, shift_id)
+    if shift.status != ShiftStatus.PREPARED.value:
+        raise ShiftConflict("Hanya shift berstatus siap yang bisa diedit")
+
+    duration = (
+        shift.session_duration_min
+        if session_duration_min is None
+        else _resolve_duration(settings, session_duration_min)[0]
+    )
+    max_duration = (
+        shift.max_duration_min
+        if max_duration_min is None
+        else _resolve_max_duration(settings, max_duration_min)[0]
+    )
+    stations = configured_stations(db, settings)
+    names = [station.name for station in stations]
+    if set(assignments) != set(names):
+        raise ShiftInvalid(f"Isi subjek untuk setiap meja: {', '.join(names)}")
+    subject_ids = [assignments[name].strip().upper() for name in names]
+    if len(set(subject_ids)) != len(subject_ids):
+        raise ShiftInvalid("Satu subjek tidak boleh berada di dua meja sekaligus")
+    try:
+        clean_label = clean_short_text(label, field="Label shift", max_len=SHIFT_LABEL_MAX, required=True)
+        clean_note = clean_short_text(note, field="Catatan shift", max_len=SHIFT_NOTE_MAX)
+    except ValueError as exc:
+        raise ShiftInvalid(str(exc)) from exc
+
+    with _create_lock:
+        known = set(db.scalars(select(Subject.subject_id).where(Subject.subject_id.in_(subject_ids))))
+        unknown = [subject_id for subject_id in subject_ids if subject_id not in known]
+        if unknown:
+            raise ShiftInvalid(f"Subjek tidak terdaftar: {', '.join(unknown)}")
+        busy = _subjects_in_open_shifts(db, subject_ids, exclude_shift_id=shift_id)
+        if busy:
+            detail = ", ".join(f"{subject_id} (shift {busy_shift})" for subject_id, busy_shift in busy.items())
+            raise ShiftConflict(f"Subjek masih terdaftar di shift yang belum selesai: {detail}")
+
+        old = {
+            assignment.station.name: assignment.subject_id
+            for assignment in shift.assignments
+            if assignment.seq == 1
+        }
+        shift.assignments.clear()
+        db.flush()
+        for station, subject_id in zip(stations, subject_ids, strict=True):
+            shift.assignments.append(ShiftAssignment(seq=1, station_id=station.id, subject_id=subject_id))
+
+        old_label, old_note = shift.label, shift.note
+        old_duration, old_max_duration = shift.session_duration_min, shift.max_duration_min
+        shift.label, shift.note = clean_label, clean_note
+        shift.session_duration_min = duration
+        shift.max_duration_min = max_duration
+        shift.test_mode = (
+            shift.test_mode
+            or (session_duration_min is not None and duration != settings.session_min)
+            or (max_duration_min is not None and max_duration != settings.shift_max_hours * 60)
+        )
+        record_event(
+            db,
+            type="shift_updated",
+            source=EventSource.ADMIN,
+            shift_id=shift.shift_id,
+            payload={
+                "before": {
+                    "label": old_label,
+                    "note": old_note,
+                    "assignments": old,
+                    "session_duration_min": old_duration,
+                    "max_duration_min": old_max_duration,
+                },
+                "after": {
+                    "label": clean_label,
+                    "note": clean_note,
+                    "assignments": dict(zip(names, subject_ids, strict=True)),
+                    "session_duration_min": duration,
+                    "max_duration_min": max_duration,
+                },
+            },
+        )
+        db.commit()
+    return get_shift(db, shift_id)
 
 
 def cancel_shift(db: Session, shift_id: str) -> Shift:

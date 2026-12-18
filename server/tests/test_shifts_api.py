@@ -40,7 +40,13 @@ def events_of_type(type_: str) -> list[SessionEvent]:
 def test_routes_require_login(client, admin):
     assert client.get("/api/admin/subjects").status_code == 401
     assert client.post("/api/admin/subjects", json={}).status_code == 401
+    assert client.put("/api/admin/subjects/SUB-000000", json={"note": "x"}).status_code == 401
+    assert client.delete("/api/admin/subjects/SUB-000000").status_code == 401
     assert client.get("/api/admin/shifts").status_code == 401
+    assert client.put(
+        "/api/admin/shifts/SH-00000000",
+        json={"label": "x", "assignments": {"meja1": "SUB-000000", "meja2": "SUB-000001"}},
+    ).status_code == 401
 
 
 # ---- Meja & subjek -------------------------------------------------------------
@@ -73,6 +79,48 @@ def test_subject_note_validated(admin_client, note):
     r = admin_client.post("/api/admin/subjects", json={"note": note})
     assert r.status_code == 422
     assert admin_client.get("/api/admin/subjects").json() == []
+
+
+def test_subject_can_be_edited_and_deleted_when_unused(admin_client):
+    subject_id = new_subject(admin_client, "Inisial A")
+    updated = admin_client.put(f"/api/admin/subjects/{subject_id}", json={"note": "Inisial B"})
+    assert updated.status_code == 200 and updated.json()["note"] == "Inisial B"
+    assert events_of_type("subject_updated")[-1].payload == {"subject_id": subject_id, "note": "Inisial B"}
+
+    deleted = admin_client.delete(f"/api/admin/subjects/{subject_id}")
+    assert deleted.status_code == 204
+    assert admin_client.get("/api/admin/subjects").json() == []
+    assert events_of_type("subject_deleted")[-1].payload == {"subject_id": subject_id, "note": "Inisial B"}
+
+
+def test_subject_in_shift_cannot_be_deleted(admin_client):
+    a, b = new_subject(admin_client), new_subject(admin_client)
+    new_shift(admin_client, a, b)
+
+    response = admin_client.delete(f"/api/admin/subjects/{a}")
+    assert response.status_code == 409
+    assert "sudah dipakai" in response.json()["detail"]
+    assert a in {s["subject_id"] for s in admin_client.get("/api/admin/subjects").json()}
+
+
+def test_subject_with_calibration_cannot_be_deleted(admin_client):
+    subject_id = new_subject(admin_client)
+    admin_client.get("/api/admin/stations")
+    calibration = admin_client.post(
+        "/api/admin/labeling/calibrations",
+        json={"station": "meja1", "subject_id": subject_id},
+    )
+    assert calibration.status_code == 201
+
+    response = admin_client.delete(f"/api/admin/subjects/{subject_id}")
+    assert response.status_code == 409
+
+
+def test_subject_edit_validates_note_and_unknown_id(admin_client):
+    subject_id = new_subject(admin_client)
+    assert admin_client.put(f"/api/admin/subjects/{subject_id}", json={"note": "a@b.com"}).status_code == 422
+    assert admin_client.put("/api/admin/subjects/SUB-000000", json={"note": "x"}).status_code == 404
+    assert admin_client.delete("/api/admin/subjects/SUB-000000").status_code == 404
 
 
 # ---- Membuat shift -------------------------------------------------------------
@@ -165,6 +213,72 @@ def test_two_prepared_shifts_with_different_subjects(admin_client):
     assert len(admin_client.get("/api/admin/shifts?status=prepared").json()) == 2
 
 
+def test_prepared_shift_can_be_edited_and_assignments_are_replaced(admin_client, monkeypatch):
+    monkeypatch.setenv("ATC_TEST_MODE", "true")
+    get_settings.cache_clear()
+    a, b, c, d = (new_subject(admin_client) for _ in range(4))
+    original = new_shift(
+        admin_client,
+        a,
+        b,
+        note="lama",
+        session_duration_min=30,
+        max_duration_min=120,
+    ).json()
+
+    response = admin_client.put(
+        f"/api/admin/shifts/{original['shift_id']}",
+        json={
+            "label": "Shift diperbarui",
+            "note": "baru",
+            "assignments": {"meja1": c, "meja2": d},
+            "session_duration_min": 45,
+            "max_duration_min": 180,
+        },
+    )
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["label"] == "Shift diperbarui" and updated["note"] == "baru"
+    assert updated["status"] == "prepared"
+    assert updated["session_duration_min"] == 45 and updated["max_duration_min"] == 180
+    assert updated["test_mode"] is True
+    assert {(a["station"], a["subject_id"]) for a in updated["assignments"]} == {("meja1", c), ("meja2", d)}
+    assert new_shift(admin_client, a, b).status_code == 201
+
+    event = events_of_type("shift_updated")[-1]
+    assert event.shift_id == original["shift_id"]
+    assert event.payload["before"]["assignments"] == {"meja1": a, "meja2": b}
+    assert event.payload["after"]["assignments"] == {"meja1": c, "meja2": d}
+    assert event.payload["before"]["session_duration_min"] == 30
+    assert event.payload["after"]["max_duration_min"] == 180
+
+
+def test_shift_edit_rejects_busy_subjects_and_non_prepared_shift(admin_client):
+    a, b, c, d = (new_subject(admin_client) for _ in range(4))
+    first = new_shift(admin_client, a, b).json()
+    second = new_shift(admin_client, c, d).json()
+    path = f"/api/admin/shifts/{second['shift_id']}"
+    conflict = admin_client.put(
+        path,
+        json={"label": "Shift bentrok", "assignments": {"meja1": a, "meja2": d}},
+    )
+    assert conflict.status_code == 409
+    assigned = {
+        item["station"]: item["subject_id"]
+        for item in admin_client.get(path).json()["assignments"]
+    }
+    assert assigned == {"meja1": c, "meja2": d}
+
+    with Session(get_engine()) as db:
+        db.get(Shift, first["shift_id"]).status = ShiftStatus.RECORDING.value
+        db.commit()
+    locked = admin_client.put(
+        f"/api/admin/shifts/{first['shift_id']}",
+        json={"label": "Tidak bisa", "assignments": {"meja1": a, "meja2": b}},
+    )
+    assert locked.status_code == 409
+
+
 def test_requires_exactly_two_stations(admin_client, monkeypatch):
     monkeypatch.setenv("ATC_STATIONS", "meja1")
     get_settings.cache_clear()
@@ -204,6 +318,14 @@ def test_session_min_configurable(admin_client, monkeypatch):
     a, b = new_subject(admin_client), new_subject(admin_client)
     r = new_shift(admin_client, a, b)
     assert r.json()["session_duration_min"] == 45 and r.json()["test_mode"] is False
+    monkeypatch.setenv("ATC_SESSION_MIN", "60")
+    get_settings.cache_clear()
+    edited = admin_client.put(
+        f"/api/admin/shifts/{r.json()['shift_id']}",
+        json={"label": "Shift diperbarui", "assignments": {"meja1": a, "meja2": b}},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["session_duration_min"] == 45
 
 
 # ---- Melihat & membatalkan --------------------------------------------------------
