@@ -143,7 +143,7 @@ export default function MonitorPage() {
     const mtxError = stations.find((s) => s.stream_error)?.stream_error
     if (mtxError) return `MediaMTX tidak bisa dihubungi: ${mtxError}`
     const notReady = stations.filter((s) => !s.stream?.available).map((s) => s.label)
-    if (notReady.length) return `Kamera wajah belum tersedia: ${notReady.join(', ')}`
+    if (notReady.length) return 'Tidak semua kamera wajah siap. Periksa koneksi sebelum mulai.'
     if (system && !system.disk.enough) return `Sisa disk ${system.disk.free_gb} GB di bawah ambang ${system.disk.min_free_gb} GB`
     return null
   }, [stations, system])

@@ -210,7 +210,7 @@ export default function LabelingPage() {
     <>
       <PageHeader
         title="Pelabelan Mata"
-        sub="Label awal untuk dataset dari PERCLOS kamera wajah dan SP-7. Bukan diagnosis atau penilaian kelaikan kerja."
+        sub="Label awal untuk dataset dari PERCLOS kamera wajah dan SP-7"
         actions={
           <Segmented
             label="Tampilkan hasil"
@@ -224,7 +224,6 @@ export default function LabelingPage() {
         }
       />
       <div className="flex flex-col gap-4">
-        <Notice tone="warn">Hanya untuk peneliti. Jangan perlihatkan PERCLOS atau label kepada subjek sebelum SP-7 diisi.</Notice>
         {error && <Notice tone="bad">{error}</Notice>}
         {data?.config_error && <Notice tone="bad">{data.config_error}. Proses pelabelan tidak akan berjalan sampai diperbaiki.</Notice>}
         {data && !data.model_present && <Notice tone="warn">Model Face Landmarker belum diunduh (tools/fetch_face_landmarker.py).</Notice>}
@@ -258,17 +257,16 @@ export default function LabelingPage() {
             <Card
               key={selectedShift.shift_id}
               title={`Kalibrasi mata · ${selectedShift.label}`}
-              actions={<StatusText tone={selectedShift.status === 'prepared' ? 'neutral' : 'ok'}>{SHIFT_STATUS_LABEL[selectedShift.status] ?? selectedShift.status}</StatusText>}
             >
-              <p className="mb-3 text-sm text-muted">
+              <p className="mb-3 text-justify text-sm text-muted">
                 Kalibrasi berlaku {cfg?.calibration_max_age_h ?? 24} jam untuk{' '}
                 {cfg?.calibration_scope === 'subject'
                   ? 'subjek yang sama'
                   : 'pasangan subjek dan meja yang sama'}
-                , dihitung terhadap awal sesi. Status Siap di tabel memakai waktu sekarang; periksa lagi bila shift baru dimulai setelah
-                masa berlaku lewat. Karena operator bertukar meja, cek empat pasangan pada tabel dan lakukan yang belum berstatus Siap
-                sebelum shift dimulai. Kalibrasi yang masih berlaku dipakai ulang saat sesi berganti, jadi tidak perlu jeda atau
-                kalibrasi ulang di antara sesi.
+                . Masa berlaku dihitung dari awal sesi. Status Siap di tabel memakai waktu sekarang, jadi periksa kembali jika shift baru
+                dimulai setelah kalibrasi kedaluwarsa. Karena operator bertukar meja, pastikan empat pasangan pada tabel sudah berstatus
+                Siap sebelum shift dimulai. Kalibrasi yang masih berlaku digunakan kembali saat sesi berganti, sehingga tidak perlu jeda
+                atau kalibrasi ulang antar sesi.
               </p>
               {selectedShift.status === 'recording' || selectedShift.status === 'stopping' ? (
                 <Notice tone="warn">
@@ -276,9 +274,10 @@ export default function LabelingPage() {
                   coverage; lakukan hanya saat kondisi benar-benar aman.
                 </Notice>
               ) : (
-                <p className="mb-3 text-sm text-muted">
-                  Minta subjek melihat layar dengan mata terbuka wajar, tekan “Rekam terbuka”. Lalu minta subjek memejamkan mata,
-                  tekan “Rekam terpejam”, dan beri tahu saat boleh membuka. Perekaman mulai setelah jeda {cfg?.calibration_lead_s} dtk.
+                <p className="mb-3 text-justify text-sm text-muted">
+                  Minta subjek melihat layar dengan mata terbuka wajar, lalu tekan “Rekam terbuka”. Setelah itu, minta subjek memejamkan
+                  mata dan tekan “Rekam terpejam”. Beri tahu subjek kapan boleh membuka mata. Perekaman dimulai setelah jeda{' '}
+                  {cfg?.calibration_lead_s} detik.
                 </p>
               )}
               <div className="overflow-x-auto">

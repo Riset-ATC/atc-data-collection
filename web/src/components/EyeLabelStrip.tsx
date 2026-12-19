@@ -9,9 +9,9 @@ import { Pill } from './ui'
 function Cell({ name, value, sub }: { name: string; value: ReactNode; sub?: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <span className="text-sm text-muted">{name}</span>
-      <span className="tabular font-display text-lg font-semibold leading-snug">{value}</span>
-      {sub && <span className="tabular text-[13px] text-muted">{sub}</span>}
+      <span className="text-xs leading-4 text-muted">{name}</span>
+      <span className="tabular min-w-0 break-words text-[15px] font-semibold leading-5">{value}</span>
+      {sub && <span className="tabular text-xs leading-4 text-muted">{sub}</span>}
     </div>
   )
 }
@@ -55,8 +55,8 @@ export default function EyeLabelStrip({ station, reveal, tz }: { station: Labeli
       {message || !latest ? (
         <p className="rounded-[10px] bg-sunken px-4 py-3 text-sm text-muted">{message}</p>
       ) : (
-        <div className="rounded-[10px] bg-sunken px-4 py-3">
-          <div className="grid grid-cols-3 gap-3">
+        <div className="@container rounded-[10px] bg-sunken px-4 py-3">
+          <div className="grid grid-cols-1 gap-3 @md:grid-cols-3 @md:gap-4">
             <Cell
               name="PERCLOS"
               value={reveal ? percent(latest.perclos, 1) : hidden}
@@ -73,7 +73,7 @@ export default function EyeLabelStrip({ station, reveal, tz }: { station: Labeli
               }
             />
           </div>
-          {reason && <p className="mt-2 text-[13px] text-warn">{reason}</p>}
+          {reason && <p className="mt-3 text-[13px] leading-5 text-warn">{reason}</p>}
         </div>
       )}
     </section>
