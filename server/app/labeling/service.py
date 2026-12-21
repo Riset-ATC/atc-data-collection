@@ -95,6 +95,30 @@ def active_session(db: Session, station: str) -> SessionInfo | None:
     return session_info(row) if row else None
 
 
+def seated_subject(db: Session, station: str) -> dict | None:
+    """Subjek yang duduk di meja ini sekarang (overlay dashboard, 21/12).
+
+    Sesi yang sedang berjalan; bila belum ada, sesi 1 shift yang merekam atau yang paling awal
+    disiapkan. `at` = waktu acuan pencarian kalibrasi (awal sesi, atau None = sekarang).
+    """
+    info = active_session(db, station)
+    if info is not None:
+        subject = db.get(Subject, info.subject_id)
+        return {"subject_id": info.subject_id, "subject_note": subject.note if subject else None,
+                "station_id": info.station_id, "at": info.starts_at}
+    recording = [s.value for s in RECORDING_STATUSES]
+    row = db.scalars(
+        select(ShiftAssignment)
+        .join(Shift, Shift.shift_id == ShiftAssignment.shift_id)
+        .join(Station, Station.id == ShiftAssignment.station_id)
+        .where(Station.name == station, Shift.status.in_([*recording, "prepared"]))
+        .order_by(Shift.status.not_in(recording), Shift.created_at, ShiftAssignment.seq)
+    ).first()
+    if row is None:
+        return None
+    return {"subject_id": row.subject_id, "subject_note": row.subject.note, "station_id": row.station_id, "at": None}
+
+
 def session_by_assignment(db: Session, assignment_id: int) -> SessionInfo | None:
     row = db.get(ShiftAssignment, assignment_id)
     return session_info(row) if row and row.starts_at else None

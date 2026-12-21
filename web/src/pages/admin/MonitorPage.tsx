@@ -75,6 +75,7 @@ function DeskColumn({ station, cameras, onCamerasChanged, labels }: {
           onCamerasChanged={onCamerasChanged}
           // Sekali per meja, di bawah kamera pertama yang ditampilkan
           below={i === 0 && labels ? <EyeLabelStrip station={labels} tz={uiConfig.display_tz} /> : undefined}
+          overlayAvailable={Boolean(labels?.worker)}
         />
       ))}
     </div>

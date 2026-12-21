@@ -144,3 +144,56 @@ def read_status(settings: Settings, station: str) -> dict | None:
         return json.loads(status_path(settings, station).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+# ---- Overlay live di dashboard (21/12) ----------------------------------------------------
+#
+# API dan proses pelabelan berkomunikasi lewat dua file kecil per meja (tanpa jaringan, sama
+# seperti status): API menandai bahwa overlay sedang ditonton, proses pelabelan menulis cuplikan
+# terbaru (titik wajah, EAR, status mata, pose, PERCLOS) beberapa kali per detik selama ditandai.
+
+LIVE_WANT_S = 15.0  # overlay dianggap masih ditonton selama ini sejak permintaan terakhir
+
+
+def live_path(settings: Settings, station: str) -> Path:
+    return settings.labeling_dir / f"live-{station}.json"
+
+
+def live_want_path(settings: Settings, station: str) -> Path:
+    return settings.labeling_dir / f"live-want-{station}"
+
+
+def request_live(settings: Settings, station: str, now: float) -> None:
+    """Dipanggil API tiap kali overlay meminta data."""
+    target = live_want_path(settings, station)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(f"{now:.3f}", encoding="utf-8")
+    except OSError as exc:
+        logger.debug("Permintaan overlay %s tidak tertulis: %s", station, exc)
+
+
+def live_wanted(settings: Settings, station: str, now: float) -> bool:
+    try:
+        requested = float(live_want_path(settings, station).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return 0 <= now - requested <= LIVE_WANT_S
+
+
+def write_live(settings: Settings, station: str, snapshot: dict) -> None:
+    target = live_path(settings, station)
+    tmp = target.with_suffix(".tmp")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        os.replace(tmp, target)
+    except OSError as exc:  # di Windows file bisa sedang dibaca; cuplikan berikutnya menyusul
+        logger.debug("Cuplikan overlay %s tidak tertulis: %s", station, exc)
+
+
+def read_live(settings: Settings, station: str) -> dict | None:
+    try:
+        return json.loads(live_path(settings, station).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None

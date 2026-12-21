@@ -22,10 +22,10 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import get_engine, schema_status
-from app.labeling import service, store
+from app.labeling import core, service, store
 from app.labeling.config import LabelingConfig, load_config
 from app.labeling.session import EMIT_DELAY_S, CalibrationCapture, SessionRecorder, utc
-from app.models import RECORDING_STATUSES, Shift, Station
+from app.models import RECORDING_STATUSES, Shift, Station, Subject
 from app.models_labeling import PerclosWindow
 from app.services.hooks import recording_shift
 from app.timeutil import utc_now
@@ -39,6 +39,8 @@ HISTORY_S = 20.0  # sampel terakhir, diputar ulang saat sesi baru terdeteksi
 METRIC_FRAMES = 300
 MAX_CONSECUTIVE_ERRORS = 30
 REFINE_S = 10.0
+# Overlay dashboard (21/12): cuplikan ditulis paling sering sekali per selang ini (±7 per detik)
+LIVE_INTERVAL_S = 0.15
 
 
 def rss_mb() -> float | None:
@@ -74,6 +76,10 @@ class StationWorker:
         self._processed: deque[tuple[float, float]] = deque(maxlen=METRIC_FRAMES)  # (selesai, latensi)
         self._polled = self._reported = self._logged = float("-inf")
         self._cpu = (time.monotonic(), time.process_time())
+        # Overlay dashboard: ditonton? + subjek dan kalibrasi orang yang duduk di meja ini
+        self._live_wanted = False
+        self._live_context: dict | None = None
+        self._live_written = float("-inf")
 
     # ---- Kendali (database) ----------------------------------------------------
 
@@ -83,7 +89,13 @@ class StationWorker:
             self._poll_calibration(db, now)
             # Disambung sejak shift merekam (sebelum sesi 1 tercatat), agar detik awal tidak hilang
             recording = recording_shift(db) is not None
-        need_stream = recording or self.recorder is not None or self.capture is not None or bool(self.closing)
+            self._live_wanted = store.live_wanted(self.settings, self.station, now)
+            self._live_context = self._load_live_context(db, now) if self._live_wanted else None
+        # Overlay yang sedang ditonton juga membuka stream, agar posisi kamera bisa dicek sebelum shift
+        need_stream = (
+            recording or self.recorder is not None or self.capture is not None or bool(self.closing)
+            or self._live_wanted
+        )
         if need_stream and self.reader is None:
             self.reader = self._reader_factory()
             self.reader.start()
@@ -91,6 +103,65 @@ class StationWorker:
             self.reader.stop()
             self.reader = None
             self.history.clear()
+
+    def _load_live_context(self, db: Session, now: float) -> dict:
+        """Subjek dan kalibrasi untuk overlay: milik sesi berjalan, atau orang yang duduk di meja ini."""
+        if self.recorder is not None:
+            subject = db.get(Subject, self.recorder.info.subject_id)
+            return {"subject_id": self.recorder.info.subject_id, "subject_note": subject.note if subject else None,
+                    "calibration": self.recorder.calibration, "cfg": self.recorder.cfg}
+        seated = service.seated_subject(db, self.station)
+        if seated is None:
+            return {"subject_id": None, "subject_note": None, "calibration": None, "cfg": self.cfg}
+        row = service.find_calibration(db, seated["subject_id"], seated["station_id"], seated["at"] or utc(now), self.cfg)
+        return {"subject_id": seated["subject_id"], "subject_note": seated["subject_note"],
+                "calibration": service.to_calibration(row) if row else None, "cfg": self.cfg}
+
+    def _write_live(self, captured: float, obs) -> None:  # noqa: ANN001 - Observation
+        ctx = self._live_context or {"subject_id": None, "subject_note": None, "calibration": None, "cfg": self.cfg}
+        cfg, cal = ctx["cfg"], ctx["calibration"]
+        state, reason = core.classify(obs, cal, cfg)
+        last = self.recorder.last_window if self.recorder else None
+        window = None
+        if last is not None:
+            end = last.get("window_end")
+            window = {
+                "perclos": last.get("perclos"),
+                "valid_coverage": last.get("valid_coverage"),
+                "window_quality_status": last.get("window_quality_status"),
+                "window_end": end.isoformat() if hasattr(end, "isoformat") else end,
+            }
+        store.write_live(self.settings, self.station, {
+            "station": self.station,
+            "updated_at": utc(self.clock()).isoformat(),
+            "captured_at": utc(captured).isoformat(),
+            "subject_id": ctx["subject_id"],
+            "subject_note": ctx["subject_note"],
+            "ear_left": obs.ear_left,
+            "ear_right": obs.ear_right,
+            "yaw": obs.yaw,
+            "pitch": obs.pitch,
+            "eye_width_px": obs.eye_width_px,
+            "state": state,
+            "reason": reason,
+            "calibration": None if cal is None else {
+                "calibration_id": cal.calibration_id,
+                "threshold_left": round(cal.threshold("left", cfg.closure_ratio), 4),
+                "threshold_right": round(cal.threshold("right", cfg.closure_ratio), 4),
+                "yaw_ref": cal.yaw_ref,
+                "pitch_ref": cal.pitch_ref,
+            },
+            "limits": {"max_yaw_deg": cfg.max_yaw_deg, "max_pitch_deg": cfg.max_pitch_deg},
+            "window": window,
+            "fps": self._fps(),
+            "points": getattr(self.extractor, "last_points", None),
+        })
+
+    def _fps(self) -> float:
+        mono = time.monotonic()
+        recent = [done for done, _ in self._processed if mono - done <= 5]
+        span = recent[-1] - recent[0] if len(recent) > 1 else 0
+        return round((len(recent) - 1) / span, 1) if span > 0 else 0.0
 
     def _poll_session(self, db: Session, now: float) -> None:
         info = service.active_session(db, self.station)
@@ -179,6 +250,12 @@ class StationWorker:
             obs = replace(obs, reason="calibration")
         for recorder in (*self.closing, *((self.recorder,) if self.recorder else ())):
             recorder.add(captured, obs)
+        if self._live_wanted and captured - self._live_written >= LIVE_INTERVAL_S:
+            self._live_written = captured
+            try:
+                self._write_live(captured, obs)
+            except Exception:  # noqa: BLE001 - overlay tidak boleh mengganggu pelabelan
+                logger.exception("%s: cuplikan overlay gagal ditulis", self.station)
 
     # ---- Status ------------------------------------------------------------------
 

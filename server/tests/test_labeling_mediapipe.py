@@ -104,6 +104,7 @@ def test_blank_frame_is_no_face():
     landmarker = extractor()
     result = landmarker.measure(np.zeros((720, 1280, 3), np.uint8), 1.0)
     assert result.reason == "no_face" and result.ear_left is None
+    assert landmarker.last_points is None, "overlay tidak menggambar wajah yang tidak ada"
     landmarker.close()
 
 
@@ -126,6 +127,9 @@ def test_recorded_face_video_to_perclos_label(shift):  # noqa: F811
     opened, closed = face_images()
     landmarker = extractor()
     open_obs = [landmarker.measure(opened, i / FPS) for i in range(10)]
+    points = landmarker.last_points  # overlay dashboard (21/12)
+    assert points is not None and len(points["face_oval"]) == 36 and len(points["left_eye"]) == 16
+    assert all(0 <= v <= 1 for xy in (*points["face_oval"], points["nose"]) for v in xy)
     closed_obs = [landmarker.measure(closed, (30 + i) / FPS) for i in range(30)]
     landmarker.close()
     assert not open_obs[-1].reason and not closed_obs[-1].reason

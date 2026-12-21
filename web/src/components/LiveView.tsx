@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiPost } from '../lib/api'
 import { startWhep, type WhepState } from '../lib/whep'
+import FaceOverlay from './FaceOverlay'
 import MicMeter from './MicMeter'
 import { cx } from './ui'
 
@@ -17,10 +18,12 @@ interface Props {
   path: string
   /** Tampilkan meter mic (kamera wajah). Kamera atas tidak punya audio. */
   mic?: boolean
+  /** Overlay wajah dari proses pelabelan (kamera wajah); null = mati. */
+  overlay?: { station: string; tz: string } | null
 }
 
 // Live view satu kamera via WHEP. Putus/sambung ulang di sini tidak memengaruhi rekaman (rekaman di server).
-export default function LiveView({ path, mic = true }: Props) {
+export default function LiveView({ path, mic = true, overlay = null }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [state, setState] = useState<WhepState>('connecting')
   const [detail, setDetail] = useState<string | undefined>()
@@ -54,6 +57,7 @@ export default function LiveView({ path, mic = true }: Props) {
   return (
     <div className="relative aspect-video overflow-hidden rounded-[10px] bg-[#1d2024]">
       <video ref={videoRef} autoPlay playsInline muted className="size-full object-contain" />
+      {overlay && playing && <FaceOverlay station={overlay.station} videoRef={videoRef} tz={overlay.tz} />}
       <span
         className={cx(
           'absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-medium',

@@ -4,12 +4,14 @@
     POST /api/admin/labeling/calibrations                   {station, subject_id}
     POST /api/admin/labeling/calibrations/{id}/capture      {phase: open|closed}
     POST /api/admin/shifts/{shift_id}/labeling/refine       pasangkan ulang dengan SP-7
+    GET  /api/admin/labeling/live/{station}                 cuplikan overlay wajah terbaru (21/12)
 
 API tidak menjalankan MediaPipe; inferensi ada di proses `python -m app.labeling run`.
 """
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -31,6 +33,8 @@ router = APIRouter(prefix="/api/admin", tags=["labeling"], dependencies=[Depends
 
 # Status proses dianggap mati bila tidak diperbarui selama ini
 WORKER_STALE_S = 10
+# Cuplikan overlay lebih tua dari ini tidak ditampilkan (stream belum tersambung / proses tertinggal)
+LIVE_STALE_S = 3.0
 
 
 def _http(exc: service.LabelingError) -> HTTPException:
@@ -146,3 +150,31 @@ def refine(shift_id: str, db: Session = Depends(get_db)) -> dict:
     if db.get(Shift, shift_id) is None:
         raise HTTPException(404, detail=f"Shift {shift_id} tidak ditemukan")
     return {"changed": service.refine_shift(db, shift_id)}
+
+
+@router.get("/labeling/live/{station}")
+def live(station: str) -> dict:
+    """Overlay wajah di dashboard: cuplikan terbaru dari proses pelabelan meja ini.
+
+    Setiap permintaan menandai bahwa overlay sedang ditonton; proses pelabelan lalu membaca stream
+    (juga sebelum shift, untuk mengecek posisi kamera) dan menulis cuplikan ±7 kali per detik.
+    """
+    settings = get_settings()
+    if station not in settings.stations:
+        raise HTTPException(404, detail=f"Meja {station!r} tidak dikenal")
+    now = time.time()
+    store.request_live(settings, station, now)
+    snapshot = store.read_live(settings, station)
+    age = None
+    if snapshot is not None:
+        try:
+            age = round(now - datetime.fromisoformat(snapshot["updated_at"]).timestamp(), 2)
+        except (KeyError, TypeError, ValueError):
+            snapshot = None
+    fresh = snapshot is not None and age is not None and age <= LIVE_STALE_S
+    return {
+        "station": station,
+        "worker_running": _worker_status(station, utc_now()) is not None,
+        "age_s": age,
+        "snapshot": snapshot if fresh else None,
+    }

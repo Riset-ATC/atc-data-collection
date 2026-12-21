@@ -83,6 +83,17 @@ MediaPipe memproses gambar di perangkat dan tidak mengirim gambar, tetapi **meng
 
 Ringkasan per meja (PERCLOS, label mata, label + SP-7) juga tampil di halaman **Rekaman**, tepat di bawah tampilan kamera. Hasil **selalu ditampilkan** di kedua halaman (21/12): dashboard admin hanya dibuka peneliti, operator memakai tablet. Sebelumnya hasil disembunyikan secara bawaan agar tidak memengaruhi jawaban SP-7 operator. Tablet tidak menerima data pelabelan apa pun.
 
+### Overlay wajah di live view (21/12)
+
+Tombol **Tampilkan overlay wajah** di kartu kamera wajah (halaman Rekaman) dan pratinjau **Lihat kamera** di tabel kalibrasi menggambar di atas live view:
+
+- kontur wajah (putih), kontur kedua mata (hijau = terbuka, merah = tertutup, kuning = tidak pasti), dan garis arah kepala (biru; merah bila kepala di luar batas pose);
+- panel: subjek, status mata (dan alasannya bila tidak pasti), EAR kiri/kanan dengan ambang kalibrasi, yaw/pitch relatif terhadap acuan kalibrasi beserta batasnya, PERCLOS dan coverage window terakhir, fps, serta umur data.
+
+Angkanya berasal dari proses pelabelan di server, sama dengan data penelitian; overlay tidak menjalankan MediaPipe di browser dan tidak mengubah rekaman. Selama overlay ditampilkan, dashboard meminta cuplikan ±7 kali per detik (`GET /api/admin/labeling/live/<meja>`); permintaan itu juga membuat proses pelabelan membaca stream meja tersebut walau shift belum mulai (berhenti 15 detik setelah overlay ditutup), sehingga posisi kamera dan EAR bisa dicek sebelum kalibrasi. Komunikasi API ↔ proses pelabelan lewat file `labeling/live-<meja>.json` dan `labeling/live-want-<meja>` (tanpa jaringan). Status mata sebelum sesi berjalan memakai kalibrasi subjek yang menurut jadwal duduk di meja itu; tanpa kalibrasi, garis dan EAR tetap tampil dengan status "Belum dikalibrasi".
+
+Keterbatasan: overlay bisa sedikit tertinggal dari video (data ±7 kali per detik, ditambah jeda jaringan; umur data ditampilkan). Overlay mati secara bawaan karena menambah lalu lintas ke dashboard dan beban proses pelabelan.
+
 ### Hitung ulang
 
 | Perintah | Kegunaan | MediaPipe |

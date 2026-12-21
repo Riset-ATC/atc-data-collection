@@ -42,10 +42,12 @@ interface Props {
   onCamerasChanged: (c: CameraStatus) => void
   /** Isi tambahan tepat di bawah tampilan kamera */
   below?: ReactNode
+  /** Proses pelabelan tersedia: tampilkan tombol overlay wajah (kamera wajah saja). */
+  overlayAvailable?: boolean
 }
 
 // Kartu satu kamera: ATC, pilihan perangkat, live view, dan monitoring video
-export default function StationCard({ station, camera, cameras, uiConfig, onCamerasChanged, below }: Props) {
+export default function StationCard({ station, camera, cameras, uiConfig, onCamerasChanged, below, overlayAvailable = false }: Props) {
   const isTop = camera === 'atas'
   const path = isTop ? station.top?.path ?? `${station.name}_atas` : station.name
   const stream: StreamStatus | null = isTop ? station.top?.stream ?? null : station.stream
@@ -65,6 +67,8 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
   const [mic, setMic] = useState<string>(row?.mic ?? '')
   useEffect(() => setMic(row?.mic ?? ''), [row?.mic])
   const locked = Boolean(cameras?.locked_by_shift)
+  // Overlay wajah (21/12): mati secara bawaan; saat hidup, server ikut memproses stream meja ini
+  const [overlay, setOverlay] = useState(false)
   const changed = (row?.device ?? '') !== choice || (row?.mic ?? '') !== mic
 
   async function save() {
@@ -157,8 +161,19 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
         </div>
       )}
 
+      {available && overlayAvailable && !isTop && (
+        <div className="mb-2 flex justify-end">
+          <Button size="sm" variant={overlay ? 'primary' : 'ghost'} aria-pressed={overlay} onClick={() => setOverlay((v) => !v)}>
+            {overlay ? 'Sembunyikan overlay wajah' : 'Tampilkan overlay wajah'}
+          </Button>
+        </div>
+      )}
       {available ? (
-        <LiveView path={path} mic={!isTop} />
+        <LiveView
+          path={path}
+          mic={!isTop}
+          overlay={overlay && overlayAvailable && !isTop ? { station: station.name, tz: uiConfig.display_tz } : null}
+        />
       ) : (
         <div className="grid aspect-video place-items-center rounded-[10px] border border-dashed border-line-strong bg-sunken px-6 text-center text-sm text-muted">
           {station.stream_error ? 'MediaMTX tidak bisa dihubungi' : isTop ? 'Kamera atas belum tersambung' : 'Kamera tidak tersambung'}

@@ -383,9 +383,14 @@ class FakeReader:
 
 
 class FakeExtractor:
+    last_points = None
+
     def measure(self, frame, captured):  # noqa: ANN001, ANN201
         if frame == "boom":
             raise RuntimeError("MediaPipe gagal")
+        self.last_points = None if frame is None else {"face_oval": [[0.4, 0.3], [0.6, 0.3], [0.5, 0.7]],
+                                                       "left_eye": [[0.55, 0.42]], "right_eye": [[0.45, 0.42]],
+                                                       "nose": [0.5, 0.5]}
         return sample(frame)
 
     def close(self) -> None:
@@ -616,3 +621,66 @@ def test_calibration_targets_mark_who_is_seated_now(shift):
     assert targets() == [
         ("meja1", b, True), ("meja2", a, True), ("meja1", a, False), ("meja2", b, False),
     ]
+
+
+# ---- Overlay wajah di dashboard (21/12) -------------------------------------------------
+
+
+def test_live_overlay_streams_only_while_watched_and_uses_seated_calibration(shift):
+    """Overlay ditonton sebelum shift: stream dibuka, cuplikan memakai kalibrasi orang yang duduk."""
+    settings = get_settings()
+    calibrate(shift["A"], "meja1")  # A duduk di meja1 pada sesi 1 (shift belum mulai)
+    clock = FakeClock(T0.timestamp() - 100)
+    worker, readers = make_worker(clock)
+    drive(worker, clock, 2, lambda t: OPEN_EAR)
+    assert readers == [] and store.read_live(settings, "meja1") is None, "tanpa penonton: tidak membaca stream"
+
+    store.request_live(settings, "meja1", clock.now)
+    drive(worker, clock, 2, lambda t: OPEN_EAR)
+    assert readers and readers[-1].running, "overlay ditonton: stream dibuka walau shift belum mulai"
+    snap = store.read_live(settings, "meja1")
+    assert snap["subject_id"] == shift["A"] and snap["state"] == core.OPEN and snap["reason"] == ""
+    assert snap["calibration"]["threshold_left"] == pytest.approx(OPEN_EAR - 0.8 * (OPEN_EAR - CLOSED_EAR), abs=1e-4)
+    assert snap["points"]["nose"] == [0.5, 0.5] and snap["window"] is None
+    assert snap["limits"] == {"max_yaw_deg": CFG.max_yaw_deg, "max_pitch_deg": CFG.max_pitch_deg}
+
+    drive(worker, clock, 1, lambda t: CLOSED_EAR)
+    assert store.read_live(settings, "meja1")["state"] == core.CLOSED
+    drive(worker, clock, 1, lambda t: None)  # wajah hilang
+    snap = store.read_live(settings, "meja1")
+    assert snap["state"] == core.UNKNOWN and snap["reason"] == "no_face" and snap["points"] is None
+
+    clock.now += store.LIVE_WANT_S + 1  # penonton pergi
+    worker.poll(clock.now)
+    assert worker.reader is None, "tidak ditonton lagi dan tidak ada shift: stream ditutup"
+    worker.close()
+
+
+def test_live_overlay_without_calibration_still_shows_landmarks(shift):
+    settings = get_settings()
+    clock = FakeClock(T0.timestamp() - 100)
+    worker, _ = make_worker(clock, station="meja2")
+    store.request_live(settings, "meja2", clock.now)
+    drive(worker, clock, 2, lambda t: OPEN_EAR)
+    snap = store.read_live(settings, "meja2")
+    assert snap["subject_id"] == shift["B"] and snap["calibration"] is None
+    assert snap["state"] == core.UNKNOWN and snap["reason"] == "no_calibration"
+    assert snap["ear_left"] == OPEN_EAR and snap["points"] is not None
+    worker.close()
+
+
+def test_live_overlay_api(admin_client):
+    settings = get_settings()
+    r = admin_client.get("/api/admin/labeling/live/meja1")
+    assert r.status_code == 200 and r.json()["snapshot"] is None and r.json()["worker_running"] is False
+    assert store.live_wanted(settings, "meja1", __import__("time").time()), "permintaan menandai overlay ditonton"
+    fresh = {"station": "meja1", "updated_at": datetime.now().astimezone().isoformat(), "state": "OPEN"}
+    store.write_live(settings, "meja1", fresh)
+    body = admin_client.get("/api/admin/labeling/live/meja1").json()
+    assert body["snapshot"]["state"] == "OPEN" and body["age_s"] < 3
+    store.write_live(settings, "meja1", {**fresh, "updated_at": T0.isoformat()})
+    assert admin_client.get("/api/admin/labeling/live/meja1").json()["snapshot"] is None, "cuplikan basi"
+    assert admin_client.get("/api/admin/labeling/live/meja9").status_code == 404
+    from fastapi.testclient import TestClient
+
+    assert TestClient(admin_client.app).get("/api/admin/labeling/live/meja1").status_code == 401, "tanpa login"

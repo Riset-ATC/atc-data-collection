@@ -109,6 +109,7 @@ function CalibrationRow({ target, now, active, busy, onCapture }: {
   // wajah di kamera meja ini memang subjek yang dikalibrasi (21/12: posisi duduk tertukar dari rencana
   // shift membuat satu kalibrasi gagal 9 kali karena kamera merekam orang lain).
   const [preview, setPreview] = useState(false)
+  const { uiConfig } = useAdmin()
   return (
     <>
     <tr>
@@ -171,10 +172,11 @@ function CalibrationRow({ target, now, active, busy, onCapture }: {
       <tr>
         <td className={tableClass.td} colSpan={4}>
           <div className="max-w-md">
-            <LiveView path={target.station} mic={false} />
+            <LiveView path={target.station} mic={false} overlay={active ? { station: target.station, tz: uiConfig.display_tz } : null} />
           </div>
           <p className="mt-1 text-[13px] text-muted">
-            Pastikan wajah di kamera {target.station_label} adalah{' '}
+            Overlay menampilkan EAR wajah yang terlihat di kamera; status mata memakai kalibrasi subjek yang menurut jadwal sesi
+            duduk di meja ini. Pastikan wajah di kamera {target.station_label} adalah{' '}
             {target.subject_note ? `${target.subject_note} (${target.subject_id})` : target.subject_id}. Bila bukan, tukar posisi duduk
             atau perbaiki penugasan meja di shift sebelum merekam.
           </p>

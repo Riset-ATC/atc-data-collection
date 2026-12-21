@@ -13,7 +13,7 @@ const STATUS_TEXT: Record<string, string> = {
   PENDING_SP7: 'Menunggu SP-7',
   INVALID_SP7: 'SP-7 tidak sah',
 }
-const UNKNOWN_REASON: Record<string, string> = {
+export const UNKNOWN_REASON: Record<string, string> = {
   no_face: 'wajah tidak terdeteksi',
   head_pose: 'kepala berpaling',
   eyes_disagree: 'dua mata berbeda',
