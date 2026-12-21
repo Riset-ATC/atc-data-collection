@@ -136,6 +136,7 @@ def test_calibration_needs_enough_range_and_samples(shift):
         service.finish_capture(db, cal, "open", PhaseSummary(100, 0.21, 0.21, 0, 0), CFG)
         row = service.finish_capture(db, cal, "closed", PhaseSummary(60, 0.18, 0.18, 0, 0), CFG)
         assert row.status == "INVALID" and "mata kiri" in row.reason
+        assert "Kamera Meja 1 tidak melihat mata terpejam" in row.reason and shift["A"] in row.reason
         row = service.finish_capture(db, cal, "closed", PhaseSummary(60, 0.05, 0.05, 0, 0), CFG)
         assert row.status == "VALID" and row.threshold_left == pytest.approx(0.21 - 0.8 * 0.16)
         again = service.finish_capture(db, cal, "open", PhaseSummary(100, 0.9, 0.9, 0, 0), CFG)
@@ -593,3 +594,25 @@ def test_stopped_shift_without_session_has_nothing_to_label(shift):
         db.commit()
         assert service.sessions_of_shift(db, shift["shift_id"]) == []
         assert service.active_session(db, "meja1") is None
+
+
+def test_calibration_targets_mark_who_is_seated_now(shift):
+    """21/12: baris posisi sesi berikutnya direkam sebelum operator bertukar meja → kamera merekam
+    orang lain dan kalibrasi pasti ditolak. Target kini ditandai `seated_now` dan diurutkan."""
+    sid = shift["shift_id"]
+
+    def targets():
+        with db_session() as db:
+            rows = service.calibration_targets(db, db.get(Shift, sid), CFG, T0)
+        return [(t["station"], t["subject_id"], t["seated_now"]) for t in rows]
+
+    a, b = shift["A"], shift["B"]
+    # Belum mulai: posisi sesi 1 (A@meja1, B@meja2) = sekarang, ditampilkan lebih dulu
+    assert targets() == [
+        ("meja1", a, True), ("meja2", b, True), ("meja1", b, False), ("meja2", a, False),
+    ]
+    begin(sid, T0)
+    change_session(sid, T0 + 80 * SEC)  # bertukar meja: sesi 2 = B@meja1, A@meja2
+    assert targets() == [
+        ("meja1", b, True), ("meja2", a, True), ("meja1", a, False), ("meja2", b, False),
+    ]

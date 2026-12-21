@@ -70,11 +70,18 @@ MediaPipe memproses gambar di perangkat dan tidak mengirim gambar, tetapi **meng
    - minta subjek melihat layar dengan mata terbuka wajar, tekan *Rekam terbuka* (jeda 3 detik, rekam 10 detik);
    - minta subjek memejamkan mata, tekan *Rekam terpejam* (jeda 3 detik, rekam 5 detik), lalu beri tahu saat boleh membuka.
    - hindari kalibrasi saat operator sedang bertugas: frame pada meja itu ditandai sebagai kalibrasi dan tidak dipakai menghitung PERCLOS.
+
+   **Keempat pasangan dikalibrasi sebelum shift dimulai [Keputusan 21/12].** Kamera hanya bisa mengkalibrasi orang yang sedang duduk di depannya, jadi pasangan posisi sesi berikutnya ("Setelah tukar meja") direkam dengan operator bertukar tempat duduk sebentar sebelum shift, bukan di tengah pekerjaan:
+   1. posisi awal (label *Posisi sekarang*): rekam kedua pasangan;
+   2. kedua operator bertukar tempat duduk: rekam kedua pasangan *Setelah tukar meja*;
+   3. kembali ke posisi awal, lalu Mulai shift.
+
+   Sebelum merekam, cek lewat *Lihat kamera* bahwa wajah di kamera meja itu memang subjek di baris tersebut. **[Fakta 21/12]** Merekam pasangan yang orangnya tidak sedang duduk di meja itu pasti ditolak: kamera merekam orang lain yang matanya terbuka (0 dari 150 frame terpejam, EAR terpejam ≈ terbuka). Satu kalibrasi sempat diulang 9 kali karena hal ini, dan pesan penolakan kini menyebut penyebab serta fase yang perlu diulang. Kalibrasi lintas meja (`calibration_scope: subject`) tidak dipakai karena kamera dan sudut tiap meja berbeda dan pose acuan kepala ikut terbawa.
 3. **Rekam** seperti biasa. Label mata muncul setelah 60 detik, lalu tiap 10 detik.
 4. **SP-7** diisi operator di tablet seperti sebelumnya. Label fusi muncul pada window yang berpasangan.
 5. **Setelah shift**: Ekspor Excel, atau `python -m app.labeling export --shift SH-…` (CSV label, kalibrasi, konfigurasi, dan data per frame ke `<folder rekaman>/Label/`).
 
-Ringkasan per meja (PERCLOS, label mata, label + SP-7) juga tampil di halaman **Rekaman**, tepat di bawah tampilan kamera. Hasil disembunyikan secara bawaan di kedua halaman; pilihan *Tampilkan* berlaku selama tab terbuka. Tablet tidak menerima data pelabelan apa pun.
+Ringkasan per meja (PERCLOS, label mata, label + SP-7) juga tampil di halaman **Rekaman**, tepat di bawah tampilan kamera. Hasil **selalu ditampilkan** di kedua halaman (21/12): dashboard admin hanya dibuka peneliti, operator memakai tablet. Sebelumnya hasil disembunyikan secara bawaan agar tidak memengaruhi jawaban SP-7 operator. Tablet tidak menerima data pelabelan apa pun.
 
 ### Hitung ulang
 

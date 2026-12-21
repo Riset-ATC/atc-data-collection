@@ -414,6 +414,8 @@ export interface CalibrationTarget {
   subject_note: string | null
   latest: CalibrationInfo | null
   usable_calibration_id: string | null
+  /** Subjek sedang duduk di meja ini (sesi berjalan, atau sesi 1 bila shift belum mulai). */
+  seated_now: boolean
 }
 
 export interface LabelingOverview {

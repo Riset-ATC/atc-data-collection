@@ -5,7 +5,6 @@ import ShiftControls from '../../components/ShiftControls'
 import StationCard, { type CameraKind } from '../../components/StationCard'
 import { buttonClass, Card, Field, Notice, PageHeader, Segmented, Select } from '../../components/ui'
 import { apiGet, errorText, type CameraStatus, type LabelingOverview, type LabelingStation, type Shift, type StationStatus, type SystemStatus } from '../../lib/api'
-import { useRevealLabels } from '../../lib/labeling'
 import { useServerClock } from '../../lib/useServerClock'
 import { useAdmin } from './AdminLayout'
 
@@ -51,12 +50,11 @@ function useLabeling(): LabelingStation[] {
   return stations
 }
 
-function DeskColumn({ station, cameras, onCamerasChanged, labels, reveal }: {
+function DeskColumn({ station, cameras, onCamerasChanged, labels }: {
   station: StationStatus
   cameras: CameraStatus | null
   onCamerasChanged: (c: CameraStatus) => void
   labels: LabelingStation | undefined
-  reveal: boolean
 }) {
   const { uiConfig } = useAdmin()
   const [view, setView] = useViewChoice(station.name)
@@ -76,7 +74,7 @@ function DeskColumn({ station, cameras, onCamerasChanged, labels, reveal }: {
           uiConfig={uiConfig}
           onCamerasChanged={onCamerasChanged}
           // Sekali per meja, di bawah kamera pertama yang ditampilkan
-          below={i === 0 && labels ? <EyeLabelStrip station={labels} reveal={reveal} tz={uiConfig.display_tz} /> : undefined}
+          below={i === 0 && labels ? <EyeLabelStrip station={labels} tz={uiConfig.display_tz} /> : undefined}
         />
       ))}
     </div>
@@ -87,7 +85,6 @@ function DeskColumn({ station, cameras, onCamerasChanged, labels, reveal }: {
 export default function MonitorPage() {
   const { serverNow } = useServerClock()
   const labeling = useLabeling()
-  const [reveal, setReveal] = useRevealLabels()
   const [stations, setStations] = useState<StationStatus[] | null>(null)
   const [active, setActive] = useState<Shift | null>(null)
   const [prepared, setPrepared] = useState<Shift[]>([])
@@ -166,19 +163,6 @@ export default function MonitorPage() {
       <PageHeader
         title="Rekaman"
         sub={status}
-        actions={
-          labeling.some((s) => s.worker) && (
-            <Segmented
-              label="Label awal"
-              value={reveal ? 'show' : 'hide'}
-              onChange={(v) => setReveal(v === 'show')}
-              options={[
-                { value: 'hide', label: 'Label disembunyikan' },
-                { value: 'show', label: 'Tampilkan label' },
-              ]}
-            />
-          )
-        }
       />
       {error && (
         <div className="mb-4">
@@ -224,7 +208,6 @@ export default function MonitorPage() {
             cameras={cameras}
             onCamerasChanged={setCameras}
             labels={labeling.find((l) => l.station === s.name)}
-            reveal={reveal}
           />
         ))}
       </div>
