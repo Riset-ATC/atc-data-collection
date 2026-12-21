@@ -139,6 +139,7 @@ Sertifikat untuk tiap alamat server (IP rumah, IP lokasi, Tailscale) dibuat CA y
 
 ## 7. Mengambil rekaman
 
+- **Dari dashboard (21/12):** detail shift → **Unduh rekaman (ZIP)**. Isinya semua video shift (struktur `Sesi/Meja` dipertahankan), `manifest.json`, file lain di folder rekaman shift, dan ekspor Excel. ZIP tanpa kompresi dan dialirkan langsung (tanpa file sementara di server); tombolnya menampilkan perkiraan ukuran. Ditolak selama shift merekam. Unduhan ini tidak bisa dilanjutkan bila terputus, jadi untuk ukuran besar atau WiFi yang tidak stabil pakai `scp` di bawah.
 - `admin` termasuk grup `atc`, jadi bisa membaca rekaman tanpa `sudo`.
 - **Salin, jangan pindah:**
   ```
