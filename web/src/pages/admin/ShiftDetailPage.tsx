@@ -113,6 +113,32 @@ export default function ShiftDetailPage() {
                   <Download size={15} strokeWidth={1.75} />
                   Manifest JSON
                 </a>
+                {(() => {
+                  // Semua video + manifest + Excel dalam satu ZIP (21/12). Ukuran dari daftar segmen.
+                  const busy = shift.status === 'recording' || shift.status === 'stopping'
+                  const bytes = segments.reduce((sum, s) => sum + (s.size_bytes ?? 0), 0)
+                  const reason = busy
+                    ? 'Shift masih merekam: unduh setelah shift selesai'
+                    : segments.length === 0
+                      ? 'Shift ini belum punya file rekaman'
+                      : null
+                  const text = `Unduh rekaman (ZIP${bytes > 0 ? `, ±${formatBytes(bytes)}` : ''})`
+                  return reason ? (
+                    <span className={cx(buttonClass('secondary', 'sm'), 'cursor-not-allowed opacity-50')} title={reason} aria-disabled="true">
+                      <Download size={15} strokeWidth={1.75} />
+                      {text}
+                    </span>
+                  ) : (
+                    <a
+                      className={buttonClass('secondary', 'sm')}
+                      href={`/api/admin/shifts/${shift.shift_id}/recordings.zip`}
+                      title={`${segments.length} file video, manifest, dan Excel. Unduhan besar lewat WiFi bisa lama; untuk ukuran sangat besar salin langsung dari server (scp).`}
+                    >
+                      <Download size={15} strokeWidth={1.75} />
+                      {text}
+                    </a>
+                  )
+                })()}
               </div>
             }
           />

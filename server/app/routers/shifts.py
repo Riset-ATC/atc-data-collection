@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from app.db import get_db, get_engine
 from app.models import SHIFT_LABEL_MAX, SHIFT_NOTE_MAX, SUBJECT_NOTE_MAX, ShiftStatus, StopReason
 from app.schemas import EventOut, SegmentOut, ShiftOut, SubjectOut
 from app.services import shifts as shift_service
+from app.services import recording_export
 from app.services import subjects as subject_service
 from app.services.lifecycle import Lifecycle, build_manifest
 from app.services.shifts import ShiftError
@@ -221,4 +222,31 @@ def shift_manifest(shift_id: str, db: Session = Depends(get_db)):
         raise _http_error(exc) from exc
     return JSONResponse(
         manifest, headers={"Content-Disposition": f'attachment; filename="{shift_id}_manifest.json"'}
+    )
+
+
+def _recording_plan(shift_id: str) -> recording_export.ExportPlan:
+    # Sesi database ditutup sebelum streaming dimulai (unduhan bisa berjam-jam lewat WiFi)
+    with Session(get_engine(), expire_on_commit=False) as db:
+        return recording_export.plan_export(db, get_settings(), shift_id)
+
+
+@router.get("/shifts/{shift_id}/recordings.zip")
+async def shift_recordings_zip(shift_id: str):
+    """Semua hasil rekaman shift dalam satu ZIP: video per sesi/meja, manifest, file lain di folder
+    rekaman, dan ekspor Excel (21/12). Ditolak (409) selama shift merekam."""
+    try:
+        plan = await run_in_threadpool(_recording_plan, shift_id)
+    except ShiftError as exc:
+        raise _http_error(exc) from exc
+    chunks = (chunk for chunk in recording_export.stream_zip(plan) if chunk)
+    return StreamingResponse(
+        chunks,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{plan.filename}"',
+            "Cache-Control": "no-store",
+            # Ukuran isi tanpa header ZIP (perkiraan untuk peneliti; Content-Length tidak dikirim)
+            "X-Recording-Bytes": str(plan.total_bytes),
+        },
     )
