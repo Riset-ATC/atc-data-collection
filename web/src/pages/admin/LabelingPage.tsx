@@ -1,10 +1,11 @@
-// Pelabelan awal dari kamera wajah (PERCLOS) + SP-7. Hanya untuk peneliti: hasil disembunyikan
-// secara bawaan agar tidak memengaruhi jawaban SP-7 operator yang ikut melihat layar.
+// Pelabelan awal dari kamera wajah (PERCLOS) + SP-7. Halaman dashboard admin, hanya dibuka peneliti
+// (operator memakai tablet), jadi hasil selalu ditampilkan (21/12; sebelumnya disembunyikan bawaan).
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Button, Card, Field, Metric, Notice, PageHeader, Pill, Segmented, Select, StatusText, tableClass } from '../../components/ui'
+import { Button, Card, Field, Metric, Notice, PageHeader, Pill, Select, StatusText, tableClass } from '../../components/ui'
 import { apiGet, apiPost, errorText, type CalibrationInfo, type CalibrationTarget, type LabelingOverview, type LabelingStation, type LabelWindow } from '../../lib/api'
 import { formatDateTime, SHIFT_STATUS_LABEL } from '../../lib/format'
-import { labelText as label, mainUnknownReason, percent, useRevealLabels } from '../../lib/labeling'
+import { labelText as label, mainUnknownReason, percent } from '../../lib/labeling'
+import LiveView from '../../components/LiveView'
 import { useAdmin } from './AdminLayout'
 
 function WorkerState({ station }: { station: LabelingStation }) {
@@ -34,12 +35,11 @@ function Quality({ window: w }: { window: LabelWindow }) {
   )
 }
 
-function StationPanel({ station, reveal, tz }: { station: LabelingStation; reveal: boolean; tz: string }) {
+function StationPanel({ station, tz }: { station: LabelingStation; tz: string }) {
   const progress = station.worker?.session
   const metrics = station.worker?.metrics
   const latest = station.latest_window
   const refined = station.latest_refined
-  const hidden = <span className="text-muted">Disembunyikan</span>
   return (
     <Card title={station.label} actions={<WorkerState station={station} />}>
       <p className="text-sm text-muted">
@@ -66,15 +66,15 @@ function StationPanel({ station, reveal, tz }: { station: LabelingStation; revea
               <Row name="Kualitas">
                 <Quality window={latest} />
               </Row>
-              <Row name="PERCLOS (proxy EAR)">{reveal ? percent(latest.perclos, 1) : hidden}</Row>
-              <Row name="Label mata (sementara)">{reveal ? label(latest.eye_label_status) : hidden}</Row>
+              <Row name="PERCLOS (proxy EAR)">{percent(latest.perclos, 1)}</Row>
+              <Row name="Label mata (sementara)">{label(latest.eye_label_status)}</Row>
             </>
           )}
           <Row name="SP-7 terpasang">
-            {!refined ? 'Belum ada' : reveal ? `${refined.sp7_score} pada ${formatDateTime(refined.sp7_timestamp, tz)}` : hidden}
+            {!refined ? 'Belum ada' : `${refined.sp7_score} pada ${formatDateTime(refined.sp7_timestamp, tz)}`}
           </Row>
           <Row name="Label fusi PERCLOS + SP-7">
-            {!refined ? label('PENDING_SP7') : reveal ? `${label(refined.refined_label_status)} (PERCLOS ${percent(refined.perclos, 1)})` : hidden}
+            {!refined ? label('PENDING_SP7') : `${label(refined.refined_label_status)} (PERCLOS ${percent(refined.perclos, 1)})`}
           </Row>
         </div>
       )}
@@ -105,10 +105,29 @@ function CalibrationRow({ target, now, active, busy, onCapture }: {
   const valid = c?.status === 'VALID'
   const usable = Boolean(target.usable_calibration_id)
   const disabled = !active || busy
+  // Pratinjau kamera hanya saat diminta (live view memakan bandwidth WiFi). Dipakai untuk memastikan
+  // wajah di kamera meja ini memang subjek yang dikalibrasi (21/12: posisi duduk tertukar dari rencana
+  // shift membuat satu kalibrasi gagal 9 kali karena kamera merekam orang lain).
+  const [preview, setPreview] = useState(false)
+  const { uiConfig } = useAdmin()
   return (
+    <>
     <tr>
-      <td className={tableClass.td}>{target.station_label}</td>
-      <td className={tableClass.td}>{target.subject_note ? `${target.subject_note} (${target.subject_id})` : target.subject_id}</td>
+      <td className={tableClass.td}>
+        {target.station_label}
+        <div className="mt-1">
+          {target.seated_now ? <Pill tone="ok">Posisi sekarang</Pill> : <Pill tone="warn">Setelah tukar meja</Pill>}
+        </div>
+      </td>
+      <td className={tableClass.td}>
+        {target.subject_note ? `${target.subject_note} (${target.subject_id})` : target.subject_id}
+        {!target.seated_now && !usable && (
+          <p className="mt-1 max-w-xs text-[13px] text-warn">
+            Saat ini {target.subject_note || target.subject_id} tidak duduk di {target.station_label}. Minta kedua operator bertukar
+            tempat duduk dulu, cek “Lihat kamera”, baru rekam.
+          </p>
+        )}
+      </td>
       <td className={tableClass.td}>
         {running ? (
           <Pill tone="info">{running}</Pill>
@@ -143,9 +162,28 @@ function CalibrationRow({ target, now, active, busy, onCapture }: {
               2. Rekam terpejam
             </Button>
           )}
+          <Button size="sm" variant="ghost" onClick={() => setPreview((v) => !v)}>
+            {preview ? 'Tutup kamera' : 'Lihat kamera'}
+          </Button>
         </div>
       </td>
     </tr>
+    {preview && (
+      <tr>
+        <td className={tableClass.td} colSpan={4}>
+          <div className="max-w-md">
+            <LiveView path={target.station} mic={false} overlay={active ? { station: target.station, tz: uiConfig.display_tz } : null} />
+          </div>
+          <p className="mt-1 text-[13px] text-muted">
+            Overlay menampilkan EAR wajah yang terlihat di kamera; status mata memakai kalibrasi subjek yang menurut jadwal sesi
+            duduk di meja ini. Pastikan wajah di kamera {target.station_label} adalah{' '}
+            {target.subject_note ? `${target.subject_note} (${target.subject_id})` : target.subject_id}. Bila bukan, tukar posisi duduk
+            atau perbaiki penugasan meja di shift sebelum merekam.
+          </p>
+        </td>
+      </tr>
+    )}
+    </>
   )
 }
 
@@ -156,7 +194,6 @@ export default function LabelingPage() {
   const [now, setNow] = useState(Date.now())
   const [selectedShiftId, setSelectedShiftId] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [reveal, setReveal] = useRevealLabels()
 
   const load = useCallback(async () => {
     try {
@@ -211,17 +248,6 @@ export default function LabelingPage() {
       <PageHeader
         title="Pelabelan Mata"
         sub="Label awal untuk dataset dari PERCLOS kamera wajah dan SP-7"
-        actions={
-          <Segmented
-            label="Tampilkan hasil"
-            value={reveal ? 'show' : 'hide'}
-            onChange={(v) => setReveal(v === 'show')}
-            options={[
-              { value: 'hide', label: 'Hasil disembunyikan' },
-              { value: 'show', label: 'Tampilkan hasil' },
-            ]}
-          />
-        }
       />
       <div className="flex flex-col gap-4">
         {error && <Notice tone="bad">{error}</Notice>}
@@ -232,7 +258,7 @@ export default function LabelingPage() {
         )}
 
         <div className="grid gap-4 xl:grid-cols-2">
-          {data?.stations.map((s) => <StationPanel key={s.station} station={s} reveal={reveal} tz={uiConfig.display_tz} />)}
+          {data?.stations.map((s) => <StationPanel key={s.station} station={s} tz={uiConfig.display_tz} />)}
         </div>
 
         {!selectedShift ? (
@@ -275,7 +301,10 @@ export default function LabelingPage() {
                 </Notice>
               ) : (
                 <p className="mb-3 text-justify text-sm text-muted">
-                  Minta subjek melihat layar dengan mata terbuka wajar, lalu tekan “Rekam terbuka”. Setelah itu, minta subjek memejamkan
+                  Rekam dulu baris “Posisi sekarang”. Baris “Setelah tukar meja” (posisi sesi berikutnya) hanya bisa direkam setelah
+                  kedua operator bertukar tempat duduk; bila tidak, kamera merekam orang lain dan kalibrasi ditolak. Cek lewat “Lihat
+                  kamera” bahwa wajah di kamera meja itu memang subjek di baris tersebut. Minta subjek melihat layar dengan mata terbuka
+                  wajar, lalu tekan “Rekam terbuka”. Setelah itu, minta subjek memejamkan
                   mata dan tekan “Rekam terpejam”. Beri tahu subjek kapan boleh membuka mata. Perekaman dimulai setelah jeda{' '}
                   {cfg?.calibration_lead_s} detik.
                 </p>

@@ -36,11 +36,10 @@ function waiting(station: LabelingStation): ReactNode {
   return null
 }
 
-export default function EyeLabelStrip({ station, reveal, tz }: { station: LabelingStation; reveal: boolean; tz: string }) {
+export default function EyeLabelStrip({ station, tz }: { station: LabelingStation; tz: string }) {
   const message = waiting(station)
   const latest = station.latest_window
   const refined = station.latest_refined
-  const hidden = <span className="text-muted">Disembunyikan</span>
   const reason = latest ? mainUnknownReason(latest) : null
   return (
     <section aria-label={`Label awal ${station.label}`} className="mt-3">
@@ -59,16 +58,16 @@ export default function EyeLabelStrip({ station, reveal, tz }: { station: Labeli
           <div className="grid grid-cols-1 gap-3 @md:grid-cols-3 @md:gap-4">
             <Cell
               name="PERCLOS"
-              value={reveal ? percent(latest.perclos, 1) : hidden}
+              value={percent(latest.perclos, 1)}
               sub={`s.d. ${formatClock(new Date(latest.window_end).getTime(), tz)}`}
             />
-            <Cell name="Label mata" value={reveal ? labelText(latest.eye_label_status) : hidden} sub="sementara" />
+            <Cell name="Label mata" value={labelText(latest.eye_label_status)} sub="sementara" />
             <Cell
               name="Label + SP-7"
-              value={!refined ? labelText('PENDING_SP7') : reveal ? labelText(refined.refined_label_status) : hidden}
+              value={!refined ? labelText('PENDING_SP7') : labelText(refined.refined_label_status)}
               sub={
                 refined?.sp7_timestamp
-                  ? `SP-7 ${reveal ? `${refined.sp7_score} ` : ''}pukul ${formatClock(new Date(refined.sp7_timestamp).getTime(), tz)}`
+                  ? `SP-7 ${refined.sp7_score} pukul ${formatClock(new Date(refined.sp7_timestamp).getTime(), tz)}`
                   : undefined
               }
             />

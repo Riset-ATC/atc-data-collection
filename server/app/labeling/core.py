@@ -271,14 +271,47 @@ def summarize_phase(observations: Sequence[Observation], cfg: LabelingConfig) ->
     )
 
 
+# Petunjuk saat kalibrasi ditolak (21/12). Di nuc-riset satu kalibrasi diulang 9 kali dengan pesan
+# yang sama: kamera meja itu merekam orang lain (posisi duduk tertukar dari rencana shift), sehingga
+# 0 dari 150 frame fase "terpejam" benar-benar terpejam. Pesan kini menyebut fase yang perlu diulang.
+# EAR "terpejam" >= 70% EAR terbuka = kamera praktis tidak melihat mata terpejam sama sekali
+# (kalibrasi yang sah di lapangan: terpejam 0,01–0,06 vs terbuka ±0,30).
+NOT_CLOSED_RATIO = 0.7
+# EAR terbuka di bawah ini = mata tampak menyipit/terlalu kecil saat fase "terbuka".
+LOW_OPEN_EAR = 0.15
+
+
 def calibration_problem(
-    opened: tuple[float, float], closed: tuple[float, float], cfg: LabelingConfig
+    opened: tuple[float, float],
+    closed: tuple[float, float],
+    cfg: LabelingConfig,
+    camera: str = "",
+    subject: str = "",
 ) -> str | None:
-    """Alasan baseline (kiri, kanan) tidak layak dipakai, atau None."""
+    """Alasan baseline (kiri, kanan) tidak layak dipakai beserta fase yang perlu diulang, atau None.
+
+    `camera` (mis. "Meja 1") dan `subject` hanya untuk memperjelas pesan.
+    """
+    where = f"Kamera {camera}" if camera else "Kamera"
+    who = subject or "subjek yang dikalibrasi"
     for side, high, low in zip(("kiri", "kanan"), opened, closed, strict=True):
-        if high - low < cfg.calibration_min_ear_range:
+        gap = high - low
+        if gap >= cfg.calibration_min_ear_range:
+            continue
+        head = (
+            f"Selisih EAR terbuka-terpejam mata {side} hanya {gap:.3f} "
+            f"(minimal {cfg.calibration_min_ear_range:.3f}; terbuka {high:.3f}, terpejam {low:.3f})."
+        )
+        if low >= NOT_CLOSED_RATIO * high:
             return (
-                f"Selisih EAR terbuka-tertutup mata {side} hanya {high - low:.3f} "
-                f"(minimal {cfg.calibration_min_ear_range:.3f}). Ulangi dengan mata terpejam penuh."
+                f"{head} {where} tidak melihat mata terpejam sama sekali. Pastikan yang duduk di depan "
+                f"kamera ini memang {who} (cek live view) dan matanya terpejam sampai perekaman selesai, "
+                "lalu ulangi fase mata terpejam."
             )
+        if high < LOW_OPEN_EAR:
+            return (
+                f"{head} Mata tampak menyipit atau terlalu kecil saat fase terbuka: minta subjek membuka "
+                "mata seperti biasa dan menghadap kamera, lalu ulangi fase mata terbuka."
+            )
+        return f"{head} Mata belum terpejam penuh: ulangi fase mata terpejam dengan mata terpejam rapat."
     return None

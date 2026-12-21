@@ -414,6 +414,47 @@ export interface CalibrationTarget {
   subject_note: string | null
   latest: CalibrationInfo | null
   usable_calibration_id: string | null
+  /** Subjek sedang duduk di meja ini (sesi berjalan, atau sesi 1 bila shift belum mulai). */
+  seated_now: boolean
+}
+
+/** Cuplikan overlay wajah dari proses pelabelan (21/12). Koordinat titik 0..1 terhadap frame. */
+export interface LiveFaceSnapshot {
+  station: string
+  updated_at: string
+  captured_at: string
+  subject_id: string | null
+  subject_note: string | null
+  ear_left: number | null
+  ear_right: number | null
+  yaw: number | null
+  pitch: number | null
+  eye_width_px: number | null
+  state: 'OPEN' | 'CLOSED' | 'UNKNOWN'
+  reason: string
+  calibration: {
+    calibration_id: string
+    threshold_left: number
+    threshold_right: number
+    yaw_ref: number
+    pitch_ref: number
+  } | null
+  limits: { max_yaw_deg: number; max_pitch_deg: number }
+  window: { perclos: number | null; valid_coverage: number | null; window_quality_status: string; window_end: string } | null
+  fps: number
+  points: {
+    face_oval: [number, number][]
+    left_eye: [number, number][]
+    right_eye: [number, number][]
+    nose: [number, number]
+  } | null
+}
+
+export interface LiveFaceResponse {
+  station: string
+  worker_running: boolean
+  age_s: number | null
+  snapshot: LiveFaceSnapshot | null
 }
 
 export interface LabelingOverview {

@@ -207,3 +207,29 @@ def test_clock_mapper_uses_capture_order_not_arrival_jitter():
     assert late == pytest.approx(1000.0 + 1 / 30)
     assert clock.capture_time(2 / 30, 1000.51) == pytest.approx(1000.0 + 2 / 30)
     assert clock.capture_time(0.0, 1000.52) is None, "PTS mundur tidak diterima"
+
+
+# ---- Pesan kalibrasi ditolak (21/12) ---------------------------------------------------
+
+
+def test_calibration_problem_ok_with_field_values():
+    # Kalibrasi sah di nuc-riset: terbuka ±0,30, terpejam 0,01–0,06
+    assert core.calibration_problem((0.299, 0.313), (0.013, 0.018), LabelingConfig()) is None
+
+
+def test_calibration_problem_camera_never_sees_closed_eyes():
+    """CAL-8D4Q992X: kamera meja merekam orang lain, 0 dari 150 frame 'terpejam' benar-benar terpejam."""
+    msg = core.calibration_problem((0.322, 0.414), (0.276, 0.275), LabelingConfig(), "Meja 1", "Andi (SUB-J62NXP)")
+    assert "mata kiri" in msg and "minimal 0.080" in msg
+    assert "Kamera Meja 1 tidak melihat mata terpejam sama sekali" in msg
+    assert "Andi (SUB-J62NXP)" in msg and "ulangi fase mata terpejam" in msg
+
+
+def test_calibration_problem_partial_closure_says_repeat_closed():
+    msg = core.calibration_problem((0.22, 0.30), (0.15, 0.10), LabelingConfig())
+    assert "mata kiri" in msg and "belum terpejam penuh" in msg and "ulangi fase mata terpejam" in msg
+
+
+def test_calibration_problem_squinting_open_says_repeat_open():
+    msg = core.calibration_problem((0.12, 0.30), (0.06, 0.02), LabelingConfig())
+    assert "mata kiri" in msg and "ulangi fase mata terbuka" in msg

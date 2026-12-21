@@ -95,6 +95,30 @@ def active_session(db: Session, station: str) -> SessionInfo | None:
     return session_info(row) if row else None
 
 
+def seated_subject(db: Session, station: str) -> dict | None:
+    """Subjek yang duduk di meja ini sekarang (overlay dashboard, 21/12).
+
+    Sesi yang sedang berjalan; bila belum ada, sesi 1 shift yang merekam atau yang paling awal
+    disiapkan. `at` = waktu acuan pencarian kalibrasi (awal sesi, atau None = sekarang).
+    """
+    info = active_session(db, station)
+    if info is not None:
+        subject = db.get(Subject, info.subject_id)
+        return {"subject_id": info.subject_id, "subject_note": subject.note if subject else None,
+                "station_id": info.station_id, "at": info.starts_at}
+    recording = [s.value for s in RECORDING_STATUSES]
+    row = db.scalars(
+        select(ShiftAssignment)
+        .join(Shift, Shift.shift_id == ShiftAssignment.shift_id)
+        .join(Station, Station.id == ShiftAssignment.station_id)
+        .where(Station.name == station, Shift.status.in_([*recording, "prepared"]))
+        .order_by(Shift.status.not_in(recording), Shift.created_at, ShiftAssignment.seq)
+    ).first()
+    if row is None:
+        return None
+    return {"subject_id": row.subject_id, "subject_note": row.subject.note, "station_id": row.station_id, "at": None}
+
+
 def session_by_assignment(db: Session, assignment_id: int) -> SessionInfo | None:
     row = db.get(ShiftAssignment, assignment_id)
     return session_info(row) if row and row.starts_at else None
@@ -288,8 +312,12 @@ def finish_capture(
         row.yaw_ref, row.pitch_ref = summary.yaw, summary.pitch
     row.reason, row.status = None, "PENDING"
     if row.ear_open_left is not None and row.ear_closed_left is not None:
+        station = db.get(Station, row.station_id)
+        subject = db.get(Subject, row.subject_id)
         problem = core.calibration_problem(
-            (row.ear_open_left, row.ear_open_right), (row.ear_closed_left, row.ear_closed_right), cfg
+            (row.ear_open_left, row.ear_open_right), (row.ear_closed_left, row.ear_closed_right), cfg,
+            camera=station.label if station else "",
+            subject=f"{subject.note} ({row.subject_id})" if subject and subject.note else row.subject_id,
         )
         row.config_version = version
         if problem:
@@ -557,10 +585,24 @@ def window_public(row: PerclosWindow | None) -> dict | None:
 
 
 def calibration_targets(db: Session, shift: Shift, cfg: LabelingConfig, now: datetime | None = None) -> list[dict]:
-    """Pasangan meja × subjek shift ini (operator bertukar meja) beserta kalibrasi terakhirnya."""
+    """Pasangan meja × subjek shift ini (operator bertukar meja) beserta kalibrasi terakhirnya.
+
+    `seated_now` (21/12): subjek sedang duduk di meja itu menurut penugasan sesi yang berjalan
+    (sesi 1 bila shift belum mulai). Pasangan lain baru bisa direkam setelah kedua operator bertukar
+    tempat duduk; tanpa itu kamera meja merekam orang lain dan kalibrasi pasti ditolak.
+    Urutan: posisi sekarang dulu, lalu posisi setelah tukar meja.
+    """
     now = now or utc_now()
     stations = {a.station_id: a.station for a in shift.assignments}
     subjects = {a.subject_id: a.subject for a in shift.assignments}
+    running = [a.seq for a in shift.assignments if a.starts_at is not None and a.ends_at is None]
+    if running:
+        seq_now = max(running)
+    elif any(a.starts_at is not None for a in shift.assignments):
+        seq_now = max(a.seq for a in shift.assignments if a.starts_at is not None)
+    else:
+        seq_now = min((a.seq for a in shift.assignments), default=1)
+    seated = {(a.station_id, a.subject_id) for a in shift.assignments if a.seq == seq_now}
     out = []
     for station_id, station in sorted(stations.items(), key=lambda kv: kv[1].name):
         for subject_id, subject in sorted(subjects.items()):
@@ -577,5 +619,7 @@ def calibration_targets(db: Session, shift: Shift, cfg: LabelingConfig, now: dat
                 "subject_note": subject.note,
                 "latest": calibration_public(latest),
                 "usable_calibration_id": usable.calibration_id if usable else None,
+                "seated_now": (station_id, subject_id) in seated,
             })
+    out.sort(key=lambda t: not t["seated_now"])  # stabil: urutan meja/subjek dipertahankan
     return out
