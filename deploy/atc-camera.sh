@@ -116,6 +116,10 @@ if [[ "$AUDIO_MODE" != "off" ]]; then
     card=$(camera_mic_card)
     [[ -n "$card" ]] && alsa="plughw:$card"
   fi
+  if [[ -n "$alsa" ]] && command -v python3 >/dev/null; then
+    # Mic OBSBOT Tiny sunyi (sampel nol) setelah dicolok sampai volumenya ditulis ulang (21/12).
+    python3 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/mic-volume.py" "$alsa" || true
+  fi
   if [[ -z "$alsa" ]]; then
     echo "atc-camera: $MEJA tanpa mic (kamera tidak punya perangkat audio; pilih mic di dashboard bila perlu): rekam video saja" >&2
   elif ! mic_opens "$alsa"; then

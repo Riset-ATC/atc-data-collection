@@ -115,6 +115,8 @@ journalctl -u caddy -f
    - Meter mic di bawah live view (halaman Rekaman) bergerak bila mic terekam.
    - Tanpa grup `audio` atau tanpa mic, kamera merekam video saja. Alasannya tercatat di `journalctl -u atc-mediamtx`.
    - `ATC_CAM_AUDIO=off` mematikan audio.
+   - **[Fakta 21/12] OBSBOT Tiny (USB `3564:fef0`)**: setelah dicolok, mic-nya mengirim sampel nol (−91 dB, meter tidak bergerak) walau terdeteksi, terbaca FFmpeg, volume maksimum, dan tidak di-mute. Suaranya masuk begitu volume kontrol "OBSBOT Tiny Microphone" ditulis ulang. `deploy/mic-volume.py` dipanggil `atc-camera.sh` setiap kamera mulai untuk menulis ulang volumenya (ID lain bisa ditambah lewat `ATC_MIC_REFRESH_USBIDS` di `/etc/atc/cameras.env`). `update.sh` juga memasang `deploy/wireplumber/50-atc-camera-mics.conf` agar PipeWire sesi desktop server tidak memegang mic OBSBOT (berlaku setelah reboot).
+   - Cek level mic dari server (butuh FastAPI sehat, karena izin baca stream lewat FastAPI): `ffmpeg -rtsp_transport tcp -i rtsp://127.0.0.1:8554/meja2 -vn -t 5 -af volumedetect -f null - 2>&1 | grep _volume`. Sekitar −91 dB = sunyi total.
 
 ## 5. Jam
 
