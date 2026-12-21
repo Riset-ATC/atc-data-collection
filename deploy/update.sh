@@ -84,6 +84,9 @@ sudo install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
 # Hapus sisa konfigurasi Caddy lama (daftar IP per situs)
 sudo rm -f /etc/caddy/Caddyfile.d/atc.caddyfile /etc/systemd/system/caddy.service.d/atc.conf /etc/atc/caddy.env
 sudo rmdir --ignore-fail-on-non-empty /etc/systemd/system/caddy.service.d 2>/dev/null || true
+# Sesi desktop (PipeWire/WirePlumber) tidak boleh memegang mic kamera OBSBOT (21/12); berlaku setelah reboot.
+sudo install -d -m 755 /etc/wireplumber/wireplumber.conf.d
+sudo install -m 644 deploy/wireplumber/50-atc-camera-mics.conf /etc/wireplumber/wireplumber.conf.d/
 sudo systemctl daemon-reload
 
 step "Nyalakan layanan"
