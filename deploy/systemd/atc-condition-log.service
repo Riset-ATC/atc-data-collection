@@ -1,0 +1,22 @@
+# Log kondisi server (CPU, RAM, suhu, daya, kamera, USB, jaringan) tiap 2 detik ke
+# /var/log/atc-kondisi-server.csv; diunduh dari dashboard (Sistem). Dipasang deploy/update.sh.
+# Root: membaca sensor dan menulis /var/log; tidak membuka jaringan.
+[Unit]
+Description=ATC Data Collection log kondisi server
+After=local-fs.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/atc/atc.env
+ExecStart=/usr/bin/python3 /opt/atc-data-collection/deploy/atc-condition-log
+Restart=always
+RestartSec=2
+Nice=10
+CPUWeight=10
+IPAddressDeny=any
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

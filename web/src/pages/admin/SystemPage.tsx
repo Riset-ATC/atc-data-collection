@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import LineChart, { type Series } from '../../components/LineChart'
-import { Card, cx, Notice, PageHeader, StatusText, tableClass } from '../../components/ui'
+import { buttonClass, Card, cx, Notice, PageHeader, StatusText, tableClass } from '../../components/ui'
 import { apiGet, errorText, type DatabaseStatus, type Health, type MetricsHistory, type StationStatus, type SystemStatus } from '../../lib/api'
 import { formatBytes, formatDateTime } from '../../lib/format'
 import { formatClock, useServerClock } from '../../lib/useServerClock'
@@ -131,6 +131,25 @@ export default function SystemPage() {
           ) : (
             <p className="text-muted">Memuat…</p>
           )}
+        </Card>
+
+        <Card title="Log kondisi server">
+          <p className="mb-3 text-sm text-muted">
+            Dicatat tiap 2 detik oleh server, juga saat dashboard tidak dibuka: CPU, RAM, suhu CPU/GPU/NVMe, daya prosesor, adaptor
+            listrik, jumlah kamera aktif, perangkat USB, WiFi/LAN, serta baris BOOT setiap server menyala. Berkas CSV (pemisah
+            titik koma) untuk Excel. Untuk mencari penyebab server mati mendadak, lihat baris tepat sebelum setiap BOOT.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {[
+              ['24 jam terakhir', '?hours=24'],
+              ['7 hari terakhir', '?hours=168'],
+              ['Semua', ''],
+            ].map(([label, query]) => (
+              <a key={label} className={buttonClass('secondary', 'sm')} href={`/api/admin/system/condition-log.csv${query}`}>
+                Unduh {label} (CSV)
+              </a>
+            ))}
+          </div>
         </Card>
 
         <Card title="Grafik monitoring" actions={<span className="text-[13px] text-muted">1 jam terakhir</span>}>

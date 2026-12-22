@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Log kondisi server: CPU, RAM, suhu, daya, kamera, USB, jaringan (22/12).
+
+Dipasang deploy/update.sh sebagai atc-condition-log.service (root, prioritas rendah). Tiap
+ATC_CONDITION_INTERVAL_S detik (bawaan 2) menulis satu baris CSV ke ATC_CONDITION_LOG
+(bawaan /var/log/atc-kondisi-server.csv) dan langsung fsync, sehingga baris terakhir sebelum
+listrik putus tetap tersimpan (berawal dari diagnosis server mati mendadak 21/12). Baris dengan
+`peristiwa=BOOT` ditulis saat layanan mulai; `USB` saat perangkat USB dicolok/dicabut.
+Dashboard: Sistem → Unduh log kondisi server. File diputar ke .1 bila lebih dari 100 MB.
+Pemisah `;` (Excel lokal Indonesia), angka desimal pakai titik.
+"""
+
+from __future__ import annotations
+
+import glob
+import os
+import shutil
+import time
+
+LOG = os.environ.get("ATC_CONDITION_LOG", "/var/log/atc-kondisi-server.csv")
+INTERVAL = float(os.environ.get("ATC_CONDITION_INTERVAL_S", "2"))
+DISK_PATH = os.environ.get("ATC_DATA_DIR", "/var/lib/atc")
+MAX_BYTES = 100 * 1024 * 1024
+SEP = ";"
+COLUMNS = (
+    "waktu", "uptime_s", "peristiwa", "cpu_persen", "load_1m", "load_5m", "load_15m", "cpu_mhz",
+    "ram_terpakai_persen", "ram_tersedia_mb", "swap_terpakai_mb", "disk_kosong_gb", "adaptor_listrik",
+    "ffmpeg", "usb_jumlah", "wifi", "lan", "suhu_cpu_c", "suhu_gpu_c", "suhu_nvme_c", "daya_apu_w", "detail",
+)
+
+
+def read(path: str, default: str | None = None) -> str | None:
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def sensors() -> dict[str, float]:
+    """Suhu (°C) dan daya (W) dari hwmon, dengan kunci `<chip>:<label>`."""
+    out: dict[str, float] = {}
+    for h in glob.glob("/sys/class/hwmon/hwmon*"):
+        chip = read(f"{h}/name", "?")
+        for t in glob.glob(f"{h}/temp*_input"):
+            label = read(t.replace("_input", "_label")) or os.path.basename(t).split("_")[0]
+            value = read(t)
+            if value and value.lstrip("-").isdigit():
+                out[f"{chip}:{label}"] = int(value) / 1000
+        for p in glob.glob(f"{h}/power*_average") + glob.glob(f"{h}/power*_input"):
+            value = read(p)
+            if value and value.isdigit():
+                out[f"{chip}:power"] = int(value) / 1e6
+    return out
+
+
+def pick(values: dict[str, float], *keys: str) -> str:
+    for key in keys:
+        for name, value in values.items():
+            if name.startswith(key):
+                return f"{value:.1f}"
+    return ""
+
+
+def meminfo() -> dict[str, int]:
+    out = {}
+    for line in (read("/proc/meminfo", "") or "").splitlines():
+        name, _, rest = line.partition(":")
+        parts = rest.split()
+        if parts and parts[0].isdigit():
+            out[name] = int(parts[0])  # kB
+    return out
+
+
+class CpuMeter:
+    """Persen CPU semua core dari selisih /proc/stat antar sampel."""
+
+    def __init__(self) -> None:
+        self.last = self._read()
+
+    @staticmethod
+    def _read() -> tuple[int, int]:
+        fields = [int(v) for v in (read("/proc/stat", "cpu 0") or "cpu 0").splitlines()[0].split()[1:]]
+        idle = fields[3] + (fields[4] if len(fields) > 4 else 0)
+        return sum(fields), idle
+
+    def percent(self) -> str:
+        total, idle = self._read()
+        dt, di = total - self.last[0], idle - self.last[1]
+        self.last = (total, idle)
+        return f"{100 * (dt - di) / dt:.1f}" if dt > 0 else ""
+
+
+def usb_devices() -> list[str]:
+    devs = []
+    for d in sorted(glob.glob("/sys/bus/usb/devices/*")):
+        product = read(f"{d}/product")
+        if product and "hub" not in product.lower() and "Host Controller" not in product:
+            devs.append(f"{os.path.basename(d)}={product}")
+    return devs
+
+
+def count_proc(name: str) -> int:
+    return sum(1 for p in glob.glob("/proc/[0-9]*/comm") if read(p) == name)
+
+
+def link(iface: str) -> str:
+    state = read(f"/sys/class/net/{iface}/operstate")
+    if state is None:
+        return ""
+    speed = read(f"/sys/class/net/{iface}/speed", "")
+    return f"{state}/{speed}" if speed and speed.lstrip("-").isdigit() and int(speed) > 0 else state
+
+
+def cpu_mhz() -> str:
+    vals = [int(v) for v in (read(p) for p in glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq"))
+            if v and v.isdigit()]
+    return f"{sum(vals) / len(vals) / 1000:.0f}" if vals else ""
+
+
+def clean(value: object) -> str:
+    return str(value).replace(SEP, ",").replace("\n", " ")
+
+
+def row(cpu: CpuMeter, event: str = "", detail: str = "") -> str:
+    load = (read("/proc/loadavg", "") or "").split()[:3] + ["", "", ""]
+    mem = meminfo()
+    total, avail = mem.get("MemTotal", 0), mem.get("MemAvailable", 0)
+    swap_used = mem.get("SwapTotal", 0) - mem.get("SwapFree", 0)
+    try:
+        disk = f"{shutil.disk_usage(DISK_PATH).free / 1024**3:.1f}"
+    except OSError:
+        disk = ""
+    values = sensors()
+    usb = usb_devices()
+    wifi = next((link(os.path.basename(p)) for p in sorted(glob.glob("/sys/class/net/wl*"))), "")
+    lan = next((link(os.path.basename(p)) for p in sorted(glob.glob("/sys/class/net/en*"))), "")
+    fields = [
+        time.strftime("%Y-%m-%d %H:%M:%S"),
+        f"{float((read('/proc/uptime', '0') or '0').split()[0]):.0f}",
+        event, cpu.percent(), load[0], load[1], load[2], cpu_mhz(),
+        f"{100 * (total - avail) / total:.1f}" if total else "", f"{avail / 1024:.0f}", f"{swap_used / 1024:.0f}",
+        disk, read("/sys/class/power_supply/ACAD/online", "") or "",
+        count_proc("ffmpeg"), len(usb), wifi, lan,
+        pick(values, "k10temp:Tctl", "coretemp:Package", "k10temp"), pick(values, "amdgpu:edge", "amdgpu"),
+        pick(values, "nvme:Composite", "nvme"), pick(values, "amdgpu:power"), detail,
+    ]
+    return SEP.join(clean(f) for f in fields)
+
+
+def write(fd: int, line: str) -> None:
+    os.write(fd, (line + "\n").encode())
+    os.fsync(fd)
+
+
+def main() -> None:
+    os.makedirs(os.path.dirname(LOG) or ".", exist_ok=True)
+    if os.path.exists(LOG) and os.path.getsize(LOG) > MAX_BYTES:
+        os.replace(LOG, LOG + ".1")
+    new = not os.path.exists(LOG) or os.path.getsize(LOG) == 0
+    fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    if new:
+        write(fd, SEP.join(COLUMNS))
+    cpu = CpuMeter()
+    last_usb = usb_devices()
+    write(fd, row(cpu, "BOOT", f"boot_id={read('/proc/sys/kernel/random/boot_id', '?')} usb=[{', '.join(last_usb)}]"))
+    while True:
+        time.sleep(INTERVAL)
+        usb = usb_devices()
+        if usb != last_usb:
+            write(fd, row(cpu, "USB", f"usb=[{', '.join(usb)}]"))
+            last_usb = usb
+        else:
+            write(fd, row(cpu))
+        if os.fstat(fd).st_size > MAX_BYTES:
+            os.close(fd)
+            os.replace(LOG, LOG + ".1")
+            fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+            write(fd, SEP.join(COLUMNS))
+
+
+if __name__ == "__main__":
+    main()

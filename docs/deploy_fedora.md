@@ -154,6 +154,15 @@ Sertifikat untuk tiap alamat server (IP rumah, IP lokasi, Tailscale) dibuat CA y
 
 Set `ATC_LABELING_ENABLED=true` di `/etc/atc/atc.env`, lalu jalankan `deploy/update.sh`. Detail, privasi, dan benchmark: [`pelabelan_mata.md`](pelabelan_mata.md).
 
+## 8b. Log kondisi server (22/12)
+
+`atc-condition-log.service` (dipasang `update.sh`, berjalan sebagai root dengan prioritas rendah dan tanpa akses jaringan) mencatat tiap 2 detik ke `/var/log/atc-kondisi-server.csv`: CPU (persen dan beban), frekuensi CPU, RAM, swap, sisa disk, status adaptor listrik, suhu CPU/GPU/NVMe, daya prosesor (APU), jumlah ffmpeg (kamera aktif), jumlah perangkat USB, dan status WiFi/LAN. Baris `BOOT` ditulis setiap server menyala, dan baris `USB` setiap perangkat dicolok atau dicabut (daftar lengkapnya di kolom `detail`). Setiap baris langsung disimpan ke disk, jadi baris terakhir sebelum listrik putus tidak hilang.
+
+- Unduh dari dashboard: **Sistem → Log kondisi server** (24 jam terakhir, 7 hari, atau semua; CSV pemisah `;`).
+- Di server: `grep -B5 ';BOOT;' /var/log/atc-kondisi-server.csv` menampilkan kondisi tepat sebelum setiap kali server menyala ulang.
+- Berkas diputar ke `.1` setelah 100 MB (±2 minggu). Interval dan lokasi bisa diubah lewat `ATC_CONDITION_INTERVAL_S` dan `ATC_CONDITION_LOG` di `/etc/atc/atc.env`.
+- Pencatat diagnosis manual 21/12 (`atc-power-watch`) dihapus oleh `update.sh`; lognya disimpan di `/var/log/atc-power-watch.log`.
+
 ## 9. Mengosongkan data uji
 
 ```

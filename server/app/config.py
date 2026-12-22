@@ -86,6 +86,8 @@ class Settings(BaseSettings):
     # Pelabelan mata (proses terpisah `python -m app.labeling run`); kosong = ATC_DATA_DIR/labeling-config.json
     labeling_config_raw: Path | None = Field(default=None, alias="ATC_LABELING_CONFIG")
     face_model_raw: Path | None = Field(default=None, alias="ATC_FACE_LANDMARKER_MODEL")
+    # Log kondisi server (CPU, RAM, suhu, daya, kamera) dari atc-condition-log.service (22/12)
+    condition_log_path: Path = Field(default=Path("/var/log/atc-kondisi-server.csv"), alias="ATC_CONDITION_LOG")
 
     @property
     def cam_bitrate_kbps(self) -> int | None:

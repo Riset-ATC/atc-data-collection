@@ -87,6 +87,13 @@ sudo rmdir --ignore-fail-on-non-empty /etc/systemd/system/caddy.service.d 2>/dev
 # Sesi desktop (PipeWire/WirePlumber) tidak boleh memegang mic kamera OBSBOT (21/12); berlaku setelah reboot.
 sudo install -d -m 755 /etc/wireplumber/wireplumber.conf.d
 sudo install -m 644 deploy/wireplumber/50-atc-camera-mics.conf /etc/wireplumber/wireplumber.conf.d/
+# Log kondisi server (22/12) menggantikan pencatat diagnosis manual atc-power-watch (21/12);
+# log lamanya (/var/log/atc-power-watch.log) dibiarkan sebagai arsip.
+sudo install -m 644 deploy/systemd/atc-condition-log.service /etc/systemd/system/
+if sudo test -e /etc/systemd/system/atc-power-watch.service; then
+  sudo systemctl disable --now atc-power-watch.service 2>/dev/null || true
+  sudo rm -f /etc/systemd/system/atc-power-watch.service /usr/local/sbin/atc-power-watch
+fi
 sudo systemctl daemon-reload
 
 step "Nyalakan layanan"
@@ -98,6 +105,7 @@ done
 health=$(curl -fsS http://127.0.0.1:8000/api/health) || { echo "API tidak merespons. Lihat: journalctl -u atc-api -n 50" >&2; exit 1; }
 echo "$health"
 sudo systemctl enable --now atc-mediamtx.service
+sudo systemctl enable atc-condition-log.service && sudo systemctl restart atc-condition-log.service
 # restart (bukan reload): menerapkan Caddyfile baru sepenuhnya, termasuk opsi global.
 sudo systemctl restart caddy.service
 
