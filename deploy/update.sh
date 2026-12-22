@@ -96,6 +96,13 @@ if sudo test -e /etc/systemd/system/atc-power-watch.service; then
 fi
 sudo systemctl daemon-reload
 
+# Unggah ke Google Drive (22/12): hanya bila ATC_DRIVE_FOLDER_ID diisi. Token Google disimpan rclone di
+# /var/lib/atc/rclone/rclone.conf (milik atc, karena rclone memperbarui tokennya sendiri).
+if sudo grep -Eq '^ATC_DRIVE_FOLDER_ID=.+' /etc/atc/atc.env; then
+  command -v rclone >/dev/null || sudo dnf install -y rclone
+  sudo install -d -m 700 -o atc -g atc /var/lib/atc/rclone
+fi
+
 step "Nyalakan layanan"
 sudo systemctl enable --now atc-api.service
 for _ in $(seq 1 30); do

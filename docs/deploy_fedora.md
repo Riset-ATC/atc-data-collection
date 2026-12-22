@@ -150,6 +150,29 @@ Sertifikat untuk tiap alamat server (IP rumah, IP lokasi, Tailscale) dibuat CA y
   sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli organize-recordings'
   ```
 
+## 7b. Unggah ke Google Drive (22/12)
+
+Detail shift → kartu **Google Drive** → **Unggah ke Google Drive**: semua video shift (struktur `Sesi/Meja`), manifest, dan Excel diunggah ke folder Drive `ATC_DRIVE_FOLDER_ID`, di subfolder bernama folder rekaman shift. Upload berjalan di server (halaman boleh ditutup), satu upload pada satu waktu, dengan progres, kecepatan, dan sisa waktu. Upload yang terputus tinggal diulang; file yang sudah ada dan identik dilewati. Ditolak selama shift merekam. Mulai, selesai, gagal, dan batal tercatat sebagai event shift.
+
+Menyiapkan (sekali):
+
+1. Di `/etc/atc/atc.env` isi `ATC_DRIVE_FOLDER_ID=<ID folder>` (bagian akhir link folder), lalu jalankan `update.sh`; skrip memasang `rclone` dan membuat `/var/lib/atc/rclone/`.
+2. Di laptop yang punya browser, pasang rclone lalu jalankan `rclone authorize "drive"` dan login dengan **akun Google pemilik kuota** (file yang diunggah memakai kuota akun ini). Salin token JSON yang dicetak.
+3. Di server, buat konfigurasinya sebagai user `atc` (ganti `<TOKEN>`):
+   ```
+   sudo -u atc rclone config create atcdrive drive scope=drive token='<TOKEN>' --config /var/lib/atc/rclone/rclone.conf --non-interactive
+   sudo chmod 600 /var/lib/atc/rclone/rclone.conf
+   sudo -u atc rclone lsd atcdrive: --drive-root-folder-id <ID folder> --config /var/lib/atc/rclone/rclone.conf
+   ```
+   Perintah terakhir harus menampilkan isi folder tanpa error.
+4. Tidak perlu restart: kartu Drive di dashboard langsung siap.
+
+Catatan:
+- Berkas `rclone.conf` berisi token akses akun Google: jangan disalin ke repo atau dibagikan. Mencabut akses: hapus berkasnya, atau cabut di pengaturan keamanan akun Google (aplikasi pihak ketiga "rclone").
+- Folder Drive cukup dibagikan ke akun yang dihubungkan; tidak perlu (dan sebaiknya tidak) dibuka untuk "siapa saja yang punya link".
+- Upload memakai bandwidth internet lokasi; batasi dengan `ATC_DRIVE_BWLIMIT` (mis. `4M`) bila live view terganggu.
+- Mengunggah rekaman wajah operator ke layanan cloud harus sesuai protokol etik penelitian dan izin pihak ATC.
+
 ## 8. Pelabelan mata (opsional)
 
 Set `ATC_LABELING_ENABLED=true` di `/etc/atc/atc.env`, lalu jalankan `deploy/update.sh`. Detail, privasi, dan benchmark: [`pelabelan_mata.md`](pelabelan_mata.md).
