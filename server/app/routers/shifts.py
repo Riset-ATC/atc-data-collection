@@ -14,7 +14,7 @@ from app.db import get_db, get_engine
 from app.models import SHIFT_LABEL_MAX, SHIFT_NOTE_MAX, SUBJECT_NOTE_MAX, ShiftStatus, StopReason
 from app.schemas import EventOut, SegmentOut, ShiftOut, SubjectOut
 from app.services import shifts as shift_service
-from app.services import recording_export
+from app.services import drive_upload, recording_export
 from app.services import subjects as subject_service
 from app.services.lifecycle import Lifecycle, build_manifest
 from app.services.shifts import ShiftError
@@ -250,3 +250,32 @@ async def shift_recordings_zip(shift_id: str):
             "X-Recording-Bytes": str(plan.total_bytes),
         },
     )
+
+
+# ---- Unggah ke Google Drive (22/12) -----------------------------------------------------
+
+
+@router.get("/shifts/{shift_id}/drive-upload")
+def drive_upload_status(shift_id: str, db: Session = Depends(get_db)) -> dict:
+    """Status upload Drive shift ini: siap/tidak, progres upload berjalan, dan hasil terakhir."""
+    try:
+        shift_service.get_shift(db, shift_id)
+    except ShiftError as exc:
+        raise _http_error(exc) from exc
+    return drive_upload.status(shift_id)
+
+
+@router.post("/shifts/{shift_id}/drive-upload", status_code=202)
+async def drive_upload_start(shift_id: str) -> dict:
+    """Mulai unggah semua rekaman + manifest + Excel shift ke folder Drive (latar belakang)."""
+    try:
+        await run_in_threadpool(drive_upload.uploads.start, shift_id)
+    except ShiftError as exc:
+        raise _http_error(exc) from exc
+    return await run_in_threadpool(drive_upload.status, shift_id)
+
+
+@router.post("/shifts/{shift_id}/drive-upload/cancel")
+def drive_upload_cancel(shift_id: str) -> dict:
+    drive_upload.uploads.cancel(shift_id)
+    return drive_upload.status(shift_id)

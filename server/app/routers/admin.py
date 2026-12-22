@@ -5,8 +5,13 @@ Endpoint subjek dan shift ada di `routers/shifts.py`.
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Query, Request
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, selectinload
@@ -227,3 +232,67 @@ def live_token(account: AdminAccount = Depends(require_admin)) -> LiveToken:
     ensure_auth_configured(settings)
     expires = utc_now() + timedelta(seconds=LIVE_TOKEN_TTL_S)
     return LiveToken(token=issue_live_token(settings, account), expires_at=expires.isoformat())
+
+
+# ---- Log kondisi server (22/12) ---------------------------------------------------------
+
+
+def condition_log_lines(path: Path, since: str | None) -> Iterator[str]:
+    """Baris CSV log kondisi: header sekali, lalu data berkas lama (.1) dan aktif, urut waktu.
+
+    `since` = "YYYY-MM-DD HH:MM:SS" (jam lokal server, sama dengan kolom `waktu`); baris lebih
+    lama dilewati (perbandingan teks cukup karena formatnya tetap).
+    """
+    header_sent = False
+    for part in (path.with_name(path.name + ".1"), path):
+        try:
+            handle = part.open(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        with handle:
+            for line in handle:
+                if line.startswith("waktu;"):
+                    if not header_sent:
+                        header_sent = True
+                        yield line
+                    continue
+                if since is not None and line[:19] < since:
+                    continue
+                if not header_sent:  # berkas tanpa header (mis. terpotong): tetap beri header
+                    header_sent = True
+                    yield "waktu;uptime_s;peristiwa;...\n"
+                yield line
+
+
+@router.get("/system/condition-log.csv")
+def condition_log(hours: float | None = Query(default=None, gt=0, le=24 * 366)) -> StreamingResponse:
+    """Unduh log kondisi server (CPU, RAM, suhu, daya APU, kamera, USB, jaringan) per 2 detik.
+
+    `hours` = hanya N jam terakhir; tanpa `hours` = seluruh log yang tersimpan.
+    """
+    path = get_settings().condition_log_path
+    if not path.exists() and not path.with_name(path.name + ".1").exists():
+        raise HTTPException(404, detail="Log kondisi server belum ada (layanan atc-condition-log belum berjalan)")
+    since = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - hours * 3600)) if hours else None
+    stamp = time.strftime("%Y%m%d-%H%M")
+    suffix = f"{hours:g}jam" if hours else "semua"
+
+    def body() -> Iterator[bytes]:
+        yield "\ufeff".encode()  # BOM: Excel membaca UTF-8 dengan benar
+        batch: list[str] = []
+        for line in condition_log_lines(path, since):
+            batch.append(line)
+            if len(batch) >= 2000:
+                yield "".join(batch).encode()
+                batch.clear()
+        if batch:
+            yield "".join(batch).encode()
+
+    return StreamingResponse(
+        body(),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="kondisi-server_{stamp}_{suffix}.csv"',
+            "Cache-Control": "no-store",
+        },
+    )

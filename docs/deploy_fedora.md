@@ -150,9 +150,41 @@ Sertifikat untuk tiap alamat server (IP rumah, IP lokasi, Tailscale) dibuat CA y
   sudo -u atc bash -c 'set -a; . /etc/atc/atc.env; cd /opt/atc-data-collection/server; .venv/bin/python -m app.cli organize-recordings'
   ```
 
+## 7b. Unggah ke Google Drive (22/12)
+
+Detail shift → kartu **Google Drive** → **Unggah ke Google Drive**: semua video shift (struktur `Sesi/Meja`), manifest, dan Excel diunggah ke folder Drive `ATC_DRIVE_FOLDER_ID`, di subfolder bernama folder rekaman shift. Upload berjalan di server (halaman boleh ditutup), satu upload pada satu waktu, dengan progres, kecepatan, dan sisa waktu. Upload yang terputus tinggal diulang; file yang sudah ada dan identik dilewati. Ditolak selama shift merekam. Mulai, selesai, gagal, dan batal tercatat sebagai event shift.
+
+Menyiapkan (sekali):
+
+1. Di `/etc/atc/atc.env` isi `ATC_DRIVE_FOLDER_ID=<ID folder>` (bagian akhir link folder), lalu jalankan `update.sh`; skrip memasang `rclone` dan membuat `/var/lib/atc/rclone/`.
+2. Di laptop yang punya browser, pasang rclone lalu jalankan `rclone authorize "drive"` dan login dengan **akun Google pemilik kuota** (file yang diunggah memakai kuota akun ini). Salin token JSON yang dicetak.
+3. Di server, buat konfigurasinya sebagai user `atc` (ganti `<TOKEN>`):
+   ```
+   sudo -u atc rclone config create atcdrive drive scope=drive token='<TOKEN>' --config /var/lib/atc/rclone/rclone.conf --non-interactive
+   sudo chmod 600 /var/lib/atc/rclone/rclone.conf
+   sudo -u atc rclone lsd atcdrive: --drive-root-folder-id <ID folder> --config /var/lib/atc/rclone/rclone.conf
+   ```
+   Perintah terakhir harus menampilkan isi folder tanpa error.
+4. Tidak perlu restart: kartu Drive di dashboard langsung siap.
+
+Catatan:
+- Berkas `rclone.conf` berisi token akses akun Google: jangan disalin ke repo atau dibagikan. Mencabut akses: hapus berkasnya, atau cabut di pengaturan keamanan akun Google (aplikasi pihak ketiga "rclone").
+- Folder Drive cukup dibagikan ke akun yang dihubungkan; tidak perlu (dan sebaiknya tidak) dibuka untuk "siapa saja yang punya link".
+- Upload memakai bandwidth internet lokasi; batasi dengan `ATC_DRIVE_BWLIMIT` (mis. `4M`) bila live view terganggu.
+- Mengunggah rekaman wajah operator ke layanan cloud harus sesuai protokol etik penelitian dan izin pihak ATC.
+
 ## 8. Pelabelan mata (opsional)
 
 Set `ATC_LABELING_ENABLED=true` di `/etc/atc/atc.env`, lalu jalankan `deploy/update.sh`. Detail, privasi, dan benchmark: [`pelabelan_mata.md`](pelabelan_mata.md).
+
+## 8b. Log kondisi server (22/12)
+
+`atc-condition-log.service` (dipasang `update.sh`, berjalan sebagai root dengan prioritas rendah dan tanpa akses jaringan) mencatat tiap 2 detik ke `/var/log/atc-kondisi-server.csv`: CPU (persen dan beban), frekuensi CPU, RAM, swap, sisa disk, status adaptor listrik, suhu CPU/GPU/NVMe, daya prosesor (APU), jumlah ffmpeg (kamera aktif), jumlah perangkat USB, dan status WiFi/LAN. Baris `BOOT` ditulis setiap server menyala, dan baris `USB` setiap perangkat dicolok atau dicabut (daftar lengkapnya di kolom `detail`). Setiap baris langsung disimpan ke disk, jadi baris terakhir sebelum listrik putus tidak hilang.
+
+- Unduh dari dashboard: **Sistem → Log kondisi server** (24 jam terakhir, 7 hari, atau semua; CSV pemisah `;`).
+- Di server: `grep -B5 ';BOOT;' /var/log/atc-kondisi-server.csv` menampilkan kondisi tepat sebelum setiap kali server menyala ulang.
+- Berkas diputar ke `.1` setelah 100 MB (±2 minggu). Interval dan lokasi bisa diubah lewat `ATC_CONDITION_INTERVAL_S` dan `ATC_CONDITION_LOG` di `/etc/atc/atc.env`.
+- Pencatat diagnosis manual 21/12 (`atc-power-watch`) dihapus oleh `update.sh`; lognya disimpan di `/var/log/atc-power-watch.log`.
 
 ## 9. Mengosongkan data uji
 

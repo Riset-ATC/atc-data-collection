@@ -1,6 +1,7 @@
 import { ArrowLeft, Download } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import DriveUploadCard from '../../components/DriveUploadCard'
 import ShiftControls from '../../components/ShiftControls'
 import ShiftQuestionnaireCard from '../../components/ShiftQuestionnaireCard'
 import { buttonClass, Card, cx, Notice, PageHeader, Pill, ShiftStatusPill, tableClass } from '../../components/ui'
@@ -187,6 +188,13 @@ export default function ShiftDetailPage() {
                 </table>
               </div>
             </Card>
+
+            <DriveUploadCard
+              shiftId={shift.shift_id}
+              recording={shift.status === 'recording' || shift.status === 'stopping'}
+              hasFiles={segments.length > 0}
+              tz={tz}
+            />
 
             <Card title="Segmen rekaman" bodyClassName="px-0 pb-2" actions={<span className="text-[13px] text-muted">{segments.length} file</span>}>
               {segments.length === 0 ? (

@@ -86,6 +86,16 @@ class Settings(BaseSettings):
     # Pelabelan mata (proses terpisah `python -m app.labeling run`); kosong = ATC_DATA_DIR/labeling-config.json
     labeling_config_raw: Path | None = Field(default=None, alias="ATC_LABELING_CONFIG")
     face_model_raw: Path | None = Field(default=None, alias="ATC_FACE_LANDMARKER_MODEL")
+    # Log kondisi server (CPU, RAM, suhu, daya, kamera) dari atc-condition-log.service (22/12)
+    condition_log_path: Path = Field(default=Path("/var/log/atc-kondisi-server.csv"), alias="ATC_CONDITION_LOG")
+    # Unggah rekaman shift ke Google Drive lewat rclone (22/12). Kosong = fitur nonaktif.
+    drive_folder_id: str = Field(default="", alias="ATC_DRIVE_FOLDER_ID")
+    drive_remote: str = Field(default="atcdrive", alias="ATC_DRIVE_REMOTE")
+    rclone_bin: str = Field(default="rclone", alias="ATC_RCLONE_BIN")
+    rclone_config_raw: Path | None = Field(default=None, alias="ATC_RCLONE_CONFIG")
+    drive_transfers: int = Field(default=2, ge=1, le=8, alias="ATC_DRIVE_TRANSFERS")
+    # Batas kecepatan upload, format rclone (mis. "4M" = 4 MiB/s); kosong = tanpa batas
+    drive_bwlimit: str = Field(default="", alias="ATC_DRIVE_BWLIMIT")
 
     @property
     def cam_bitrate_kbps(self) -> int | None:
@@ -100,7 +110,7 @@ class Settings(BaseSettings):
         except ValueError:
             return None
 
-    @field_validator("data_dir", "recordings_dir", "db_path", "labeling_config_raw", "face_model_raw", mode="after")
+    @field_validator("data_dir", "recordings_dir", "db_path", "labeling_config_raw", "face_model_raw", "rclone_config_raw", mode="after")
     @classmethod
     def _resolve_relative_to_repo(cls, value: Path | None) -> Path | None:
         # Path relatif dihitung dari akar repo, bukan direktori kerja
@@ -166,6 +176,11 @@ class Settings(BaseSettings):
     @property
     def labeling_config_path(self) -> Path:
         return self.labeling_config_raw or self.data_dir / "labeling-config.json"
+
+    @property
+    def resolved_rclone_config(self) -> Path:
+        """Berkas rclone.conf (berisi token Google); harus bisa ditulis user layanan."""
+        return self.rclone_config_raw or self.data_dir / "rclone" / "rclone.conf"
 
     @property
     def face_model_path(self) -> Path:
