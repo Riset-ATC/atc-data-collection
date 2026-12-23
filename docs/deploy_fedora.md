@@ -154,18 +154,27 @@ Sertifikat untuk tiap alamat server (IP rumah, IP lokasi, Tailscale) dibuat CA y
 
 Detail shift → kartu **Google Drive** → **Unggah ke Google Drive**: semua video shift (struktur `Sesi/Meja`), manifest, dan Excel diunggah ke folder Drive `ATC_DRIVE_FOLDER_ID`, di subfolder bernama folder rekaman shift. Upload berjalan di server (halaman boleh ditutup), satu upload pada satu waktu, dengan progres, kecepatan, dan sisa waktu. Upload yang terputus tinggal diulang; file yang sudah ada dan identik dilewati. Ditolak selama shift merekam. Mulai, selesai, gagal, dan batal tercatat sebagai event shift.
 
-Menyiapkan (sekali):
+Menyiapkan (sekali; dikerjakan 22/12 untuk folder "Hasil Rekaman ATC"):
 
 1. Di `/etc/atc/atc.env` isi `ATC_DRIVE_FOLDER_ID=<ID folder>` (bagian akhir link folder), lalu jalankan `update.sh`; skrip memasang `rclone` dan membuat `/var/lib/atc/rclone/`.
-2. Di laptop yang punya browser, pasang rclone lalu jalankan `rclone authorize "drive"` dan login dengan **akun Google pemilik kuota** (file yang diunggah memakai kuota akun ini). Salin token JSON yang dicetak.
-3. Di server, buat konfigurasinya sebagai user `atc` (ganti `<TOKEN>`):
+2. **Client ID Google sendiri.** Client ID bawaan rclone untuk Drive sedang dihentikan selama 2026, jadi buat sendiri di https://console.cloud.google.com dengan akun Google pemilik kuota (file yang diunggah memakai kuota akun ini):
+   - buat project, lalu aktifkan **Google Drive API**;
+   - **OAuth consent screen**: tipe *External*, lalu **Publish app** sampai berstatus *In production*. Bila dibiarkan *Testing*, Google mencabut token tiap 7 hari dan upload berhenti. Peringatan "belum diverifikasi" boleh dilewati karena aplikasi hanya dipakai tim sendiri;
+   - **Credentials → OAuth client ID**, tipe *Desktop app*; catat Client ID dan Client secret.
+3. **Login lewat terowongan SSH** (token tidak pernah keluar dari server). Dari laptop:
    ```
-   sudo -u atc rclone config create atcdrive drive scope=drive token='<TOKEN>' --config /var/lib/atc/rclone/rclone.conf --non-interactive
+   ssh -L localhost:53682:localhost:53682 admin@<server>
+   sudo -u atc rclone config --config /var/lib/atc/rclone/rclone.conf
+   ```
+   Buat remote baru bernama `atcdrive`, storage `drive`, isi client_id dan client_secret, scope `1` (drive), lalu jawab `y` untuk "Use web browser". Buka link `http://127.0.0.1:53682/auth?...` yang muncul di browser laptop, login, dan izinkan. Setelah "Got code", jawab Shared Drive `n`. Untuk login ulang tanpa membuat remote baru: `sudo -u atc rclone config reconnect atcdrive: --config /var/lib/atc/rclone/rclone.conf`.
+4. Uji dan kunci berkasnya:
+   ```
+   sudo -u atc rclone lsf atcdrive: --drive-root-folder-id <ID folder> --config /var/lib/atc/rclone/rclone.conf
    sudo chmod 600 /var/lib/atc/rclone/rclone.conf
-   sudo -u atc rclone lsd atcdrive: --drive-root-folder-id <ID folder> --config /var/lib/atc/rclone/rclone.conf
    ```
-   Perintah terakhir harus menampilkan isi folder tanpa error.
-4. Tidak perlu restart: kartu Drive di dashboard langsung siap.
+   Tidak perlu restart; kartu Drive di dashboard langsung siap.
+
+**[Fakta 22/12]** Uji pertama dari dashboard: shift `2026-12-21_crash-test`, 8 file (129,9 MiB) terunggah dalam 43 detik, dan isi folder Drive sama persis dengan rencana.
 
 Catatan:
 - Berkas `rclone.conf` berisi token akses akun Google: jangan disalin ke repo atau dibagikan. Mencabut akses: hapus berkasnya, atau cabut di pengaturan keamanan akun Google (aplikasi pihak ketiga "rclone").

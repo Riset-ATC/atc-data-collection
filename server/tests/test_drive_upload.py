@@ -99,12 +99,14 @@ def test_upload_copies_videos_and_excel_into_shift_folder(admin_client, drive):
     job = body["job"]
     assert job["state"] == "done", job
     assert job["phase"] == "excel" and job["total_files"] == 4  # 3 video + Excel
+    assert job["uploaded_files"] == 4 and job["skipped_files"] == 0, "total dua tahap, bukan tahap terakhir saja"
     root = get_settings().resolved_recordings_dir
     uploaded = sorted(p.relative_to(drive).as_posix() for p in drive.rglob("*") if p.is_file())
     videos = sorted(p.relative_to(root).as_posix() for p in (root / sid).glob("*.mp4"))
     assert [u for u in uploaded if u.endswith(".mp4")] == videos, "struktur folder sama dengan di server"
     assert any(u.startswith(f"{sid}/") and u.endswith(".xlsx") for u in uploaded)
     assert [e.type for e in events(sid)] == ["drive_upload_started", "drive_upload_finished"]
+    assert events(sid)[-1].payload["transfers"] == 4
     assert body["last"]["type"] == "drive_upload_finished" and body["last"]["interrupted"] is False
 
 

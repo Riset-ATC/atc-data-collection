@@ -85,6 +85,10 @@ class Job:
     messages: list[str] = field(default_factory=list)
     finished_at: datetime | None = None
     cancel_requested: bool = False
+    # Jumlah dari tahap yang sudah selesai (statistik rclone dimulai dari nol tiap tahap)
+    done_bytes: int = 0
+    done_transfers: int = 0
+    done_checks: int = 0
     process: subprocess.Popen | None = None
 
     def public(self) -> dict:
@@ -106,7 +110,20 @@ class Job:
             "eta": self.eta,
             "errors": self.errors,
             "messages": list(self.messages),
+            # Total semua tahap (video + Excel): file baru diunggah, file yang sudah ada dilewati
+            "uploaded_files": self.done_transfers + self.transfers,
+            "skipped_files": self.done_checks + self.checks,
+            "uploaded_bytes": self.done_bytes + self.bytes,
         }
+
+    def next_phase(self, phase: str) -> None:
+        """Tutup statistik tahap sebelumnya ke total, lalu mulai tahap baru dari nol."""
+        self.done_bytes += self.bytes
+        self.done_transfers += self.transfers
+        self.done_checks += self.checks
+        self.bytes = self.total_bytes = self.transfers = self.total_transfers = self.checks = 0
+        self.speed, self.eta = 0.0, None
+        self.phase = phase
 
     def feed(self, line: str) -> None:
         """Satu baris log JSON rclone → progres / pesan error."""
@@ -202,8 +219,9 @@ class DriveUploads:
             phases = [("video", settings.resolved_recordings_dir, videos)]
             if plan.extra:
                 phases.append(("excel", extra_root, extra_list))
-            for phase, source, listing in phases:
-                job.phase = phase
+            for i, (phase, source, listing) in enumerate(phases):
+                if i:
+                    job.next_phase(phase)
                 code = self._rclone(job, settings, source, listing)
                 if job.cancel_requested:
                     job.state = "cancelled"
@@ -252,7 +270,8 @@ class DriveUploads:
         try:
             with Session(get_engine()) as db:
                 record_event(db, type=kind, source=EventSource.SYSTEM, shift_id=job.shift_id, payload={
-                    "folder": job.folder, "transfers": job.transfers, "checks": job.checks, "bytes": job.bytes,
+                    "folder": job.folder, "transfers": job.done_transfers + job.transfers,
+                    "checks": job.done_checks + job.checks, "bytes": job.done_bytes + job.bytes,
                     "errors": job.errors, "messages": job.messages,
                     "duration_s": round((job.finished_at - job.started_at).total_seconds(), 1) if job.finished_at else None,
                 })
