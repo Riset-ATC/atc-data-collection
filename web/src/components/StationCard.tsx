@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { apiPut, errorText, type CameraStatus, type StationStatus, type StreamStatus, type UiConfig } from '../lib/api'
 import { formatDateTime } from '../lib/format'
+import GimbalControls from './GimbalControls'
 import LiveView from './LiveView'
 import { Button, cx, Metric, Notice, Select } from './ui'
 
@@ -190,6 +191,8 @@ export default function StationCard({ station, camera, cameras, uiConfig, onCame
       {(stream?.inbound_frames_in_error ?? 0) > 0 && (
         <p className="mt-2 text-[13px] font-medium text-warn">{stream?.inbound_frames_in_error} frame error</p>
       )}
+      {/* Hanya tampil untuk kamera bergimbal (OBSBOT) di server Linux */}
+      {cameras?.supported && <GimbalControls path={path} deviceKey={row?.device} tz={uiConfig.display_tz} />}
       {below}
 
       <h4 className="mb-2 mt-4 text-[15px] font-semibold">Monitoring Video</h4>

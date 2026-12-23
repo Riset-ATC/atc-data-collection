@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import live_token_valid
 from app.config import get_settings
-from app.db import get_db
-from app.services import hooks
+from app.db import get_db, get_engine
+from app.services import gimbal, hooks
 from app.services.hooks import HookInvalid
 
 logger = logging.getLogger(__name__)
@@ -108,7 +108,10 @@ def _run(fn, *args) -> Response:  # noqa: ANN001
 
 @router.post("/hooks/available")
 def hook_available(path: str = Query(...), db: Session = Depends(get_db)) -> Response:
-    return _run(hooks.handle_stream_state, db, get_settings(), path, True)
+    response = _run(hooks.handle_stream_state, db, get_settings(), path, True)
+    # Kamera baru tersambung (boot, colok ulang, FFmpeg restart): pulihkan posisi gimbal tersimpan
+    gimbal.schedule_restore(get_settings(), path, get_engine)
+    return response
 
 
 @router.post("/hooks/unavailable")

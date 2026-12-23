@@ -116,7 +116,17 @@ journalctl -u caddy -f
    - Tanpa grup `audio` atau tanpa mic, kamera merekam video saja. Alasannya tercatat di `journalctl -u atc-mediamtx`.
    - `ATC_CAM_AUDIO=off` mematikan audio.
    - **[Fakta 21/12] OBSBOT Tiny (USB `3564:fef0`)**: setelah dicolok, mic-nya mengirim sampel nol (−91 dB, meter tidak bergerak) walau terdeteksi, terbaca FFmpeg, volume maksimum, dan tidak di-mute. Suaranya masuk begitu volume kontrol "OBSBOT Tiny Microphone" ditulis ulang. `deploy/mic-volume.py` dipanggil `atc-camera.sh` setiap kamera mulai untuk menulis ulang volumenya (ID lain bisa ditambah lewat `ATC_MIC_REFRESH_USBIDS` di `/etc/atc/cameras.env`). `update.sh` juga memasang `deploy/wireplumber/50-atc-camera-mics.conf` agar PipeWire sesi desktop server tidak memegang mic OBSBOT (berlaku setelah reboot).
-   - Cek level mic dari server (butuh FastAPI sehat, karena izin baca stream lewat FastAPI): `ffmpeg -rtsp_transport tcp -i rtsp://127.0.0.1:8554/meja2 -vn -t 5 -af volumedetect -f null - 2>&1 | grep _volume`. Sekitar −91 dB = sunyi total.
+   - Cek level mic dari server (butuh FastAPI sehat, karena izin baca stream lewat FastAPI): `ffmpeg -rtsp_transport tcp -i rtsp://127.0.0.1:8554/meja2 -vn -t 5 -af volumedetect -f null - 2>&1 | grep _volume`. Sekitar −91 dB = sunyi total.5. Gimbal OBSBOT (24/12):
+   - Kamera bergimbal (OBSBOT Tiny, Tiny 2 Lite) mendapat panel **Gimbal** di kartunya (halaman Rekaman), di bawah live view. Panel ini tidak muncul untuk webcam biasa.
+   - **Atur gimbal** membuka konsolnya: panah atas/bawah/kiri/kanan (langkah 1°, 5°, atau 15°), tombol tengah (pan 0°, tilt 0°), dan zoom ±10.
+   - **Simpan posisi ini** mencatat pan, tilt, dan zoom kamera itu di `/var/lib/atc/gimbal-presets.json`, beserta nama kameranya.
+   - Setiap kali stream kamera tersedia (server menyala, kamera dicolok ulang, atau FFmpeg kamera dijalankan ulang), posisi tersimpan dipasang lagi 8 detik kemudian, setelah gimbal selesai kalibrasi sendiri. Posisi dipasang sekali lagi 12 detik setelahnya sebagai cadangan. Jedanya diatur dengan `ATC_GIMBAL_RESTORE_DELAY_S` dan `ATC_GIMBAL_RESTORE_RETRY_S`.
+   - Pemulihan dilewati bila kamera di port itu bukan kamera yang posisinya disimpan (kabel tertukar). Panel lalu menampilkan peringatan dan event `gimbal_restore_failed` tercatat.
+   - Selama shift merekam, konsol gerak terkunci agar sudut kamera tidak berubah tanpa sengaja. **Kembalikan ke posisi tersimpan** dan **Simpan posisi ini** tetap boleh dipakai.
+   - Semua gerakan, penyimpanan, dan pemulihan tercatat sebagai event (`gimbal_*`) di log shift. Sudut kamera memengaruhi kalibrasi pelabelan mata, karena pose kepala diukur relatif terhadap kamera.
+   - **AI tracking OBSBOT harus mati** (lewat OBSBOT Center). Bila hidup, kamera bergerak sendiri melawan posisi tersimpan.
+   - Kontrolnya adalah kontrol UVC standar lewat `v4l2-ctl` (paket `v4l-utils`): pan dan tilt dalam detik busur (3600 = 1°), zoom 0–100. Cek manual: `v4l2-ctl -d <perangkat> -C pan_absolute,tilt_absolute,zoom_absolute`.
+   - **[Fakta 24/12]** Tiny 2 Lite meja 1 bergeser saat `pan_absolute` diubah dari server sewaktu FFmpeg merekam, lalu kembali tepat ke posisi awal saat dikembalikan ke 0. Pan ±130° (langkah 1°), tilt ±90° (Tiny 2 Lite langkah 1°, OBSBOT Tiny langkah 2°).
 
 ## 5. Jam
 
