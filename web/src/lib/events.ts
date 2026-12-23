@@ -47,6 +47,11 @@ const EVENT_LABEL: Record<string, string> = {
   pvt_result_recorded: 'Hasil PVT diterima',
   // Kamera
   camera_assigned: 'Kamera meja dipilih/diganti',
+  gimbal_moved: 'Gimbal kamera digeser dari dashboard',
+  gimbal_preset_saved: 'Posisi gimbal disimpan',
+  gimbal_preset_cleared: 'Posisi gimbal tersimpan dihapus',
+  gimbal_restored: 'Gimbal dikembalikan ke posisi tersimpan',
+  gimbal_restore_failed: 'Gimbal gagal dikembalikan ke posisi tersimpan',
 }
 
 const ALERT_TYPES = new Set([
@@ -55,6 +60,7 @@ const ALERT_TYPES = new Set([
   'stream_unavailable',
   'segment_unmapped',
   'recording_resumed',
+  'gimbal_restore_failed',
 ])
 
 export function eventLabel(e: ShiftEvent): string {

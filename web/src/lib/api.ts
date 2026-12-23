@@ -366,6 +366,28 @@ export interface CameraStatus {
   locked_by_shift: string | null
 }
 
+// ---- Gimbal kamera (OBSBOT) -----------------------------------------------------------
+
+interface GimbalRange {
+  min: number
+  max: number
+  step: number
+}
+
+export interface GimbalCamera {
+  path: string
+  supported: boolean
+  /** false: kamera tanpa gimbal, belum dipilih, tercabut, atau server bukan Linux (lihat `reason`) */
+  available: boolean
+  reason: string | null
+  name: string | null
+  position: { pan_deg: number; tilt_deg: number; zoom: number | null } | null
+  limits: { pan: GimbalRange; tilt: GimbalRange; zoom: GimbalRange | null } | null
+  preset: { pan_deg: number; tilt_deg: number; zoom: number | null; camera_name: string | null; saved_at: string } | null
+  /** Konsol gerak terkunci selama shift merekam; simpan & kembalikan tetap boleh */
+  locked_by_shift: string | null
+}
+
 // ---- Pelabelan mata (PERCLOS + SP-7) -------------------------------------------------
 
 export interface LabelWindow {

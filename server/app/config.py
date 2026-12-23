@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     camera_backend: str = Field(default="auto", pattern="^(auto|v4l|dshow)$", alias="ATC_CAMERA_BACKEND")
     proc_asound_dir: Path = Field(default=Path("/proc/asound"), alias="ATC_PROC_ASOUND_DIR")
     ffmpeg_bin: str = Field(default="ffmpeg", alias="ATC_FFMPEG_BIN")
+    # Gimbal kamera (OBSBOT) lewat kontrol UVC: v4l2-ctl dari paket v4l-utils
+    v4l2ctl_bin: str = Field(default="v4l2-ctl", alias="ATC_V4L2CTL_BIN")
+    # Posisi tersimpan dipasang ulang sekian detik setelah stream kamera tersedia (gimbal OBSBOT
+    # berkalibrasi sendiri setelah mendapat daya), lalu sekali lagi sebagai cadangan; 0 = tanpa cadangan
+    gimbal_restore_delay_s: float = Field(default=8.0, ge=0, le=120, alias="ATC_GIMBAL_RESTORE_DELAY_S")
+    gimbal_restore_retry_s: float = Field(default=12.0, ge=0, le=300, alias="ATC_GIMBAL_RESTORE_RETRY_S")
     # Mode capture di Windows (di Linux dibaca deploy/atc-camera.sh dari cameras.env)
     cam_input_format: str = Field(default="mjpeg", alias="ATC_CAM_INPUT_FORMAT")
     cam_capture_size: str = Field(default="1280x720", pattern=r"^\d+x\d+$", alias="ATC_CAM_CAPTURE_SIZE")
