@@ -272,3 +272,15 @@ def test_every_action_response_keeps_the_panel_visible(admin_client, cams):
         assert r.status_code == 200, r.text
         body = r.json()
         assert body["supported"] is True and body["available"] is True and body["position"] is not None, body
+
+
+def test_held_button_moves_in_steps_and_logs_one_event(admin_client, cams):
+    """Tombol ditahan (24/12): langkah perantara tanpa event, satu event posisi akhir saat dilepas."""
+    for _ in range(4):
+        r = admin_client.post("/api/admin/gimbal/meja1/move", json={"pan_deg": 5, "relative": True, "record": False})
+        assert r.status_code == 200, r.text
+    assert cams["value"]("pan_absolute") == 20 * 3600 and events("gimbal_moved") == []
+    released = admin_client.post("/api/admin/gimbal/meja1/move", json={"relative": True})
+    assert released.status_code == 200 and cams["value"]("pan_absolute") == 20 * 3600, "lepas tombol tidak menggeser"
+    moved = events("gimbal_moved")
+    assert len(moved) == 1 and moved[0].payload["pan_deg"] == 20.0
