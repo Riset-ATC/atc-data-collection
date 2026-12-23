@@ -255,3 +255,20 @@ def test_single_camera_endpoint_used_by_the_dashboard_card(admin_client, cams):
     moved = admin_client.post("/api/admin/gimbal/meja1/move", json={"tilt_deg": -4}).json()
     assert moved["locked_by_shift"] is None and moved["position"]["tilt_deg"] == -4.0
     assert admin_client.get("/api/admin/gimbal/meja9").status_code == 404
+
+
+def test_every_action_response_keeps_the_panel_visible(admin_client, cams):
+    """Dashboard menyembunyikan panel bila `supported`/`available` tidak true (panel berkedip, 24/12)."""
+    admin_client.post("/api/admin/gimbal/meja1/preset")
+    responses = [
+        admin_client.post("/api/admin/gimbal/meja1/move", json={"pan_deg": 5, "relative": True}),
+        admin_client.post("/api/admin/gimbal/meja1/center"),
+        admin_client.post("/api/admin/gimbal/meja1/preset"),
+        admin_client.post("/api/admin/gimbal/meja1/restore"),
+        admin_client.delete("/api/admin/gimbal/meja1/preset"),
+        admin_client.get("/api/admin/gimbal/meja1"),
+    ]
+    for r in responses:
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["supported"] is True and body["available"] is True and body["position"] is not None, body

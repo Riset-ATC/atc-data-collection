@@ -220,8 +220,10 @@ def _probe_gimbal(settings: Settings, device: str) -> Probe:
 def camera_state(settings: Settings, path: str) -> dict:
     """Satu kamera: gimbal ada atau tidak, posisi sekarang, batas, dan posisi tersimpan."""
     preset = read_presets(settings).get(path)
-    out: dict = {"path": path, "available": False, "reason": None, "name": None, "position": None,
-                 "limits": None, "preset": preset}
+    # `supported` ikut di setiap respons satu kamera (GET maupun hasil aksi): dashboard menyembunyikan
+    # panel bila nilainya tidak true, jadi kolom yang hilang membuat panel berkedip setelah tiap tombol.
+    out: dict = {"path": path, "supported": supported(settings), "available": False, "reason": None, "name": None,
+                 "position": None, "limits": None, "preset": preset}
     try:
         device = _device(settings, path)
         found = probe(settings, device)
