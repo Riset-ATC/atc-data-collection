@@ -55,7 +55,7 @@ async def _call(fn, *args, **kwargs) -> dict:  # noqa: ANN001
 
 def _camera(db: Session, settings, path: str) -> dict:  # noqa: ANN001
     gimbal.station_id(db, settings, path)  # 404 untuk path yang tidak dikenal
-    return {**gimbal.camera_state(settings, path), "supported": gimbal.supported(settings)}
+    return gimbal.camera_state(settings, path)
 
 
 @router.get("")

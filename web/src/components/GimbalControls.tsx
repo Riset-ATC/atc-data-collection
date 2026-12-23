@@ -64,7 +64,8 @@ export default function GimbalControls({ path, deviceKey, tz }: {
     }
   }
 
-  if (!state?.supported || !state.available || !state.position) return null
+  // Disembunyikan hanya bila server jelas menyatakan tidak didukung / kamera tanpa gimbal
+  if (!state || state.supported === false || !state.available || !state.position) return null
 
   const locked = Boolean(state.locked_by_shift)
   const n = Number(step)
