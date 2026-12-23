@@ -2,7 +2,7 @@
 
     GET    /api/admin/gimbal                  semua kamera: gimbal ada?, posisi, batas, posisi tersimpan
     GET    /api/admin/gimbal/{path}           satu kamera (dipakai kartu kamera di dashboard)
-    POST   /api/admin/gimbal/{path}/move      {"pan_deg", "tilt_deg", "zoom", "relative"}; ditolak saat merekam
+    POST   /api/admin/gimbal/{path}/move      {"pan_deg", "tilt_deg", "zoom", "relative", "record"}; ditolak saat merekam
     POST   /api/admin/gimbal/{path}/center    pan 0°, tilt 0°; ditolak saat merekam
     POST   /api/admin/gimbal/{path}/preset    simpan posisi sekarang
     DELETE /api/admin/gimbal/{path}/preset    hapus posisi tersimpan
@@ -31,6 +31,8 @@ class Move(BaseModel):
     tilt_deg: float | None = Field(default=None, ge=-360, le=360)
     zoom: float | None = Field(default=None, ge=-100, le=100)
     relative: bool = False
+    # false = langkah perantara saat tombol ditahan; event dicatat sekali saat tombol dilepas
+    record: bool = True
 
 
 def _with_db(fn):  # noqa: ANN001, ANN202
@@ -72,7 +74,7 @@ async def gimbal_camera(path: str) -> dict:
 @router.post("/{path}/move")
 async def gimbal_move(path: str, body: Move) -> dict:
     return await _call(gimbal.move, path, pan_deg=body.pan_deg, tilt_deg=body.tilt_deg, zoom=body.zoom,
-                       relative=body.relative)
+                       relative=body.relative, record=body.record)
 
 
 @router.post("/{path}/center")

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { apiDelete, apiGet, apiPost, errorText, type GimbalCamera } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import { Button, cx, Notice, Segmented } from './ui'
@@ -8,8 +8,58 @@ import { Button, cx, Notice, Segmented } from './ui'
 // (setelah server mati, kamera dicolok ulang, atau OBSBOT selesai kalibrasi sendiri).
 
 type Step = '1' | '5' | '15'
+type MoveBody = { pan_deg?: number; tilt_deg?: number; zoom?: number }
 const ZOOM_STEP = 10
 const POLL_MS = 5000
+// Tombol ditahan: satu langkah langsung, lalu berulang setelah jeda ini selama masih ditekan
+const HOLD_DELAY_MS = 400
+const HOLD_TICK_MS = 60
+
+const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
+
+/**
+ * Tombol arah/zoom: klik = satu langkah, tahan = terus bergeser sampai dilepas (mouse, sentuh, atau
+ * Enter/Spasi). Setiap langkah adalah permintaan terpisah yang ditunggu sampai selesai, jadi bila
+ * koneksi putus gimbal ikut berhenti; tidak ada perintah "gerak terus" yang bisa tertinggal jalan.
+ */
+function HoldButton({ label, disabled, onStart, onStop, children }: {
+  label: string
+  disabled: boolean
+  onStart: () => void
+  onStop: () => void
+  children: ReactNode
+}) {
+  const isKey = (key: string) => key === 'Enter' || key === ' '
+  return (
+    <Button
+      size="icon"
+      aria-label={label}
+      title={`${label} (tahan untuk terus bergeser)`}
+      disabled={disabled}
+      className="touch-none select-none"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        onStart()
+      }}
+      onPointerUp={onStop}
+      onPointerCancel={onStop}
+      onLostPointerCapture={onStop}
+      onContextMenu={(e) => e.preventDefault()} // tekan lama di layar sentuh tidak membuka menu
+      onKeyDown={(e) => {
+        if (!isKey(e.key)) return
+        e.preventDefault()
+        if (!e.repeat) onStart()
+      }}
+      onKeyUp={(e) => {
+        if (isKey(e.key)) onStop()
+      }}
+      onBlur={onStop}
+    >
+      {children}
+    </Button>
+  )
+}
 
 function deg(value: number): string {
   return `${Number.isInteger(value) ? value : value.toFixed(1)}°`
@@ -30,6 +80,8 @@ export default function GimbalControls({ path, deviceKey, tz }: {
   const [step, setStep] = useState<Step>('5')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
+  const [holding, setHolding] = useState(false)
+  const hold = useRef<{ active: boolean } | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -50,6 +102,51 @@ export default function GimbalControls({ path, deviceKey, tz }: {
     return () => window.clearInterval(id)
   }, [open, load])
 
+  const stopHold = useCallback(() => {
+    if (hold.current) hold.current.active = false
+  }, [])
+
+  // Tombol dilepas di luar jendela / tab disembunyikan / kartu hilang: berhenti
+  useEffect(() => {
+    const onHidden = () => document.visibilityState === 'hidden' && stopHold()
+    window.addEventListener('blur', stopHold)
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      window.removeEventListener('blur', stopHold)
+      document.removeEventListener('visibilitychange', onHidden)
+      stopHold()
+    }
+  }, [stopHold])
+
+  async function startHold(body: MoveBody) {
+    if (hold.current) return // tombol lain masih ditahan
+    const h = { active: true }
+    hold.current = h
+    setHolding(true)
+    setMsg(null)
+    const url = `/api/admin/gimbal/${path}/move`
+    let steps = 0
+    try {
+      while (h.active) {
+        setState(await apiPost<GimbalCamera>(url, { relative: true, record: false, ...body }))
+        steps += 1
+        await sleep(steps === 1 ? HOLD_DELAY_MS : HOLD_TICK_MS)
+      }
+    } catch (err) {
+      setMsg({ tone: 'bad', text: errorText(err) })
+    }
+    hold.current = null
+    setHolding(false)
+    if (steps > 0) {
+      // Satu event per tekanan, berisi posisi akhir
+      try {
+        setState(await apiPost<GimbalCamera>(url, { relative: true }))
+      } catch {
+        void load()
+      }
+    }
+  }
+
   async function act(action: () => Promise<GimbalCamera>, okText?: string) {
     setBusy(true)
     setMsg(null)
@@ -69,8 +166,13 @@ export default function GimbalControls({ path, deviceKey, tz }: {
 
   const locked = Boolean(state.locked_by_shift)
   const n = Number(step)
-  const move = (body: Record<string, number | boolean>) =>
-    act(() => apiPost<GimbalCamera>(`/api/admin/gimbal/${path}/move`, { relative: true, ...body }))
+  const dirDisabled = locked || busy
+  const holdProps = (label: string, body: MoveBody, disabled = dirDisabled) => ({
+    label,
+    disabled,
+    onStart: () => void startHold(body),
+    onStop: stopHold,
+  })
   const lockTitle = locked ? `Shift ${state.locked_by_shift} sedang merekam: gimbal hanya bisa dikembalikan ke posisi tersimpan` : undefined
   const preset = state.preset
   const zoom = state.position.zoom
@@ -103,21 +205,21 @@ export default function GimbalControls({ path, deviceKey, tz }: {
             {/* Arah mengikuti gambar live view */}
             <div className="grid grid-cols-3 gap-1" role="group" aria-label="Arah gimbal" title={lockTitle}>
               <span />
-              <Button size="icon" aria-label={`Atas ${n}°`} disabled={locked || busy} onClick={() => move({ tilt_deg: n })}>▲</Button>
+              <HoldButton {...holdProps(`Atas ${n}°`, { tilt_deg: n })}>▲</HoldButton>
               <span />
-              <Button size="icon" aria-label={`Kiri ${n}°`} disabled={locked || busy} onClick={() => move({ pan_deg: n })}>◀</Button>
+              <HoldButton {...holdProps(`Kiri ${n}°`, { pan_deg: n })}>◀</HoldButton>
               <Button
                 size="icon"
                 aria-label="Tengah (pan 0°, tilt 0°)"
                 title="Tengah"
-                disabled={locked || busy}
+                disabled={dirDisabled || holding}
                 onClick={() => act(() => apiPost<GimbalCamera>(`/api/admin/gimbal/${path}/center`))}
               >
                 ●
               </Button>
-              <Button size="icon" aria-label={`Kanan ${n}°`} disabled={locked || busy} onClick={() => move({ pan_deg: -n })}>▶</Button>
+              <HoldButton {...holdProps(`Kanan ${n}°`, { pan_deg: -n })}>▶</HoldButton>
               <span />
-              <Button size="icon" aria-label={`Bawah ${n}°`} disabled={locked || busy} onClick={() => move({ tilt_deg: -n })}>▼</Button>
+              <HoldButton {...holdProps(`Bawah ${n}°`, { tilt_deg: -n })}>▼</HoldButton>
               <span />
             </div>
             <div className="grid gap-2">
@@ -129,19 +231,23 @@ export default function GimbalControls({ path, deviceKey, tz }: {
               />
               {zoom != null && zoomRange && (
                 <div className="flex items-center gap-2" role="group" aria-label="Zoom">
-                  <Button size="sm" aria-label="Perkecil" disabled={locked || busy || zoom <= zoomRange.min} onClick={() => move({ zoom: -ZOOM_STEP })}>−</Button>
+                  <HoldButton {...holdProps('Perkecil', { zoom: -ZOOM_STEP }, dirDisabled || zoom <= zoomRange.min)}>−</HoldButton>
                   <span className="min-w-[72px] text-center text-sm tabular-nums">zoom {zoom}</span>
-                  <Button size="sm" aria-label="Perbesar" disabled={locked || busy || zoom >= zoomRange.max} onClick={() => move({ zoom: ZOOM_STEP })}>+</Button>
+                  <HoldButton {...holdProps('Perbesar', { zoom: ZOOM_STEP }, dirDisabled || zoom >= zoomRange.max)}>+</HoldButton>
                 </div>
               )}
-              {locked && <p className="text-[13px] text-muted">Terkunci selama shift {state.locked_by_shift} merekam.</p>}
+              {locked ? (
+                <p className="text-[13px] text-muted">Terkunci selama shift {state.locked_by_shift} merekam.</p>
+              ) : (
+                <p className="text-[13px] text-muted">Klik = satu langkah. Tahan = terus bergeser sampai dilepas.</p>
+              )}
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              disabled={busy}
+              disabled={busy || holding}
               onClick={() => act(() => apiPost<GimbalCamera>(`/api/admin/gimbal/${path}/preset`),
                 'Posisi tersimpan. Gimbal kembali ke posisi ini setiap kamera tersambung lagi.')}
             >
@@ -149,7 +255,7 @@ export default function GimbalControls({ path, deviceKey, tz }: {
             </Button>
             <Button
               size="sm"
-              disabled={busy || !preset}
+              disabled={busy || holding || !preset}
               onClick={() => act(() => apiPost<GimbalCamera>(`/api/admin/gimbal/${path}/restore`), 'Gimbal dikembalikan ke posisi tersimpan.')}
             >
               Kembalikan ke posisi tersimpan
@@ -158,7 +264,7 @@ export default function GimbalControls({ path, deviceKey, tz }: {
               <Button
                 size="sm"
                 variant="ghost"
-                disabled={busy}
+                disabled={busy || holding}
                 onClick={() => act(() => apiDelete<GimbalCamera>(`/api/admin/gimbal/${path}/preset`), 'Posisi tersimpan dihapus.')}
               >
                 Hapus posisi tersimpan

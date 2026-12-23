@@ -250,8 +250,13 @@ def status(db: Session, settings: Settings) -> dict:
 
 
 def move(db: Session, settings: Settings, path: str, *, pan_deg: float | None = None,
-         tilt_deg: float | None = None, zoom: float | None = None, relative: bool = False) -> dict:
-    """Geser gimbal (absolut, atau relatif terhadap posisi sekarang). Ditolak saat shift merekam."""
+         tilt_deg: float | None = None, zoom: float | None = None, relative: bool = False,
+         record: bool = True) -> dict:
+    """Geser gimbal (absolut, atau relatif terhadap posisi sekarang). Ditolak saat shift merekam.
+
+    Tombol yang ditahan di dashboard mengirim langkah berulang dengan `record=False`, lalu satu
+    permintaan tanpa nilai (hanya `record=True`) saat dilepas: satu event berisi posisi akhir per tekanan.
+    """
     if not supported(settings):
         raise GimbalError(409, "Pengaturan gimbal hanya tersedia di server Linux")
     st_id = station_id(db, settings, path)
@@ -272,10 +277,10 @@ def move(db: Session, settings: Settings, path: str, *, pan_deg: float | None = 
             values[name] = c[name].clamp(raw)
         _set(settings, device, values)
         after = _probe_gimbal(settings, device)
-    position = _degrees(after)
-    record_event(db, type="gimbal_moved", source=EventSource.ADMIN, station_id=st_id,
-                 payload={"path": path, "camera_name": after.name, "relative": relative, **position})
-    db.commit()
+    if record:
+        record_event(db, type="gimbal_moved", source=EventSource.ADMIN, station_id=st_id,
+                     payload={"path": path, "camera_name": after.name, "relative": relative, **_degrees(after)})
+        db.commit()
     return camera_state(settings, path)
 
 
