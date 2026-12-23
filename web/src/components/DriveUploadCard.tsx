@@ -22,6 +22,9 @@ interface DriveJob {
   eta: number | null
   errors: number
   messages: string[]
+  uploaded_files: number
+  skipped_files: number
+  uploaded_bytes: number
 }
 
 interface DriveStatus {
@@ -137,7 +140,7 @@ export default function DriveUploadCard({ shiftId, recording, hasFiles, tz }: {
           {job && (
             <p className={job.state === 'done' ? 'text-sm text-ok' : 'text-sm text-bad'}>
               {job.state === 'done'
-                ? `Selesai ${formatDateTime(job.finished_at, tz)}: ${job.transfers} file diunggah${job.checks ? `, ${job.checks} sudah ada` : ''}.`
+                ? `Selesai ${formatDateTime(job.finished_at, tz)}: ${job.uploaded_files} file diunggah (${formatBytes(job.uploaded_bytes)})${job.skipped_files ? `, ${job.skipped_files} sudah ada` : ''}.`
                 : job.state === 'cancelled'
                   ? 'Upload dibatalkan.'
                   : `Gagal: ${job.messages[job.messages.length - 1] ?? 'lihat log server'}`}
